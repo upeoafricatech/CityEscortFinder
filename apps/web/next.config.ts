@@ -1,0 +1,30 @@
+import type { NextConfig } from "next";
+
+const headers = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "same-origin" },
+];
+
+const config: NextConfig = {
+  agentRules: false,
+  output: "standalone",
+  poweredByHeader: false,
+  devIndicators: false,
+  skipTrailingSlashRedirect: true,
+  async redirects() {
+    return [{ source: "/massage-agencies", destination: "/agencies", permanent: true }];
+  },
+  async rewrites() {
+    if (process.env.USE_EXTERNAL_PROXY === "1") return [];
+    const target = process.env.API_INTERNAL_URL || "http://127.0.0.1:8000";
+    return [
+      { source: "/api/:path*", destination: `${target}/api/:path*/` },
+      { source: "/health/:path*", destination: `${target}/health/:path*` },
+    ];
+  },
+  async headers() {
+    return [{ source: "/:path*", headers }];
+  },
+};
+export default config;

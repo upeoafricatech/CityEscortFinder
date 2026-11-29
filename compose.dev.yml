@@ -1,0 +1,24 @@
+services:
+  api:
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+    volumes:
+      - ./apps/api/apps:/app/apps
+      - ./apps/api/config:/app/config
+
+  worker:
+    volumes:
+      - ./apps/api/apps:/app/apps
+      - ./apps/api/config:/app/config
+
+  scheduler:
+    volumes:
+      - ./apps/api/apps:/app/apps
+      - ./apps/api/config:/app/config
+
+  web:
+    image: ${WEB_DEV_IMAGE:-cityescortfinder-web:dev}
+    build:
+      target: development
+    volumes:
+      - ./apps/web/src:/app/src
+      - ./apps/web/public:/app/public

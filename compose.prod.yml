@@ -1,0 +1,46 @@
+x-required-configuration: &required-configuration
+  APP_ENV: production
+  APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN}
+  APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL}
+  SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
+  DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set ALLOWED_HOSTS}
+  SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+  SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD}
+  SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:?Set SMTP_FROM_EMAIL}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+
+  migrate:
+    environment: *required-configuration
+
+  api:
+    environment: *required-configuration
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; from urllib.request import Request, urlopen; urlopen(Request('http://127.0.0.1:8000/health/ready', headers={'Host': os.environ['APP_DOMAIN'], 'X-Forwarded-Proto': 'https'}), timeout=3)"]
+
+  worker:
+    environment: *required-configuration
+
+  scheduler:
+    environment: *required-configuration
+
+  web:
+    environment:
+      PRICING_PREVIEW: "0"
+
+  nginx:
+    ports: !override
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN}
+      NGINX_ENVSUBST_FILTER: "^APP_DOMAIN$"
+    volumes: !override
+      - ./infrastructure/nginx/prod.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infrastructure/nginx/routes.conf:/etc/nginx/routes.conf:ro
+      - ${TLS_DIR:-./.tls}:/etc/nginx/tls:ro

@@ -1,0 +1,23 @@
+map $http_upgrade $directory_connection {
+    default upgrade;
+    '' close;
+}
+server {
+    listen 80;
+    server_name ${APP_DOMAIN};
+    return 308 https://${APP_DOMAIN}$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name ${APP_DOMAIN};
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    if ($host != ${APP_DOMAIN}) { return 421; }
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+    location ~ ^/(admin|static)(/|$) { return 404; }
+    include /etc/nginx/routes.conf;
+}

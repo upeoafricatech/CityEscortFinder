@@ -1,0 +1,271 @@
+import logging
+from smtplib import SMTPException
+from uuid import UUID
+
+from django.conf import settings
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import (
+    PasswordResetTokenGenerator,
+    default_token_generator,
+)
+from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
+from django.db import IntegrityError, transaction
+from django.middleware.csrf import get_token
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
+from drf_spectacular.utils import extend_schema
+from rest_framework import generics, serializers, status
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+
+from .models import User
+
+logger = logging.getLogger(__name__)
+
+
+class VerificationTokenGenerator(PasswordResetTokenGenerator):
+    key_salt = "apps.accounts.email-verification"
+
+    def _make_hash_value(self, user, timestamp):
+        return (
+            f"{user.pk}{user.email}{user.password}{user.email_verified_at}{timestamp}"
+        )
+
+
+verification_tokens = VerificationTokenGenerator()
+
+
+class EmailSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class CredentialsSerializer(EmailSerializer):
+    password = serializers.CharField(
+        write_only=True, trim_whitespace=False, max_length=128
+    )
+
+
+class RegistrationSerializer(CredentialsSerializer):
+    adult_policy = serializers.BooleanField()
+
+    def validate(self, attrs):
+        if not attrs["adult_policy"]:
+            raise serializers.ValidationError(
+                {"adult_policy": "Confirm you are at least 18."}
+            )
+        check_password(attrs["password"], User(email=attrs["email"]))
+        return attrs
+
+
+class TokenSerializer(serializers.Serializer):
+    uid = serializers.UUIDField()
+    token = serializers.CharField(max_length=128)
+
+
+class ResetSerializer(TokenSerializer):
+    password = serializers.CharField(
+        write_only=True, trim_whitespace=False, max_length=128
+    )
+
+
+class AccountSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ["email", "email_verified_at"]
+
+
+class SessionSerializer(serializers.Serializer):
+    account = AccountSerializer(allow_null=True)
+    csrf_token = serializers.CharField()
+
+
+class DetailSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+
+
+def check_password(password, user):
+    try:
+        validate_password(password, user)
+    except ValidationError as error:
+        raise serializers.ValidationError({"password": error.messages}) from error
+
+
+def session_data(request, user=None):
+    return {
+        "account": AccountSerializer(user).data if user else None,
+        "csrf_token": get_token(request),
+    }
+
+
+def send_account_link(user, *, verification):
+    if verification:
+        title = "Confirm your email address"
+        route = "verify"
+        generator = verification_tokens
+    else:
+        title = "Reset your password"
+        route = "reset-password"
+        generator = default_token_generator
+    link = f"{settings.APP_BASE_URL}/auth/{route}#uid={user.pk}&token={generator.make_token(user)}"
+    try:
+        send_mail(
+            f"{settings.APP_NAME} · {title}",
+            f"{title} using this link:\n\n{link}\n\nIgnore this email if you did not request it.",
+            settings.DEFAULT_FROM_EMAIL,
+            [user.email],
+        )
+    except (SMTPException, OSError):
+        logger.warning(
+            "Account email delivery failed", extra={"verification": verification}
+        )
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class AccountEndpoint(generics.GenericAPIView):
+    permission_classes = [AllowAny]
+    throttle_scope = "auth"
+
+    def validated(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
+
+
+class Session(AccountEndpoint):
+    serializer_class = SessionSerializer
+    throttle_scope = None
+
+    def get(self, request):
+        return Response(
+            session_data(
+                request, request.user if request.user.is_authenticated else None
+            )
+        )
+
+
+class Register(AccountEndpoint):
+    serializer_class = RegistrationSerializer
+    throttle_scope = "mail"
+
+    @extend_schema(responses={201: SessionSerializer, 409: DetailSerializer})
+    def post(self, request):
+        data = self.validated(request)
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    data["email"],
+                    data["password"],
+                    adult_policy_acknowledged_at=timezone.now(),
+                )
+        except IntegrityError:
+            if not User.objects.filter(email__iexact=data["email"]).exists():
+                raise
+            return Response(
+                {
+                    "detail": "Account could not be created. Try signing in or resetting your password."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        login(request, user)
+        send_account_link(user, verification=True)
+        return Response(session_data(request, user), status=status.HTTP_201_CREATED)
+
+
+class Login(AccountEndpoint):
+    serializer_class = CredentialsSerializer
+
+    @extend_schema(responses={200: SessionSerializer, 400: DetailSerializer})
+    def post(self, request):
+        data = self.validated(request)
+        user = authenticate(
+            request, email=data["email"].lower(), password=data["password"]
+        )
+        if user is None:
+            return Response(
+                {"detail": "Email or password is incorrect."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        login(request, user)
+        return Response(session_data(request, user))
+
+
+class Logout(AccountEndpoint):
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request):
+        logout(request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SendVerification(AccountEndpoint):
+    permission_classes = [IsAuthenticated]
+    throttle_scope = "mail"
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request):
+        if request.user.email_verified_at is None:
+            send_account_link(request.user, verification=True)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ForgotPassword(AccountEndpoint):
+    serializer_class = EmailSerializer
+    throttle_scope = "mail"
+
+    @extend_schema(responses={204: None})
+    def post(self, request):
+        email = self.validated(request)["email"]
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user and user.has_usable_password():
+            send_account_link(user, verification=False)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class VerifyEmail(AccountEndpoint):
+    serializer_class = TokenSerializer
+
+    @extend_schema(responses={204: None, 400: DetailSerializer})
+    @transaction.atomic
+    def post(self, request):
+        user, token = token_account(self.validated(request))
+        if (
+            not user
+            or user.email_verified_at
+            or not verification_tokens.check_token(user, token)
+        ):
+            return invalid_link()
+        user.email_verified_at = timezone.now()
+        user.save(update_fields=["email_verified_at"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ResetPassword(AccountEndpoint):
+    serializer_class = ResetSerializer
+
+    @extend_schema(responses={204: None, 400: DetailSerializer})
+    @transaction.atomic
+    def post(self, request):
+        data = self.validated(request)
+        user, token = token_account(data)
+        if not user or not default_token_generator.check_token(user, token):
+            return invalid_link()
+        check_password(data["password"], user)
+        user.set_password(data["password"])
+        user.save(update_fields=["password"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def token_account(data: dict) -> tuple[User | None, str]:
+    uid: UUID = data["uid"]
+    return User.objects.select_for_update().filter(
+        pk=uid, is_active=True
+    ).first(), data["token"]
+
+
+def invalid_link():
+    return Response(
+        {"detail": "This link is invalid or expired."},
+        status=status.HTTP_400_BAD_REQUEST,
+    )

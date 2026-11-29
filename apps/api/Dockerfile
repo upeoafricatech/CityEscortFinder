@@ -1,0 +1,20 @@
+FROM python:3.13-slim AS wheels
+WORKDIR /build
+COPY requirements.txt .
+RUN pip wheel --no-cache-dir --wheel-dir=/wheels -r requirements.txt
+
+FROM python:3.13-slim AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && apt-get clean
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+RUN groupadd --system directory && useradd --system --gid directory directory \
+    && mkdir -p /var/lib/celery && chown directory:directory /var/lib/celery
+COPY --from=wheels /wheels /wheels
+COPY requirements.txt .
+RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt && rm -r /wheels
+COPY config config
+COPY apps apps
+COPY manage.py .
+USER directory
+EXPOSE 8000
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "2", "--access-logfile", "-"]
