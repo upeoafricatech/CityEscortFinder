@@ -2,7 +2,8 @@
 
 HOTSPOTS = {
     "Mombasa": {
-        "Bamburi": ("Kiembeni", "Utange", "Vescon"),
+        "Bamburi": ("Naivas", "Fisheries", "Kiembeni", "Utange", "Vescon"),
+        "Ganjoni": (),
         "Nyali": (
             "City Mall area",
             "Links Road",
@@ -22,7 +23,6 @@ HOTSPOTS = {
             "Mjambere",
         ),
         "Mombasa Island": (
-            "Ganjoni",
             "Kizingo",
             "Makadara",
             "Old Town",

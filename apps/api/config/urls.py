@@ -1,7 +1,6 @@
 from uuid import uuid4
 
 from django.conf import settings
-from django.contrib import admin
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.core.cache import cache
 from django.db import connection
@@ -12,7 +11,9 @@ from drf_spectacular.views import SpectacularAPIView
 from rest_framework.permissions import AllowAny
 
 from apps.locations.agencies import MassageAgencyList
-from apps.locations.views import LocationCatalog, LocationList
+from apps.locations.views import LocationAddition, LocationCatalog, LocationList
+from apps.profiles.photos import OwnerPhotoDetail, OwnerPhotoList, public_photo_file
+from apps.profiles.services import ListingServiceCatalog
 from apps.profiles.videos import (
     OwnerVideoDetail,
     OwnerVideoList,
@@ -25,6 +26,7 @@ from apps.profiles.views import (
     ProfileDraft,
     ProfileList,
     ProfileReport,
+    ProfileSubmit,
 )
 from apps.subscriptions.views import PricingList, PricingPreviewList
 
@@ -52,8 +54,20 @@ urlpatterns = [
     path("health/live", live),
     path("health/ready", ready),
     path("api/v1/auth/", include("apps.accounts.urls")),
+    path(
+        "api/v1/listing-services/",
+        ListingServiceCatalog.as_view(),
+        name="listing-services",
+    ),
     path("api/v1/videos/", PublicVideoList.as_view(), name="videos"),
     path("api/v1/videos/<uuid:pk>/file/", public_video_file, name="public-video-file"),
+    path("api/v1/photos/<uuid:pk>/file/", public_photo_file, name="public-photo-file"),
+    path("api/v1/profile/me/photos/", OwnerPhotoList.as_view(), name="owner-photos"),
+    path(
+        "api/v1/profile/me/photos/<uuid:pk>/",
+        OwnerPhotoDetail.as_view(),
+        name="owner-photo-delete",
+    ),
     path("api/v1/profile/me/videos/", OwnerVideoList.as_view(), name="owner-videos"),
     path(
         "api/v1/profile/me/videos/<uuid:pk>/",
@@ -68,7 +82,13 @@ urlpatterns = [
     path(
         "api/v1/location-catalog/", LocationCatalog.as_view(), name="location-catalog"
     ),
+    path(
+        "api/v1/location-catalog/add/",
+        LocationAddition.as_view(),
+        name="location-addition",
+    ),
     path("api/v1/profile/me/", ProfileDraft.as_view(), name="profile-draft"),
+    path("api/v1/profile/me/submit/", ProfileSubmit.as_view(), name="profile-submit"),
     path("api/v1/profiles/", ProfileList.as_view(), name="profiles"),
     path(
         "api/v1/profiles/featured/",
@@ -90,6 +110,6 @@ urlpatterns = [
 if settings.DEBUG:
     urlpatterns += [
         path("internal/pricing-preview/", PricingPreviewList.as_view()),
-        path("admin/", admin.site.urls),
+        path("", include("config.owner_urls")),
         *staticfiles_urlpatterns(),
     ]

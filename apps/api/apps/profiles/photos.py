@@ -1,0 +1,190 @@
+import subprocess
+
+from django.conf import settings
+from django.db import transaction
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.views.decorators.http import require_safe
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import generics, serializers
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import MultiPartParser
+from rest_framework.response import Response
+
+from apps.accounts.models import User
+
+from .models import Profile, ProfilePhoto, ProfileVideo
+from .videos import can_upload
+
+MAX_BYTES = 2 * 1024 * 1024
+
+
+def clean_photo(data, square):
+    if data.startswith(b"\xff\xd8\xff"):
+        image_format = "jpeg_pipe"
+    elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+        image_format = "png_pipe"
+    elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        image_format = "webp_pipe"
+    else:
+        raise ValidationError("Choose a JPEG, PNG or WebP image.")
+    scale = "scale=1024:1024:force_original_aspect_ratio=decrease"
+    if square:
+        scale = f"crop='min(iw,ih)':'min(iw,ih)',{scale}"
+    try:
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-xerror",
+                "-threads",
+                "1",
+                "-protocol_whitelist",
+                "pipe",
+                "-max_pixels",
+                "16000000",
+                "-f",
+                image_format,
+                "-i",
+                "pipe:0",
+                "-map",
+                "0:v:0",
+                "-map_metadata",
+                "-1",
+                "-map_chapters",
+                "-1",
+                "-frames:v",
+                "1",
+                "-vf",
+                scale,
+                "-c:v",
+                "mjpeg",
+                "-threads",
+                "1",
+                "-q:v",
+                "3",
+                "-f",
+                "image2pipe",
+                "pipe:1",
+            ],
+            input=data,
+            capture_output=True,
+            check=True,
+            timeout=5,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        result = b""
+    if not result or len(result) > MAX_BYTES:
+        raise ValidationError("Use a valid photo up to 16 megapixels and 2 MB.")
+    return result
+
+
+class PhotoUploadSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=ProfilePhoto.Kind)
+    consent = serializers.BooleanField()
+    photo = serializers.FileField()
+
+    def validate(self, attrs):
+        if not attrs["consent"]:
+            raise ValidationError(
+                {
+                    "consent": "Confirm that you appear alone and consent to publication after review."
+                }
+            )
+        with attrs["photo"] as photo:
+            data = photo.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise ValidationError({"photo": "Choose a photo no larger than 2 MB."})
+        attrs["photo"] = clean_photo(data, attrs["kind"] == ProfilePhoto.Kind.MAIN)
+        return attrs
+
+
+class PhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProfilePhoto
+        fields = ["id", "kind", "status"]
+
+
+class OwnerPhotoList(generics.ListCreateAPIView):
+    serializer_class = PhotoSerializer
+    parser_classes = [MultiPartParser]
+    throttle_scope = "video_upload"
+
+    def get_queryset(self):
+        return ProfilePhoto.objects.filter(profile__owner=self.request.user).defer(
+            "data"
+        )
+
+    @extend_schema(request=PhotoUploadSerializer, responses={201: PhotoSerializer})
+    def post(self, request, *args, **kwargs):
+        if not settings.VIDEO_UPLOADS_ENABLED:
+            raise PermissionDenied("Photo uploads are currently unavailable.")
+        profile = Profile.objects.filter(owner=request.user).first()
+        if not can_upload(request.user, profile):
+            raise PermissionDenied(
+                "Verify your email, age and identity before uploading."
+            )
+        upload = PhotoUploadSerializer(data=request.data)
+        upload.is_valid(raise_exception=True)
+        data = upload.validated_data
+        with transaction.atomic():
+            owner = get_object_or_404(
+                User.objects.select_for_update(), pk=request.user.pk
+            )
+            profile = get_object_or_404(
+                Profile.objects.select_for_update(), pk=profile.pk
+            )
+            if not can_upload(owner, profile):
+                raise PermissionDenied(
+                    "Verify your email, age and identity before uploading."
+                )
+            limit = 1 if data["kind"] == ProfilePhoto.Kind.MAIN else 10
+            if profile.photos.filter(kind=data["kind"]).count() >= limit:
+                raise ValidationError(
+                    {"photo": "Remove a photo in this group before adding another."}
+                )
+            photo = profile.photos.create(
+                kind=data["kind"], data=data["photo"], consented_at=timezone.now()
+            )
+        return Response(self.get_serializer(photo).data, status=201)
+
+
+class OwnerPhotoDetail(generics.DestroyAPIView):
+    serializer_class = PhotoSerializer
+
+    def get_queryset(self):
+        return ProfilePhoto.objects.filter(profile__owner=self.request.user).defer(
+            "data"
+        )
+
+    @extend_schema(responses={(200, "image/jpeg"): OpenApiTypes.BINARY})
+    def get(self, request, *args, **kwargs):
+        photo = get_object_or_404(
+            self.get_queryset().defer(None),
+            pk=kwargs["pk"],
+            status=ProfileVideo.Status.APPROVED,
+        )
+        return serve_photo(request, photo)
+
+
+def serve_photo(request, photo):
+    data = bytes(photo.data)
+    return HttpResponse(
+        b"" if request.method == "HEAD" else data,
+        content_type="image/jpeg",
+        headers={
+            "Content-Length": str(len(data)),
+            "Cache-Control": "private, no-store",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@require_safe
+def public_photo_file(request, pk):
+    return serve_photo(request, get_object_or_404(ProfilePhoto.published(), pk=pk))

@@ -20,7 +20,7 @@ const steps = [
 
 const questions = [
   { title: "How much does an ad cost?", answer: "Pick a duration to see each plan’s total price. Individual prices vary by plan and market. The Agency Diamond rate is shown separately and covers 30 days." },
-  { title: "Where will my ad appear?", answer: "Regular covers standard directory placement in your location. VIP and VVIP have their own directories and appear ahead of standard profiles on the homepage. VVIP appears above VIP. Additional local placement for Prime is planned." },
+  { title: "Where will my ad appear?", answer: "Regular covers standard directory placement in your location. VIP and VVIP have their own directories and appear ahead of standard profiles on the homepage. VVIP appears above VIP." },
   { title: "How do I pay for a plan?", answer: "Online checkout is in development. You can create your profile now and save it as a draft while checkout is being built." },
   { title: "When does my ad go live?", answer: "Once checkout is available, a confirmed payment will activate an ad that has passed verification and review, has publication consent, is unpaused and is in an open market." },
   { title: "Can I edit or pause my ad?", answer: "Yes. Open your account to update your profile or pause visibility. Changes to reviewed profile details must be approved again before the updated listing can appear." },
@@ -42,9 +42,9 @@ export default async function Pricing() {
 
       <div className="wrap pricing-page">
         <div className="pricing-offers" id="advertising-plans">
-          {plans?.length ? <PricingCatalog plans={plans} preview={preview} /> : (
+          {plans ? <PricingCatalog plans={plans} preview={preview} /> : (
             <section className="empty-state pricing-empty">
-              <h2>{plans ? "Advertising plans are coming soon" : "Advertising plans are temporarily unavailable"}</h2>
+              <h2>Advertising plans are temporarily unavailable</h2>
               <Link className="text-link" href="/contact">Contact support <ArrowRight size={16} aria-hidden /></Link>
             </section>
           )}

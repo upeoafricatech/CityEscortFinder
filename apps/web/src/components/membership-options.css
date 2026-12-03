@@ -1,0 +1,11 @@
+.membership-controls { display: flex; align-items: start; flex-wrap: wrap; gap: .85rem 1.25rem; }
+.membership-control { display: grid; gap: .35rem; max-width: 100%; }
+.membership-control > span { color: var(--muted); font-size: .76rem; font-weight: 650; }
+.membership-switch { display: flex; flex-wrap: wrap; gap: .15rem; padding: .2rem; border: 1px solid var(--border); border-radius: .65rem; background: var(--surface); }
+.membership-switch button { min-height: 2.55rem; padding: .4rem .7rem; border-radius: .45rem; color: var(--text); font-size: .84rem; font-weight: 680; white-space: nowrap; }
+.membership-switch button:hover { background: var(--secondary); }
+.membership-switch button[aria-pressed="true"] { background: var(--brand-primary); color: #fff; }
+.advertising .membership-control > span { color: var(--pricing-muted); }
+.advertising .membership-switch { border-color: var(--pricing-border); background: var(--pricing-surface); }
+.advertising .membership-switch button:not([aria-pressed="true"]) { color: var(--pricing-text); }
+.advertising .membership-switch button:not([aria-pressed="true"]):hover { background: var(--pricing-answer); }

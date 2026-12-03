@@ -1,6 +1,6 @@
 # Product requirements
 
-CityEscortFinder provides consent-based social discovery for adults. Kenya is the first intended market. Other configured markets stay disabled until operational and legal reviews are complete. A membership pays for an approved directory listing.
+CityEscortFinder is an adult services directory with reviewed service descriptions and meeting preferences. Kenya is the first intended market. Markets stay disabled until operational and legal reviews are complete. A membership pays for an approved directory listing. Bookings and service payments are outside the product scope.
 
 Visitors browse approved profiles by location and can report a public listing. Members create private drafts, manage consent and visibility, and track eligibility. Moderators review profile text and media, verification staff assess age and identity, and finance operators manage subscriptions and reconcile payments. Each operator role requires narrowly scoped permissions and audit records.
 

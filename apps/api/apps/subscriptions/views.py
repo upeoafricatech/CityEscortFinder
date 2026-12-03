@@ -34,8 +34,9 @@ class PricingList(generics.ListAPIView):
             published=True, country__listed_in_directory=True, country__enabled=True
         ).select_related("country")
         return (
-            MembershipPlan.objects.filter(published=True, rates__in=rates)
-            .exclude(slug="prime-vip")
+            MembershipPlan.objects.filter(
+                archived=False, published=True, rates__in=rates
+            )
             .distinct()
             .prefetch_related(Prefetch("rates", queryset=rates))
         )
@@ -55,8 +56,7 @@ class PricingPreviewList(PricingList):
             country__listed_in_directory=True
         ).select_related("country")
         return (
-            MembershipPlan.objects.filter(rates__in=rates)
-            .exclude(slug="prime-vip")
+            MembershipPlan.objects.filter(archived=False, rates__in=rates)
             .distinct()
             .prefetch_related(Prefetch("rates", queryset=rates))
         )

@@ -1,6 +1,9 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class MembershipPlan(models.Model):
@@ -22,6 +25,7 @@ class MembershipPlan(models.Model):
     display_order = models.PositiveSmallIntegerField(default=0)
     featured = models.BooleanField(default=False)
     published = models.BooleanField(default=False)
+    archived = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["display_order", "name"]
@@ -87,3 +91,47 @@ class Subscription(models.Model):
             ),
         ]
         indexes = [models.Index(fields=["owner", "country", "status", "ends_at"])]
+
+
+class MembershipReceipt(models.Model):
+    subscription = models.OneToOneField(
+        Subscription, on_delete=models.PROTECT, related_name="receipt"
+    )
+    reference = models.CharField(max_length=120, unique=True)
+    currency = models.CharField(max_length=3, editable=False)
+    amount = models.DecimalField(
+        max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
+    )
+    paid_at = models.DateTimeField(default=timezone.now, db_index=True)
+    term_days = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    refunded_amount = models.DecimalField(
+        max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)]
+    )
+    refunded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        ordering = ["-paid_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0, term_days__gt=0),
+                name="receipt_positive_term_and_amount",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(refunded_amount=0, refunded_at__isnull=True)
+                | models.Q(
+                    refunded_amount__gt=0,
+                    refunded_amount__lte=models.F("amount"),
+                    refunded_at__isnull=False,
+                    refunded_at__gte=models.F("paid_at"),
+                ),
+                name="receipt_consistent_refund",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if not self.currency:
+            self.currency = self.subscription.country.currency
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.reference

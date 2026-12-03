@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { AccountLocationMap } from "@/components/account-location-map";
 import { AuthForm, type AuthMode } from "@/components/auth-form";
 import { MembershipTotal } from "@/components/membership-total";
-import { readMembershipSelection } from "@/lib/membership";
+import { membershipHref, readMembershipSelection } from "@/lib/membership";
 import { readMembershipQuote } from "@/lib/membership-catalog";
+import { brand } from "@/lib/brand";
+import type { LocationCatalog } from "@/lib/api";
+import { publicRead } from "@/lib/public-api";
+import "./auth.css";
 
 const modes: Record<AuthMode, { title: string; description: string }> = {
   register: { title: "Create your account", description: "Start with a private draft and decide later whether to publish." },
@@ -11,6 +17,13 @@ const modes: Record<AuthMode, { title: string; description: string }> = {
   "forgot-password": { title: "Forgot your password?", description: "Request a secure reset link by email." },
   "reset-password": { title: "Choose a new password", description: "Use a strong password unique to this account." },
   verify: { title: "Confirm your email", description: "Confirm the email address used for your account." },
+};
+
+const googleErrors = {
+  restart: "That Google sign-in has expired or was cancelled. Try again or use email.",
+  failed: "We couldn’t sign you in with Google. Try again or use email.",
+  email: "An account already uses that email. Sign in with your email and password.",
+  register: "Create an account first to continue with Google.",
 };
 
 export const metadata: Metadata = { title: "Account access", robots: { index: false, follow: false } };
@@ -22,13 +35,38 @@ export default async function AuthPage({ params, searchParams }: {
   const { mode } = await params;
   if (!Object.hasOwn(modes, mode)) notFound();
   const kind = mode as AuthMode;
-  const selection = kind === "login" || kind === "register" ? readMembershipSelection(await searchParams) : null;
-  const quote = selection ? await readMembershipQuote(selection) : null;
+  const query = await searchParams;
+  const selection = kind === "login" || kind === "register" ? readMembershipSelection(query) : null;
+  const googleError = typeof query.google === "string" && Object.hasOwn(googleErrors, query.google)
+    ? googleErrors[query.google as keyof typeof googleErrors] : undefined;
+  if (kind === "login" || kind === "register") {
+    const [quote, catalog] = await Promise.all([
+      selection ? readMembershipQuote(selection) : null,
+      publicRead<LocationCatalog>("location-catalog/").catch(() => null),
+    ]);
+    const membership = quote ? selection : null;
+    const href = (path: "/auth/login" | "/auth/register") => membership ? membershipHref(path, membership) : path;
+    return (
+      <section className="account-entry" data-mode={kind}>
+        <div className="account-entry-main">
+          <div className="account-entry-content">
+            <nav className="account-entry-tabs" aria-label="Account access">
+              <Link href={href("/auth/login")} aria-current={kind === "login" ? "page" : undefined}>Sign in</Link>
+              <Link href={href("/auth/register")} aria-current={kind === "register" ? "page" : undefined}>Create an account</Link>
+            </nav>
+            <header className="page-heading"><h1>{modes[kind].title}</h1><p>{modes[kind].description}</p></header>
+            {quote && <MembershipTotal quote={quote} />}
+            <AuthForm key={kind} mode={kind} membership={membership} googleError={googleError} />
+          </div>
+        </div>
+        <AccountLocationMap catalog={catalog} brandName={brand.name} />
+      </section>
+    );
+  }
   return (
     <section className="wrap page form-page">
       <div className="page-heading"><h1>{modes[kind].title}</h1><p>{modes[kind].description}</p></div>
-      {quote && <MembershipTotal quote={quote} />}
-      <div className="panel"><AuthForm mode={kind} membership={quote ? selection : null} /></div>
+      <div className="panel"><AuthForm mode={kind} membership={null} /></div>
     </section>
   );
 }

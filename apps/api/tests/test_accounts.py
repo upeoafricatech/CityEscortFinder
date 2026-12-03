@@ -29,6 +29,7 @@ def test_registration_session_email_and_logout():
         "email": "MEMBER@example.test",
         "password": PASSWORD,
         "adult_policy": True,
+        "terms_accepted": True,
     }
     assert (
         client.post("/api/v1/auth/register/", credentials, format="json").status_code
@@ -38,10 +39,15 @@ def test_registration_session_email_and_logout():
         write(client, "register", {**credentials, "adult_policy": False}).status_code
         == 400
     )
+    assert (
+        "terms_accepted"
+        in write(client, "register", {**credentials, "terms_accepted": False}).json()
+    )
     response = write(client, "register", credentials)
     assert response.status_code == 201
     assert response.json()["account"]["email"] == "member@example.test"
     assert get_user_model().objects.get().password.startswith("argon2")
+    assert get_user_model().objects.get().terms_accepted_at
     assert response["Cache-Control"] == "private, no-store"
     assert response.cookies["sessionid"]["httponly"]
     assert len(mail.outbox) == 1

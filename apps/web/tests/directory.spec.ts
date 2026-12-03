@@ -63,15 +63,94 @@ test("mobile navigation works at 320px without overflow", async ({ page }) => {
   await expect(account).toHaveCSS("transform", "none");
 });
 
+test("account map previews towns and drills into neighbourhood pins", async ({ page }) => {
+  await page.goto("/auth/register");
+  const map = page.getByRole("region", { name: "Explore locations" });
+  await expect(map.getByRole("img", { name: "Map of Africa with featured cities" })).toBeVisible();
+  await expect(map.getByRole("list", { name: "Cities and towns" }).getByRole("button")).toHaveCount(7);
+  const mombasaPin = await map.locator(".map-marker").evaluateAll((markers) => {
+    const target = markers.find((marker) => marker.querySelector("title")?.textContent === "Mombasa");
+    const hit = target?.querySelector(".map-marker-hit")?.getBoundingClientRect();
+    return hit ? { x: hit.x + hit.width / 2, y: hit.y + hit.height / 2 } : null;
+  });
+  expect(mombasaPin).not.toBeNull();
+  await page.mouse.move(mombasaPin!.x, mombasaPin!.y);
+  await expect(map.getByRole("heading", { name: "Neighbourhoods in Mombasa" })).toBeVisible();
+  await map.getByRole("button", { name: "Kenya", exact: true }).hover();
+  await expect(map.getByRole("heading", { name: "Cities and towns in Kenya" })).toBeVisible();
+  await expect(map.getByRole("button", { name: "Kakamega", exact: true })).toBeVisible();
+  await map.getByRole("button", { name: "Mombasa", exact: true }).click();
+  await expect(map.getByRole("img", { name: "Mombasa" })).toBeVisible();
+  await expect(map.getByRole("heading", { name: "Neighbourhoods in Mombasa" })).toBeVisible();
+  const bamburi = map.getByRole("button", { name: "Bamburi", exact: true });
+  await bamburi.click();
+  await expect(bamburi).toHaveAttribute("aria-pressed", "true");
+  const kiembeni = map.getByRole("button", { name: "Kiembeni", exact: true });
+  await kiembeni.click();
+  await expect(kiembeni).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await map.getByRole("button", { name: "Towns", exact: true }).click();
+  await expect(map.getByRole("img", { name: "Kenya" })).toBeVisible();
+  await expect(map.getByRole("button", { name: "Nairobi", exact: true })).toBeVisible();
+});
+
+test("signup initializes Google's button after confirming age and terms", async ({ page }) => {
+  await page.route("**/api/v1/auth/session/", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), google_available: true } });
+  });
+  await page.route("https://accounts.google.com/gsi/client", (route) => route.fulfill({
+    contentType: "application/javascript",
+    body: `
+      let config;
+      window.google = { accounts: { id: {
+        initialize(options) { config = options; },
+        renderButton(element, options) {
+          const button = document.createElement("button");
+          button.textContent = options.text === "signup_with" ? "Sign up with Google" : "Sign in with Google";
+          button.addEventListener("click", () => config.callback({ credential: "fixture-" + config.nonce }));
+          element.append(button);
+        }
+      } } };
+    `,
+  }));
+  await page.route("**/api/v1/auth/google/prepare/", async (route) => {
+    expect(route.request().headers()["x-csrftoken"]).toBeTruthy();
+    expect(route.request().postDataJSON()).toEqual({ register: true, adult_policy: true, terms_accepted: true });
+    await route.fulfill({ json: { client_id: "browser-test", nonce: "server-nonce" } });
+  });
+  await page.route("**/api/v1/auth/google/credential/", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ credential: "fixture-server-nonce" });
+    await route.fulfill({ json: { next: "/onboarding" } });
+  });
+  await page.goto("/auth/register");
+  await expect(page.getByText("Confirm both options above to continue with Google.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Disclaimer", exact: true }).first()).toHaveAttribute("href", "/disclaimer");
+  await page.getByRole("checkbox", { name: /at least 18/ }).check();
+  await expect(page.getByRole("button", { name: "Sign up with Google" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
+  await expect(page.getByText("Opening Google sign-in…")).toBeHidden();
+  await page.getByRole("button", { name: "Sign up with Google" }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await page.unrouteAll({ behavior: "wait" });
+});
+
 test("registration, validation, private draft persistence, deletion and sign out", async ({ page }) => {
   await page.goto("/auth/register");
+  await expect(page.getByLabel("Email address")).toBeHidden();
+  await page.getByRole("button", { name: "Use email" }).click();
+  await expect(page.getByLabel("Email address")).toHaveAttribute("placeholder", "you@example.com");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Enter a valid email address.")).toBeVisible();
   await page.getByLabel("Email address").fill(`test-${randomUUID()}@example.test`);
   await page.getByLabel("Password", { exact: true }).fill("morning-trail-amethyst-2321");
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
+  await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "Profile workspace" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Set up your listing" })).toBeVisible();
+  await page.getByRole("button", { name: "Save and exit" }).click();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("link", { name: "Profile settings", exact: true }).click();
   await page.getByLabel("Display name").fill("Test draft");
   await page.getByLabel("Introduction").fill("Hiking and long walks.");
   await page.getByLabel(/I consent/).check();
@@ -79,12 +158,22 @@ test("registration, validation, private draft persistence, deletion and sign out
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Private profile" })).toBeVisible();
+  const navigation = page.getByRole("navigation", { name: "Dashboard" });
+  await navigation.getByRole("link", { name: "Listings", exact: true }).click();
+  const listing = page.getByRole("region", { name: "Individual listing" });
+  await expect(listing.getByRole("heading", { name: "Test draft" })).toBeVisible();
+  await expect(listing.getByText("Draft", { exact: true })).toBeVisible();
+  await expect(listing.getByRole("link", { name: "Choose a plan" })).toHaveAttribute("href", "/onboarding");
+  await navigation.getByRole("link", { name: "Settings", exact: true }).click();
   await page.reload();
   await expect(page.getByLabel("Display name")).toHaveValue("Test draft");
   await page.getByRole("button", { name: "Delete profile", exact: true }).click();
   await page.getByRole("button", { name: "Yes, delete profile" }).click();
   await expect(page.getByText("Profile deleted.")).toBeVisible();
   await expect(page.getByLabel("Display name")).toHaveValue("");
+  await navigation.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(listing).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Create your first listing" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to manage your profile" })).toBeVisible();
 });
@@ -104,6 +193,75 @@ test("theme persists and manifest declares installable icon sizes", async ({ pag
   expect(manifest.display).toBe("standalone");
   expect(manifest.icons).toEqual(expect.arrayContaining([expect.objectContaining({ sizes: "512x512", purpose: "maskable" })]));
   for (const icon of manifest.icons) expect((await request.get(icon.src)).ok()).toBeTruthy();
+});
+
+test("paid listing can be unpublished and republished until its term ends", async ({ page }) => {
+  const time = new Date("2026-12-03T12:00:00Z");
+  const city = { id: randomUUID(), name: "Fixture town", country: "KE" };
+  const draft = {
+    id: randomUUID(), display_name: "Paid fixture", city: city.id, moderation_status: "approved",
+    published: true, paused: false, active_membership: true, publication_ready: true,
+    directory_tier: "vvip", membership_ends_at: new Date(time.getTime() + 120_000).toISOString(),
+  };
+  await page.clock.install({ time });
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({ json: {
+    account: { email: "fixture@example.test", email_verified_at: "2026-12-01" }, csrf_token: "test",
+  } }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({ json: { kind: "individual", country: "KE", step: 5 } }));
+  await page.route("**/api/v1/location-catalog/", (route) => route.fulfill({ json: { countries: [], cities: [city], areas: [] } }));
+  await page.route("**/api/v1/profile/me/", (route) => {
+    if (route.request().method() === "PUT") {
+      draft.paused = route.request().postDataJSON().paused;
+      draft.published = !draft.paused;
+    }
+    return route.fulfill({ json: draft });
+  });
+  await page.goto("/dashboard");
+  const listing = page.getByRole("region", { name: "Individual listing" });
+  await expect(listing.getByText("VVIP", { exact: true })).toBeVisible();
+  await expect(listing.getByText("Time left live")).toBeVisible();
+  await listing.getByRole("button", { name: "Unpublish" }).click();
+  await expect(listing.getByText("Unpublished", { exact: true })).toBeVisible();
+  await expect(listing.getByText("Membership time left")).toBeVisible();
+  await listing.getByRole("button", { name: "Publish listing" }).click();
+  await expect(listing.getByRole("link", { name: "View public listing" })).toBeVisible();
+  await page.clock.fastForward(121_000);
+  await expect(listing.getByText("Expired", { exact: true })).toBeVisible();
+  await expect(listing.getByRole("button", { name: "Unpublish" })).toHaveCount(0);
+});
+
+test("profile workspace submits the saved revision for review", async ({ page }) => {
+  const city = { id: "00000000-0000-4000-8000-000000000102", name: "Fixture town", country: "KE" };
+  const draft = {
+    id: "00000000-0000-4000-8000-000000000101", display_name: "Review fixture", introduction: "Original text.",
+    city: city.id, area: null, gender: "", show_age: false, publication_consent: false, paused: true,
+    age_verified_at: null, identity_verified_at: null, moderation_status: "draft", published: false,
+    active_membership: false, video_uploads_enabled: false,
+  };
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
+    json: { account: { email: "fixture@example.test", email_verified_at: "2026-11-29T09:00:00Z" }, csrf_token: "test" },
+  }));
+  await page.route("**/api/v1/location-catalog/", (route) => route.fulfill({ json: { countries: [], cities: [city], areas: [] } }));
+  await page.route("**/api/v1/profile/me/", (route) => {
+    if (route.request().method() === "PUT") draft.introduction = route.request().postDataJSON().introduction;
+    return route.fulfill({ json: draft });
+  });
+  await page.route("**/api/v1/profile/me/submit/", (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(draft.introduction).toBe("Edited text.");
+    return route.fulfill({ json: { ...draft, moderation_status: "pending" } });
+  });
+  await page.goto("/dashboard");
+  const submit = page.getByRole("button", { name: "Submit for review" });
+  await expect(submit).toBeEnabled();
+  await page.getByRole("link", { name: "Profile settings", exact: true }).click();
+  await page.getByLabel("Introduction").fill("Edited text.");
+  await expect(submit).toBeDisabled();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByText("Profile submitted for review.")).toBeVisible();
+  await expect(submit).toHaveCount(0);
 });
 
 test("production web serves an offline shell without caching profile or account responses", async ({ page, context }) => {
@@ -257,10 +415,10 @@ test("local pricing preview switches durations and keeps the agency plan monthly
   const titleSize = await page.getByRole("heading", { name: "Find verified escorts near you" }).evaluate((heading) => getComputedStyle(heading).fontSize);
   await page.goto("/pricing");
   await expect(page.getByRole("heading", { name: "Advertise on CityEscortFinder" })).toHaveCSS("font-size", titleSize);
-  const durations = page.getByRole("group", { name: "Listing duration" });
+  const durations = page.getByRole("group", { name: "Plan duration" });
   const individual = page.getByRole("region", { name: "Individual plans" });
   const agency = page.getByRole("region", { name: "Agency plans" });
-  await expect(individual.getByRole("article")).toHaveCount(4);
+  await expect(individual.getByRole("article")).toHaveCount(3);
   await expect(durations.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
   await expect(individual.getByText("KES 450", { exact: true })).toBeVisible();
   await expect(individual.getByText(/standard directory profile/)).toBeVisible();
@@ -276,6 +434,18 @@ test("local pricing preview switches durations and keeps the agency plan monthly
   await expect(agency.getByRole("article")).toHaveCSS("border-top-left-radius", "0px");
   await expect(agency.getByRole("link", { name: "Select Agency Diamond" })).toHaveCSS("border-top-left-radius", "0px");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const vip = individual.getByRole("article").filter({ has: page.getByRole("heading", { name: "VIP", exact: true }) });
+  await expect(vip.getByText("Most popular", { exact: true })).toBeVisible();
+  await vip.getByText("See more", { exact: true }).click();
+  await expect(vip.getByText("3 free listing days after the paid term")).toBeVisible();
+  await page.getByRole("button", { name: "UGX (Uganda)" }).click();
+  await expect(individual.getByText("UGX 49,500", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "TSh (Tanzania)" }).click();
+  await expect(individual.getByText("TZS 31,000", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Rand (South Africa)" }).click();
+  await expect(individual.getByText("ZAR 170", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "KSh (Kenya)" }).click();
+  await expect(individual.getByText("KES 1,500", { exact: true })).toBeVisible();
   await page.getByText("How do I pay for a plan?", { exact: true }).click();
   await expect(page.getByText(/Online checkout is in development. You can create your profile now and save it as a draft/)).toBeVisible();
   await page.getByText("Can I edit or pause my ad?", { exact: true }).click();
@@ -310,7 +480,7 @@ test("homepage places filters beside the hero on desktop and stacks them on mobi
   const gender = await genderControl.boundingBox();
   expect(gender!.y).toBeGreaterThan(country!.y);
   await expect(genderControl.locator("option")).toHaveText([
-    "Any gender", "Woman", "Man", "Trans woman", "Trans man", "Non-binary", "Another identity",
+    "Any gender", "Female", "Male", "Couple", "Gay", "Transsexual (Shemale)", "Trans woman", "Trans man", "Non-binary", "Another identity",
   ]);
 
   await page.setViewportSize({ width: 890, height: 850 });
@@ -370,6 +540,7 @@ test("homepage country and city links select real directory filters", async ({ p
 });
 
 test("selected published-catalog identifiers preserve the checkout total through account access", async ({ page }) => {
+  test.setTimeout(60_000);
   test.skip(process.env.PLAYWRIGHT_PRICING_PREVIEW !== "1", "Requires the seeded local pricing preview");
   await page.goto("/pricing");
   await page.getByRole("button", { name: "15 days" }).click();
@@ -382,10 +553,123 @@ test("selected published-catalog identifiers preserve the checkout total through
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   const email = `test-${randomUUID()}@example.test`;
   const password = "morning-trail-amethyst-2321";
+  const googlePreparations: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/auth/google/prepare/") googlePreparations.push(request.url());
+  });
+  await page.getByRole("button", { name: "Use email" }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
+  await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/onboarding\?plan=vip&country=KE&days=15$/, { timeout: 15_000 });
+  expect(googlePreparations).toHaveLength(0);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await next.click();
+  const phone = page.getByRole("textbox", { name: "WhatsApp number" });
+  await expect(phone).toBeVisible();
+  await page.getByRole("button", { name: /^Country / }).click();
+  await expect(page.getByRole("list", { name: "Country choices" }).getByRole("button")).toHaveText(["Kenya", "Tanzania", "Uganda", "South Africa"]);
+  await page.getByRole("button", { name: "Kenya", exact: true }).click();
+  await next.click();
+  await expect(page.getByText(/Enter a WhatsApp number starting with \+254/)).toBeVisible();
+  await phone.fill("+254 700 000 000");
+  await next.click();
+  const displayName = page.getByRole("textbox", { name: "Display name" });
+  await expect(displayName).toBeVisible();
+  expect(await displayName.evaluate((input) => getComputedStyle(input, "::placeholder").color)).not.toBe(await displayName.evaluate((input) => getComputedStyle(input).color));
+  await expect(phone).toHaveCount(0);
+  await displayName.fill("Directory test draft");
+  await page.getByRole("spinbutton", { name: "Age", exact: true }).fill("29");
+  await page.locator("#listing-onboarding").getByRole("button", { name: /^Gender / }).click();
+  await expect(page.getByRole("list", { name: "Gender choices" }).getByRole("button")).toHaveText(["Female", "Male", "Couple", "Gay", "Transsexual (Shemale)"]);
+  await page.getByRole("button", { name: "Female", exact: true }).click();
+  await page.getByRole("button", { name: /^Sexual orientation / }).click();
+  await page.getByRole("button", { name: "Prefer not to say", exact: true }).click();
+  await next.click();
+  await expect(page.locator("#listing-onboarding").getByRole("button", { name: /^County|^Country / })).toHaveCount(0);
+  await page.getByRole("button", { name: /^City or town / }).click();
+  await page.getByRole("button", { name: "Nairobi", exact: true }).click();
+  await next.click();
+  await expect(page.getByLabel("Introduction (optional)")).toHaveAttribute("placeholder", /automatic introduction/);
+  await expect(page.getByText(/Leave it blank and we’ll write a description/)).toBeVisible();
+  await expect(page.locator("#listing-onboarding textarea")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: /languages|interests|availability/i })).toHaveCount(0);
+  await page.getByRole("searchbox", { name: "Find services" }).fill("Dinner");
+  await page.getByRole("checkbox", { name: "Dinner date", exact: true }).check();
+  await expect(page.getByRole("checkbox", { name: /^Incall/ })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /^Outcall/ })).toBeChecked();
+  await page.getByRole("checkbox", { name: /^Outcall/ }).uncheck();
+  await expect(page.getByRole("checkbox", { name: /^Incall/ })).toBeChecked();
+  await page.getByRole("checkbox", { name: /^Outcall/ }).check();
+  await next.click();
+  await expect(page.getByRole("heading", { name: "Main profile photo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Portfolio photos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Introduction videos" })).toBeVisible();
+  const savedDetails = await (await page.request.get("/api/v1/profile/me/")).json();
+  expect(savedDetails.services).toHaveLength(1);
+  expect(savedDetails.meeting_preferences).toEqual(["incall", "outcall"]);
+  expect(savedDetails).toMatchObject({ declared_age: 29, gender: "woman", orientation: "Prefer not to say", introduction: "" });
+  expect(savedDetails.generated_introduction).toContain("Meet Directory test draft, a companion based in Nairobi");
+  expect(savedDetails.generated_introduction).toContain("Dinner date");
+  const publication = page.getByRole("checkbox", { name: /^I agree to publish/ });
+  const age = page.getByRole("checkbox", { name: /^Show my age/ });
+  const contact = page.getByRole("checkbox", { name: /^Show my number/ });
+  const visibility = page.getByRole("checkbox", { name: /^Allow visibility/ });
+  for (const checkbox of [publication, age, contact, visibility]) await expect(checkbox).toBeChecked();
+  expect(savedDetails).toMatchObject({ publication_preferences_confirmed: false, publication_consent: false, share_contact: false });
+  await contact.uncheck();
+  await page.getByRole("button", { name: "Confirm and continue" }).click();
+  await expect(page.getByRole("radio", { name: /^VIP / })).toBeChecked();
+  expect(await (await page.request.get("/api/v1/profile/me/")).json()).toMatchObject({
+    publication_preferences_confirmed: true, publication_consent: true, show_age: true, paused: false, share_contact: false,
+  });
+  const vip = page.locator(".onboarding-plan-card").filter({ has: page.getByRole("heading", { name: "VIP", exact: true }) });
+  const vvip = page.locator(".onboarding-plan-card").filter({ has: page.getByRole("heading", { name: "VVIP", exact: true }) });
+  await expect(vip).toHaveAttribute("data-selected", "true");
+  await expect(vip).toHaveCSS("background-color", "rgb(100, 32, 73)");
+  await vvip.getByText("See more", { exact: true }).click();
+  await expect(vvip.getByText("5 free listing days after the paid term")).toBeVisible();
+  await vvip.getByRole("radio").check();
+  await expect(vvip).toHaveCSS("background-color", "rgb(100, 32, 73)");
+  await expect(vip).toHaveCSS("background-color", "rgb(53, 23, 64)");
+  await vip.getByRole("radio").check();
+  await expect(vip.getByText("KES 1,950", { exact: true })).toBeVisible();
+  await expect(vip.getByText("VIP directory and homepage priority")).toBeVisible();
+  expect(await page.locator("body").evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(360);
+  for (const [currency, market, amount] of [["UGX", "Uganda", "UGX 64,000"], ["TSh", "Tanzania", "TZS 40,000"], ["Rand", "South Africa", "ZAR 210"]]) {
+    await page.getByRole("button", { name: `${currency} (${market})` }).click();
+    await expect(page.getByText(`You’re viewing ${market} pricing.`, { exact: false })).toBeVisible();
+    await expect(vip.getByText(amount, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pay now" })).toBeDisabled();
+  }
+  await page.getByRole("button", { name: "KSh (Kenya)" }).click();
+  await page.getByRole("button", { name: "7 days", exact: true }).click();
+  await expect(vip.getByText("KES 1,050", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "15 days", exact: true }).click();
+  await page.getByRole("button", { name: "Save as draft" }).click();
+  const listing = page.getByRole("region", { name: "Individual listing" });
+  await expect(listing.getByRole("heading", { name: "Directory test draft" })).toBeVisible();
+  await expect(page.locator(".site-header")).toBeHidden();
+  await expect(page.locator(".site-footer")).toBeHidden();
+  await expect(listing.getByText("Draft", { exact: true })).toBeVisible();
+  await expect(listing.getByText("KES 1,950", { exact: true })).toBeVisible();
+  const dashboard = page.getByRole("navigation", { name: "Dashboard" });
+  await dashboard.getByRole("link", { name: "Membership", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\?view=membership$/);
+  await expect(page.getByRole("heading", { name: "Membership", exact: true })).toBeFocused();
+  await expect(page.getByText("KES 1,950", { exact: true }).filter({ visible: true })).toBeVisible();
+  await page.goBack();
+  await expect(dashboard.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  expect(await page.locator("body").evaluate((body) => body.scrollWidth)).toBeLessThanOrEqual(360);
+  await listing.getByRole("link", { name: "Edit listing" }).click();
+  await expect(page.getByRole("heading", { name: "Basic information" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Display name" })).toHaveValue("Directory test draft");
+  await page.goBack();
+  await listing.getByRole("link", { name: "Pay now" }).click();
+  await expect(page.getByText("Online payment is unavailable")).toBeVisible();
   await expect(page.getByText(/You’re signed in/)).toBeVisible();
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   await page.getByRole("link", { name: "Open profile workspace" }).click();
@@ -394,13 +678,204 @@ test("selected published-catalog identifiers preserve the checkout total through
   await page.goto(checkout + "&amount=1");
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(quote.getByText("KES 1,950")).toBeVisible();
+  await page.getByRole("button", { name: "Use email" }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText(/You’re signed in/)).toBeVisible();
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   await page.goto("/checkout?plan=prime-vip&country=KE&days=7");
   await expect(page.getByRole("heading", { name: "Choose an available plan" })).toBeVisible();
+});
+
+test("onboarding selects shared additions and keeps the timeline usable on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const city = { id: randomUUID(), name: "Sultan Hamud", region: "Unassigned", region_id: 1, country: "KE" };
+  const location = { id: randomUUID(), name: "Railway Estate", city: city.id, parent: null, parent_name: null };
+  const neighbourhood = { id: randomUUID(), name: "Market Quarter", city: city.id, parent: location.id, parent_name: location.name };
+  const nearby = { id: randomUUID(), name: "Station Quarter", city: city.id, parent: location.id, parent_name: location.name };
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
+    json: { account: { email: "location@example.test", email_verified_at: "2026-12-03T00:00:00Z" }, csrf_token: "test" },
+  }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({
+    json: { kind: "individual", step: 2, country: "KE", selected_plan: null },
+  }));
+  await page.route("**/api/v1/profile/me/", (route) => route.fulfill({ json: null }));
+  const additions: object[] = [];
+  await page.route("**/api/v1/location-catalog/add/", (route) => {
+    const values = route.request().postDataJSON();
+    additions.push(values);
+    return route.fulfill({ json: { city, area: [location, neighbourhood, nearby].find((area) => area.name === values.name) ?? null } });
+  });
+  await page.goto("/onboarding");
+  const timeline = page.getByRole("navigation", { name: "Onboarding progress" });
+  const heading = page.getByRole("heading", { name: "Location", exact: true });
+  await expect(timeline.locator('[aria-current="step"]')).toHaveText(/Location/);
+  await expect(timeline.getByRole("button", { name: "Listing type" })).toBeVisible();
+  const citySelect = page.getByRole("button", { name: /^City or town / });
+  await expect(citySelect).toContainText("Search for a city or town");
+  await page.getByRole("button", { name: "Add a missing city or town" }).click();
+  const cityName = page.getByRole("textbox", { name: "City or town name" });
+  await expect(cityName).toBeFocused();
+  await expect(cityName).toHaveAttribute("placeholder", "e.g. Mombasa");
+  await cityName.fill(city.name);
+  await cityName.press("Enter");
+  await expect(citySelect).toContainText(city.name);
+  await expect(page.getByRole("button", { name: /^Neighbourhood / })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add a missing location", exact: true }).click();
+  await page.getByRole("textbox", { name: "Location name", exact: true }).fill(location.name);
+  await page.getByRole("button", { name: "Add location", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Location within the city/ })).toContainText(location.name);
+  await page.getByRole("button", { name: "Add a missing neighbourhood" }).click();
+  await page.getByRole("textbox", { name: "Neighbourhood name" }).fill(neighbourhood.name);
+  await page.getByRole("button", { name: "Add neighbourhood", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Neighbourhood / })).toContainText(neighbourhood.name);
+  await page.locator("summary").filter({ hasText: "Nearby neighbourhoods (optional)" }).click();
+  await page.getByRole("button", { name: "Add a missing nearby neighbourhood" }).click();
+  await page.getByRole("textbox", { name: "Nearby neighbourhood name" }).fill(nearby.name);
+  await page.getByRole("button", { name: "Add nearby neighbourhood", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: nearby.name })).toBeChecked();
+  expect(additions).toEqual([
+    { country: "KE", name: city.name },
+    { country: "KE", city: city.id, name: location.name },
+    { country: "KE", city: city.id, parent: location.id, name: neighbourhood.name },
+    { country: "KE", city: city.id, parent: location.id, name: nearby.name },
+  ]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(timeline.getByText("Your listing")).toBeVisible();
+  await expect(heading).toHaveCSS("font-size", "32px");
+  const bounds = await timeline.boundingBox();
+  const form = await heading.boundingBox();
+  expect(bounds!.x + bounds!.width).toBeLessThan(form!.x);
+});
+
+test("onboarding stages media, crops the main photo, and submits verified uploads", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const sessionTime = "2026-12-01T00:00:00Z";
+  let verified = false;
+  const uploads: Buffer[] = [];
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
+    json: { account: { email: "media@example.test", email_verified_at: verified ? sessionTime : null }, csrf_token: "media-test" },
+  }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({
+    json: { kind: "individual", step: 4, selected_plan: null },
+  }));
+  await page.route("**/api/v1/profile/me/", (route) => route.fulfill({
+    json: { video_uploads_enabled: true, age_verified_at: verified ? sessionTime : null, identity_verified_at: verified ? sessionTime : null, meeting_preferences: [], services: [] },
+  }));
+  await page.route("**/api/v1/profile/me/photos/", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: [] });
+    const payload = route.request().postDataBuffer()!;
+    uploads.push(payload);
+    return route.fulfill({ status: 201, json: { id: randomUUID(), kind: payload.includes("main") ? "main" : "portfolio", status: "pending" } });
+  });
+  await page.route("**/api/v1/profile/me/videos/", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: [] });
+    uploads.push(route.request().postDataBuffer()!);
+    return route.fulfill({ status: 201, json: { id: randomUUID(), title: "intro", status: "pending" } });
+  });
+  await page.goto("/onboarding");
+  const image = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 48;
+    canvas.height = 32;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#e00000";
+    context.fillRect(0, 0, 24, 32);
+    context.fillStyle = "#0000e0";
+    context.fillRect(24, 0, 24, 32);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }), "base64");
+  const photo = { name: "sample.png", mimeType: "image/png", buffer: image };
+  const main = page.locator(".onboarding-media-field").filter({ has: page.getByRole("heading", { name: "Main profile photo" }) });
+  const uploadIcon = main.locator(".onboarding-upload-action");
+  await expect(uploadIcon).toBeVisible();
+  await uploadIcon.scrollIntoViewIfNeeded();
+  const iconBounds = (await uploadIcon.boundingBox())!;
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.mouse.click(iconBounds.x + iconBounds.width / 2, iconBounds.y + iconBounds.height / 2),
+  ]);
+  await picker.setFiles(photo);
+  await expect(page.getByRole("dialog", { name: "Crop main image" })).toBeVisible();
+  const preview = page.locator("canvas[aria-label='Square crop preview']");
+  await expect(preview).toBeVisible();
+  const original = await preview.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
+  const square = (await preview.boundingBox())!;
+  await page.mouse.move(square.x + square.width / 2, square.y + square.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(square.x + square.width * .8, square.y + square.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => preview.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL())).not.toBe(original);
+  await page.getByRole("slider", { name: "Zoom" }).press("ArrowRight");
+  await page.getByRole("slider", { name: "Left to right" }).press("End");
+  await expect.poll(() => preview.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL())).not.toBe(original);
+  await page.getByRole("button", { name: "Use this crop" }).click();
+  await expect(page.getByRole("dialog", { name: "Crop main image" })).toHaveCount(0);
+  await expect(main.getByText("sample-crop.jpg")).toBeVisible();
+  await expect(main.getByRole("button", { name: "Submit for review" })).toBeDisabled();
+  expect(uploads).toHaveLength(0);
+  verified = true;
+  await page.reload();
+  await page.locator('input[type="file"][aria-label="Choose main image"]').setInputFiles(photo);
+  await page.getByRole("button", { name: "Use this crop" }).click();
+  await page.getByRole("checkbox", { name: /I appear alone/ }).check();
+  await main.getByRole("button", { name: "Submit for review" }).click();
+  await expect(main.getByText(/Pending review/)).toBeVisible();
+  expect(uploads[0].includes(Buffer.from([0xff, 0xd8, 0xff]))).toBeTruthy();
+  expect(uploads[0].toString("latin1")).toContain("sample-crop.jpg");
+  const portfolio = page.locator(".onboarding-media-field").filter({ has: page.getByRole("heading", { name: "Portfolio photos" }) });
+  await page.locator('input[type="file"][aria-label="Choose photos"]').setInputFiles([photo, { ...photo, name: "second.png" }]);
+  await portfolio.getByRole("button", { name: "Submit for review" }).click();
+  await expect(portfolio.getByText(/Pending review/)).toHaveCount(2);
+  const videos = page.locator(".onboarding-media-field").filter({ has: page.getByRole("heading", { name: "Introduction videos" }) });
+  await page.locator('input[type="file"][aria-label="Choose videos"]').setInputFiles({ name: "intro.mp4", mimeType: "video/mp4", buffer: Buffer.from("test upload") });
+  await videos.getByRole("button", { name: "Submit for review" }).click();
+  await expect(videos.getByText(/Pending review/)).toBeVisible();
+  expect(uploads).toHaveLength(4);
+});
+
+test("agency onboarding saves a private draft and resumes its monthly quote", async ({ page }) => {
+  test.skip(process.env.PLAYWRIGHT_PRICING_PREVIEW !== "1", "Requires the seeded local pricing preview");
+  await page.goto("/auth/register?plan=agency-diamond&country=KE&days=30");
+  await page.getByRole("button", { name: "Use email" }).click();
+  await page.getByLabel("Email address").fill(`test-${randomUUID()}@example.test`);
+  await page.getByLabel("Password", { exact: true }).fill("morning-trail-amethyst-2321");
+  await page.getByRole("checkbox", { name: /at least 18/ }).check();
+  await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("radio", { name: "My agency or studio" })).toBeChecked();
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  const formAlert = page.getByRole("main").getByRole("alert");
+  await next.click();
+  await page.getByRole("textbox", { name: "WhatsApp number" }).fill("+254 700 000 000");
+  await next.click();
+  await expect(page.getByLabel("Agency name")).toBeVisible();
+  await next.click();
+  await expect(formAlert).toHaveText("Enter your agency name.");
+  await page.getByLabel("Agency name").fill("Private studio draft");
+  await page.getByRole("button", { name: "Save and exit" }).click();
+  await expect(page.getByRole("region", { name: "Agency listing draft" })).toContainText("Private studio draft");
+  await page.getByRole("link", { name: "Edit listing" }).click();
+  await expect(page.getByLabel("Agency name")).toHaveValue("Private studio draft");
+  await next.click();
+  await page.getByRole("button", { name: /^City or town / }).click();
+  await page.getByRole("button", { name: "Mombasa", exact: true }).click();
+  await next.click();
+  await page.getByLabel("Agency website (optional)").fill("http://example.test");
+  await next.click();
+  await expect(formAlert).toContainText("https://");
+  await page.getByLabel("Agency website (optional)").fill("https://example.test");
+  await next.click();
+  await next.click();
+  await expect(page.getByRole("radio", { name: /Agency Diamond KES 14,000/ })).toBeVisible();
+  await page.getByRole("radio", { name: /Agency Diamond KES 14,000/ }).check();
+  await page.getByRole("button", { name: "Save as draft" }).click();
+  const savedAgency = page.getByRole("region", { name: "Agency listing draft" });
+  await expect(savedAgency.getByText("KES 14,000", { exact: true })).toBeVisible();
+  await savedAgency.getByRole("link", { name: "Pay now" }).click();
+  await expect(page.getByRole("region", { name: "Selected membership" })).toContainText("KES 14,000");
 });
 
 test("route audit checks shared centered titles and responsive widths", async ({ page }) => {
@@ -409,7 +884,7 @@ test("route audit checks shared centered titles and responsive widths", async ({
     "/pricing", "/discover", "/discover?tier=vip", "/discover?tier=vvip",
     "/discover/00000000-0000-4000-8000-000000000001", "/agencies", "/videos",
     "/blog", "/contact", "/locations", "/guides", "/install", "/safety", "/privacy",
-    "/terms", "/disclaimer", "/checkout", "/dashboard", "/auth/login",
+    "/terms", "/disclaimer", "/checkout", "/auth/login",
     "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify",
   ];
   const widths = [320, 1440];
@@ -428,7 +903,12 @@ test("route audit checks shared centered titles and responsive widths", async ({
     await expect(title, route).toHaveCount(1);
     for (const width of widths) {
       await page.setViewportSize({ width, height: 820 });
-      await expect(title, route).toHaveCSS("font-size", expected.get(width)!.size);
+      if (route === "/auth/register") {
+        const size = await title.evaluate((heading) => getComputedStyle(heading).fontSize);
+        expect(parseFloat(size), route).toBeLessThan(parseFloat(expected.get(width)!.size));
+      } else {
+        await expect(title, route).toHaveCSS("font-size", expected.get(width)!.size);
+      }
       await expect(title, route).toHaveCSS("font-family", expected.get(width)!.family);
       await expect(title, route).toHaveCSS("text-align", "center");
       expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(width);

@@ -1,0 +1,70 @@
+.owner-overview { --chart-receipts: #ac1c60; --chart-refunds: #9872b1; --chart-signups: #675084; --overview-line: var(--hairline-color); }
+.owner-overview #content-start { background: var(--darkened-bg); }
+.owner-overview #content { width: auto; max-width: 94rem; }
+.overview-header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .7rem 1rem; margin-bottom: 1.15rem; }
+.owner-overview #content .overview-header h1 { margin: 0; }
+.overview-header p { margin: .3rem 0 0; color: var(--body-quiet-color); }
+.overview-filters { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; }
+.overview-filters label { display: grid; gap: .25rem; font-size: .73rem; font-weight: 700; color: var(--body-quiet-color); }
+.overview-filters :is(select, input, button) { min-height: 2.3rem; box-sizing: border-box; margin: 0; font: inherit; }
+.overview-filters :is(select, input) { max-width: 100%; padding-inline: .5rem; background: var(--body-bg); }
+.overview-filters button { border: 1px solid #482e60; border-radius: .35rem; padding-inline: .85rem; background: #482e60; color: #fff; cursor: pointer; font-weight: 750; }
+.overview-filters button:hover { background: #623d7b; }
+.overview-kpis, .overview-trends, .overview-bottom { display: grid; gap: .7rem; margin: 0 0 .85rem; }
+.overview-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.overview-kpi, .overview-panel { min-width: 0; border: 1px solid var(--overview-line); border-radius: .65rem; background: var(--body-bg); }
+.overview-kpi { display: grid; align-content: start; gap: .3rem; padding: clamp(.75rem, 1.45vw, 1.1rem); }
+.overview-kpi-primary { border-block-start: .2rem solid var(--chart-receipts); padding-block-start: calc(clamp(.75rem, 1.45vw, 1.1rem) - .13rem); }
+.overview-kpi dt { color: var(--body-quiet-color); font-size: .8rem; font-weight: 730; }
+.overview-kpi dd { margin: 0; color: var(--body-fg); font-size: clamp(1.2rem, 2vw, 1.85rem); font-weight: 800; letter-spacing: -.045em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.overview-kpi dd span { color: var(--body-quiet-color); font-size: .68rem; font-weight: 750; letter-spacing: 0; }
+.overview-kpi small { color: var(--body-quiet-color); font-size: .75rem; }
+.overview-kpi [data-change="up"] { color: #08734e; font-weight: 800; }
+.overview-kpi [data-change="down"] { color: var(--error-fg); font-weight: 800; }
+.overview-trends { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.overview-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.overview-panel { padding: clamp(.75rem, 1.6vw, 1.15rem); }
+.overview-panel header { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .65rem; }
+.overview-panel header h2 { margin: 0; font-size: 1rem; font-weight: 800; color: var(--body-fg); }
+.overview-panel header > span { color: var(--body-quiet-color); font-size: .75rem; }
+.overview-panel header > strong { font-size: 1.25rem; }
+.overview-legend { display: flex; flex-wrap: wrap; gap: .8rem; margin-bottom: .4rem; color: var(--body-quiet-color); font-size: .73rem; }
+.overview-legend span { display: flex; align-items: center; gap: .3rem; }
+.overview-legend i { width: .55rem; height: .55rem; border-radius: .15rem; background: var(--chart-receipts); }
+.overview-legend .legend-refund { background: var(--chart-refunds); }
+.overview-chart { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .3rem; padding: 0; margin: 0; list-style: none; }
+.overview-chart li { display: grid; min-width: 0; gap: .45rem; margin: 0; text-align: center; color: var(--body-quiet-color); font-size: .74rem; }
+.overview-chart li[data-selected] > span { color: var(--body-fg); font-weight: 850; }
+.overview-plot { display: flex; align-items: end; justify-content: center; gap: .18rem; height: clamp(6rem, 13vw, 11rem); border-bottom: 1px solid var(--overview-line); background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--overview-line) calc(25% - 1px) 25%); }
+.overview-plot i { width: min(30%, 1.25rem); height: max(2px, var(--bar-height, 0%)); border-radius: .24rem .24rem 0 0; background: var(--chart-receipts); }
+.overview-plot .refund-bar { background: var(--chart-refunds); }
+.signup-chart { margin-top: 1.85rem; }
+.signup-chart .overview-plot i { width: min(48%, 1.6rem); background: var(--chart-signups); }
+.overview-renewals { width: 100%; }
+.overview-renewals :is(td, th) { padding: .5rem .3rem; color: var(--body-fg); font-variant-numeric: tabular-nums; }
+.overview-renewals :is(td, th):not(:first-child) { text-align: right; }
+.overview-renewals tbody th { font-weight: 650; text-align: left; }
+.overview-tiers { display: grid; gap: .65rem; margin: 0; }
+.overview-tiers > div { display: grid; grid-template-columns: 4rem minmax(0, 1fr) 2.2rem; align-items: center; gap: .65rem; }
+.overview-tiers dt { font-weight: 720; }
+.overview-tiers dd { margin: 0; }
+.overview-tiers dd:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.overview-tiers dd:nth-child(2) { background: var(--darkened-bg); border-radius: .25rem; height: .4rem; }
+.overview-tiers i { display: block; width: var(--tier-share, 0%); height: 100%; border-radius: inherit; background: var(--chart-signups); }
+.overview-tiers [data-tier="vip"] i { background: var(--chart-receipts); }
+.overview-tiers [data-tier="vvip"] i { background: #bd8531; }
+.overview-details { margin: 1rem 0; color: var(--body-quiet-color); font-size: .8rem; }
+.overview-details summary { cursor: pointer; font-weight: 750; }
+.overview-details .owner-module-grid { margin-top: .8rem; }
+[data-theme="dark"] .owner-overview { --chart-receipts: #e461a2; --chart-refunds: #b79acb; --chart-signups: #a28bd6; }
+[data-theme="dark"] .overview-kpi [data-change="up"] { color: #86d7b0; }
+@media (prefers-color-scheme: dark) {
+  [data-theme="auto"] .owner-overview { --chart-receipts: #e461a2; --chart-refunds: #b79acb; --chart-signups: #a28bd6; }
+  [data-theme="auto"] .overview-kpi [data-change="up"] { color: #86d7b0; }
+}
+@media (max-width: 1080px) { .overview-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) {
+  .overview-trends, .overview-bottom { grid-template-columns: minmax(0, 1fr); }
+  .overview-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); width: 100%; }
+  .overview-filters button { grid-column: 1 / -1; justify-self: start; }
+}

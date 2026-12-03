@@ -1,0 +1,8 @@
+.membership-perks { border-top: 1px solid var(--tier-rule, var(--border)); }
+.membership-perks summary { display: flex; align-items: center; gap: .45rem; width: fit-content; min-height: 2.75rem; cursor: pointer; color: var(--tier-muted, var(--muted)); list-style: none; font-size: .82rem; font-weight: 650; }
+.membership-perks summary::-webkit-details-marker { display: none; }
+.membership-perks summary:hover { text-decoration: underline; }
+.membership-perks[open] summary svg { transform: rotate(180deg); }
+.membership-perks .membership-perks-label { color: var(--tier-muted, var(--muted)); font-size: .77rem; font-weight: 700; }
+.membership-perks > ul { padding: .45rem 0 .55rem 1rem; border: 0; list-style: disc; }
+.membership-perks > ul > li { display: list-item; }

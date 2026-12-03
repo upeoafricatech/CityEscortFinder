@@ -1,0 +1,29 @@
+:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #130c1e; color: #faf4fb; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: inherit; }
+.access-shell { min-height: 100svh; display: grid; grid-template-columns: minmax(24rem, .92fr) minmax(0, 1.08fr); }
+.access-form-side { display: grid; grid-template-rows: auto 1fr; gap: 2rem; padding: clamp(1.3rem, 4vw, 3.6rem); }
+.access-brand { display: inline-flex; align-items: center; justify-self: start; gap: .65rem; font-weight: 800; text-decoration: none; }
+.access-brand span { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .55rem; background: #c01960; color: white; font-size: .9rem; }
+.access-form { align-self: center; width: min(100%, 27rem); margin: 0 auto; }
+h1 { margin: 0; font-size: clamp(1.9rem, 4vw, 2.85rem); line-height: 1.13; letter-spacing: -.04em; }
+p { margin: .65rem 0 1.55rem; color: #d0c1d5; }
+form { display: grid; gap: .55rem; }
+label { margin-top: .4rem; font-size: .875rem; font-weight: 700; }
+input:not([type="hidden"]) { display: block; width: 100%; min-height: 3rem; border: 1px solid #756280; border-radius: .55rem; padding: .65rem .85rem; font: inherit; color: inherit; background: #211529; }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #ff83bc; outline-offset: 3px; }
+.access-password { position: relative; }
+.access-password input { padding-right: 4.35rem; }
+.access-password button { position: absolute; right: .4rem; top: .28rem; height: calc(100% - .56rem); padding: 0 .65rem; border: 0; border-radius: .4rem; color: #f7c0df; background: #36233d; font: inherit; font-size: .8rem; cursor: pointer; }
+.access-primary { min-height: 3rem; margin-top: .8rem; border: 0; border-radius: .55rem; background: #bd175b; color: white; font: inherit; font-weight: 760; cursor: pointer; }
+.access-primary:hover { background: #a70c4e; }
+.access-alternate { margin: 1.1rem 0 0; }
+.access-alternate a { color: #ffc0df; text-underline-offset: .22em; }
+.errorlist { margin: .1rem 0; padding: .55rem .7rem; border: 1px solid #b65979; border-radius: .4rem; background: #3a1a2d; color: #ffe2ed; font-size: .85rem; list-style: none; }
+.access-art { min-width: 0; background: linear-gradient(90deg, #130c1e, #32143a55 34%, #38144b55), linear-gradient(145deg, transparent 30%, #a31c6d60 72%, #130c1e), #30143b url("/cityscape.webp") center / cover no-repeat; }
+@media (max-width: 720px) {
+  .access-shell { grid-template-columns: minmax(0, 1fr); }
+  .access-form-side { gap: clamp(2rem, 8vh, 4rem); padding-bottom: 2rem; }
+  .access-art { display: none; }
+}

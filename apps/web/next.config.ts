@@ -24,7 +24,13 @@ const config: NextConfig = {
     ];
   },
   async headers() {
-    return [{ source: "/:path*", headers }];
+    return [
+      { source: "/:path*", headers },
+      { source: "/auth/:mode(login|register)", headers: [
+        { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      ] },
+    ];
   },
 };
 export default config;

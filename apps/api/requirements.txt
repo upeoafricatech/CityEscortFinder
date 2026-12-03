@@ -17,7 +17,9 @@ billiard==4.3.2
 celery==5.7.0
     # via -r apps/api/requirements.in
 cffi==2.1.1
-    # via argon2-cffi-bindings
+    # via
+    #   argon2-cffi-bindings
+    #   cryptography
 click==8.5.1
     # via
     #   celery
@@ -30,6 +32,8 @@ click-plugins==1.1.1.2
     # via celery
 click-repl==0.4.1
     # via celery
+cryptography==51.0.0
+    # via pyjwt
 dj-database-url==3.1.2
     # via -r apps/api/requirements.in
 django==5.2.19
@@ -64,6 +68,8 @@ psycopg-binary==3.3.9 ; implementation_name != 'pypy'
     # via psycopg
 pycparser==3.12 ; implementation_name != 'PyPy'
     # via cffi
+pyjwt==2.15.1
+    # via -r apps/api/requirements.in
 python-dateutil==2.9.0.post0
     # via celery
 pyyaml==6.0.4

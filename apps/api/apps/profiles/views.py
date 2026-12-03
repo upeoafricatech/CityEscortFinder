@@ -12,28 +12,109 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import User
+from apps.accounts.models import ListingOnboarding, User
 from apps.locations.models import Area, City
 from apps.locations.views import AreaSerializer, CitySerializer
-from apps.subscriptions.models import MembershipPlan
+from apps.subscriptions.models import MembershipPlan, Subscription
 
-from .models import ContentReport, Profile, birthday_cutoff
+from .introductions import render_introduction
+from .models import (
+    ContentReport,
+    IntroductionTemplate,
+    ListingService,
+    Profile,
+    ProfilePhoto,
+    ProfileVideo,
+    birthday_cutoff,
+)
+
+CALLING_CODES = {"KE": "+254", "TZ": "+255", "UG": "+256", "ZA": "+27"}
+MEETING_PREFERENCES = ("incall", "outcall")
+
+
+class SpokenLanguageSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=40)
+    level = serializers.ChoiceField(
+        choices=["basic", "conversational", "fluent", "native"]
+    )
+
+
+def unique_names(values, name=lambda value: value):
+    keys = [name(value).casefold() for value in values]
+    if len(set(keys)) != len(keys):
+        raise serializers.ValidationError("Enter each item only once.")
+    return values
 
 
 class DraftSerializer(serializers.ModelSerializer):
+    generated_introduction = serializers.SerializerMethodField()
     city = serializers.PrimaryKeyRelatedField(
-        queryset=City.objects.filter(region__country__enabled=True),
+        queryset=City.objects.filter(
+            models.Q(region__country__enabled=True)
+            | models.Q(
+                listed_in_directory=True, region__country__listed_in_directory=True
+            )
+        ),
         allow_null=True,
         required=False,
     )
     area = serializers.PrimaryKeyRelatedField(
-        queryset=Area.objects.filter(city__region__country__enabled=True),
+        queryset=Area.objects.filter(
+            models.Q(city__region__country__enabled=True)
+            | models.Q(
+                city__listed_in_directory=True,
+                city__region__country__listed_in_directory=True,
+            )
+        ),
         allow_null=True,
         required=False,
     )
     published = serializers.SerializerMethodField()
     active_membership = serializers.SerializerMethodField()
+    publication_ready = serializers.SerializerMethodField()
+    membership_ends_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    directory_tier = serializers.CharField(read_only=True)
+    card_photo_id = serializers.UUIDField(read_only=True, allow_null=True)
+    age = serializers.IntegerField(source="public_age", allow_null=True, read_only=True)
     video_uploads_enabled = serializers.SerializerMethodField()
+    contact_phone = serializers.RegexField(
+        r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", required=False, allow_blank=True
+    )
+    phone_country = serializers.ChoiceField(
+        choices=list(CALLING_CODES), required=False, write_only=True
+    )
+    declared_age = serializers.IntegerField(
+        min_value=18, max_value=120, allow_null=True, required=False
+    )
+    languages = SpokenLanguageSerializer(many=True, required=False, max_length=8)
+    interests = serializers.ListField(
+        child=serializers.CharField(max_length=45), max_length=12, required=False
+    )
+    availability = serializers.ListField(
+        child=serializers.ChoiceField(
+            choices=["weekdays", "weekends", "evenings", "flexible"]
+        ),
+        max_length=4,
+        required=False,
+    )
+    additional_cities = serializers.PrimaryKeyRelatedField(
+        queryset=City.objects.filter(listed_in_directory=True),
+        many=True,
+        required=False,
+    )
+    nearby_areas = serializers.PrimaryKeyRelatedField(
+        queryset=Area.objects.filter(city__listed_in_directory=True),
+        many=True,
+        required=False,
+    )
+    services = serializers.PrimaryKeyRelatedField(
+        queryset=ListingService.objects.all(), many=True, required=False
+    )
+    meeting_preferences = serializers.ListField(
+        child=serializers.ChoiceField(choices=MEETING_PREFERENCES),
+        max_length=2,
+        required=False,
+    )
 
     class Meta:
         model = Profile
@@ -41,17 +122,38 @@ class DraftSerializer(serializers.ModelSerializer):
             "id",
             "display_name",
             "introduction",
+            "generated_introduction",
             "gender",
+            "contact_phone",
+            "share_contact",
+            "phone_country",
+            "declared_age",
+            "orientation",
+            "ethnicity",
+            "share_demographics",
+            "languages",
+            "interests",
+            "availability",
+            "additional_cities",
+            "nearby_areas",
+            "services",
+            "meeting_preferences",
             "show_age",
             "city",
             "area",
             "publication_consent",
+            "publication_preferences_confirmed",
             "paused",
             "age_verified_at",
             "identity_verified_at",
             "moderation_status",
             "published",
             "active_membership",
+            "publication_ready",
+            "membership_ends_at",
+            "directory_tier",
+            "card_photo_id",
+            "age",
             "video_uploads_enabled",
         ]
         read_only_fields = [
@@ -59,40 +161,188 @@ class DraftSerializer(serializers.ModelSerializer):
             "age_verified_at",
             "identity_verified_at",
             "moderation_status",
+            "publication_preferences_confirmed",
         ]
 
     def validate(self, attrs):
+        if "services" in attrs:
+            services = attrs["services"]
+            if len(services) > 50 or len({service.pk for service in services}) != len(
+                services
+            ):
+                raise serializers.ValidationError(
+                    {"services": "Choose up to 50 distinct services."}
+                )
+            unavailable = {
+                service.pk
+                for service in services
+                if not service.active
+                and service.submitted_by_id != self.instance.owner_id
+            }
+            if unavailable and self.instance.services.filter(
+                pk__in=unavailable
+            ).count() != len(unavailable):
+                raise serializers.ValidationError(
+                    {"services": "One or more services are unavailable."}
+                )
         city = attrs.get("city", self.instance.city)
-        if "area" not in attrs and "city" in attrs and city != self.instance.city:
-            attrs["area"] = None
+        previous_city = self.instance.city
+        if (
+            "city" in attrs
+            and city
+            and ListingOnboarding.objects.filter(
+                owner_id=self.instance.owner_id,
+                kind=ListingOnboarding.Kind.INDIVIDUAL,
+                country__isnull=False,
+            )
+            .exclude(country_id=city.region.country_id)
+            .exists()
+        ):
+            raise serializers.ValidationError(
+                {"city": "Choose a city in the country selected on the contact step."}
+            )
+        phone_country = attrs.pop("phone_country", None)
+        country = city.region.country_id if city else phone_country
+        phone = attrs.get("contact_phone", self.instance.contact_phone)
+        if phone and "contact_phone" in attrs and country not in CALLING_CODES:
+            raise serializers.ValidationError(
+                {"phone_country": "Select a WhatsApp country first."}
+            )
+        if (
+            phone
+            and country in CALLING_CODES
+            and (
+                "contact_phone" in attrs
+                or "city" in attrs
+                or attrs.get("share_contact")
+            )
+        ):
+            prefix = CALLING_CODES[country]
+            normalized = phone.translate(str.maketrans("", "", " ()-"))
+            suffix = normalized.removeprefix(prefix)
+            if (
+                not normalized.startswith(prefix)
+                or len(suffix) != 9
+                or not suffix.isascii()
+                or not suffix.isdigit()
+                or suffix.startswith("0")
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "contact_phone": f"Enter a WhatsApp number starting with {prefix}, followed by nine digits without the leading zero."
+                    }
+                )
+            if "contact_phone" in attrs:
+                attrs["contact_phone"] = normalized
+        if (
+            "contact_phone" in attrs
+            and attrs["contact_phone"] != self.instance.contact_phone
+        ):
+            attrs.setdefault("share_contact", False)
+        if attrs.get("share_contact") and (not phone or country not in CALLING_CODES):
+            raise serializers.ValidationError(
+                {
+                    "share_contact": "Save a valid WhatsApp number and city before sharing it."
+                }
+            )
+        if "city" in attrs and city != previous_city:
+            attrs.setdefault("area", None)
+            attrs.setdefault("nearby_areas", [])
+            if (
+                not city
+                or not previous_city
+                or city.region.country_id != previous_city.region.country_id
+            ):
+                attrs.setdefault("additional_cities", [])
+            elif "additional_cities" not in attrs:
+                attrs["additional_cities"] = list(
+                    self.instance.additional_cities.exclude(pk=city.pk)
+                )
         area = attrs.get("area", self.instance.area)
         if area is not None and (city is None or area.city_id != city.pk):
             raise serializers.ValidationError(
                 {"area": "Choose a neighbourhood in the selected town."}
             )
+        if any(
+            not city or item.city_id != city.pk or item.pk == getattr(area, "pk", None)
+            for item in attrs.get("nearby_areas", ())
+        ):
+            raise serializers.ValidationError(
+                {"nearby_areas": "Choose other areas within your primary city."}
+            )
+        if area and "area" in attrs and "nearby_areas" not in attrs:
+            attrs["nearby_areas"] = list(self.instance.nearby_areas.exclude(pk=area.pk))
+        if any(
+            not city
+            or item.pk == city.pk
+            or item.region.country_id != city.region.country_id
+            for item in attrs.get("additional_cities", ())
+        ):
+            raise serializers.ValidationError(
+                {"additional_cities": "Choose other towns in the same country."}
+            )
+        for field, limit in (("additional_cities", 10), ("nearby_areas", 3)):
+            places = attrs.get(field, ())
+            if len(places) > limit or len({place.pk for place in places}) != len(
+                places
+            ):
+                raise serializers.ValidationError(
+                    {field: f"Choose up to {limit} distinct places."}
+                )
         return attrs
 
+    def validate_languages(self, value):
+        return unique_names(value, lambda item: item["name"])
+
+    def validate_interests(self, value):
+        return unique_names(value)
+
+    def validate_availability(self, value):
+        return unique_names(value)
+
+    def validate_meeting_preferences(self, value):
+        unique_names(value)
+        return [preference for preference in MEETING_PREFERENCES if preference in value]
+
+    def get_generated_introduction(self, profile) -> str:
+        return (
+            render_introduction(profile, profile.active_service_names())
+            if profile.introduction_template
+            else ""
+        )
+
     def get_published(self, profile) -> bool:
-        return Profile.objects.published().filter(pk=profile.pk).exists()
+        return not profile.paused and self.get_publication_ready(profile)
+
+    def get_publication_ready(self, profile) -> bool:
+        return profile.ready_to_publish
 
     def get_video_uploads_enabled(self, profile) -> bool:
         return settings.VIDEO_UPLOADS_ENABLED
 
     def get_active_membership(self, profile) -> bool:
-        return (
-            Profile.objects.with_active_membership()
-            .filter(pk=profile.pk, active_membership=True)
-            .exists()
-        )
+        return profile.active_membership
 
 
 class PublicProfileSerializer(serializers.ModelSerializer):
+    introduction = serializers.SerializerMethodField()
     city = CitySerializer()
     area = AreaSerializer(allow_null=True)
     directory_tier = serializers.ChoiceField(
         choices=MembershipPlan.DirectoryTier, allow_blank=True, read_only=True
     )
     age = serializers.IntegerField(source="public_age", allow_null=True, read_only=True)
+    card_photo_id = serializers.UUIDField(read_only=True, allow_null=True)
+
+    def get_introduction(self, profile) -> str:
+        return profile.introduction or self.get_generated_text(profile)
+
+    def get_generated_text(self, profile):
+        return (
+            render_introduction(profile, profile.active_service_names())
+            if profile.introduction_template
+            else ""
+        )
 
     class Meta:
         model = Profile
@@ -105,6 +355,93 @@ class PublicProfileSerializer(serializers.ModelSerializer):
             "age",
             "city",
             "area",
+            "card_photo_id",
+        ]
+
+
+class PublicProfileDetailSerializer(PublicProfileSerializer):
+    contact_phone = serializers.SerializerMethodField()
+    languages = SpokenLanguageSerializer(many=True, read_only=True)
+    interests = serializers.ListField(child=serializers.CharField(), read_only=True)
+    availability = serializers.ListField(child=serializers.CharField(), read_only=True)
+    orientation = serializers.SerializerMethodField()
+    ethnicity = serializers.SerializerMethodField()
+    additional_cities = serializers.SerializerMethodField()
+    nearby_areas = serializers.SerializerMethodField()
+    videos = serializers.SerializerMethodField()
+    photos = serializers.SerializerMethodField()
+    services = serializers.SerializerMethodField()
+    meeting_preferences = serializers.ListField(
+        child=serializers.ChoiceField(choices=MEETING_PREFERENCES), read_only=True
+    )
+
+    class Meta(PublicProfileSerializer.Meta):
+        fields = [
+            *PublicProfileSerializer.Meta.fields,
+            "languages",
+            "interests",
+            "availability",
+            "orientation",
+            "ethnicity",
+            "additional_cities",
+            "nearby_areas",
+            "videos",
+            "photos",
+            "contact_phone",
+            "services",
+            "meeting_preferences",
+        ]
+
+    def get_services(self, obj) -> list[str]:
+        return obj.active_service_names()
+
+    def get_contact_phone(self, obj) -> str | None:
+        if (
+            obj.share_contact
+            and obj.contact_phone.startswith("+")
+            and obj.contact_phone[1:].isascii()
+            and obj.contact_phone[1:].isdigit()
+        ):
+            return obj.contact_phone
+        return None
+
+    def get_orientation(self, obj) -> str:
+        return obj.orientation if obj.share_demographics else ""
+
+    def get_ethnicity(self, obj) -> str:
+        return obj.ethnicity if obj.share_demographics else ""
+
+    def get_additional_cities(self, obj) -> list[str]:
+        return list(
+            obj.additional_cities.filter(
+                listed_in_directory=True,
+                region__country_id=obj.city.region.country_id,
+            )
+            .exclude(pk=obj.city_id)
+            .values_list("name", flat=True)
+        )
+
+    def get_nearby_areas(self, obj) -> list[str]:
+        return list(
+            obj.nearby_areas.filter(city_id=obj.city_id)
+            .exclude(pk=obj.area_id)
+            .values_list("name", flat=True)
+        )
+
+    def get_videos(self, obj) -> list[dict[str, str]]:
+        return [
+            {"id": str(pk), "title": title}
+            for pk, title in ProfileVideo.published()
+            .filter(profile=obj)
+            .values_list("id", "title")
+        ]
+
+    def get_photos(self, obj) -> list[dict[str, str]]:
+        return [
+            {"id": str(pk), "kind": kind}
+            for pk, kind in ProfilePhoto.published()
+            .filter(profile=obj)
+            .values_list("id", "kind")
         ]
 
 
@@ -118,12 +455,35 @@ class DirectoryPagination(PageNumberPagination):
     page_size = 24
 
 
+def owner_drafts():
+    at = timezone.now()
+    profiles = Profile.objects.all()
+    paid_terms = Subscription.objects.filter(
+        owner_id=models.OuterRef("owner_id"),
+        country_id=models.OuterRef("city__region__country_id"),
+        status__in=[Subscription.Status.ACTIVE, Subscription.Status.EXPIRED],
+        starts_at__lte=at,
+    ).order_by("-ends_at")
+    ready = profiles.published(at=at, include_paused=True).filter(
+        pk=models.OuterRef("pk")
+    )
+    return (
+        profiles.with_active_membership(at)
+        .with_directory_tier(at)
+        .with_card_photo()
+        .annotate(
+            membership_ends_at=models.Subquery(paid_terms.values("ends_at")[:1]),
+            ready_to_publish=models.Exists(ready),
+        )
+    )
+
+
 class ProfileDraft(generics.GenericAPIView):
     serializer_class = DraftSerializer
 
     @extend_schema(responses=DraftSerializer(allow_null=True))
     def get(self, request):
-        profile = Profile.objects.filter(owner=request.user).first()
+        profile = owner_drafts().filter(owner=request.user).first()
         if profile is None:
             return JsonResponse(None, safe=False)
         return Response(self.get_serializer(profile).data)
@@ -140,22 +500,68 @@ class ProfileDraft(generics.GenericAPIView):
                 {"detail": "Account is unavailable."}, status=status.HTTP_403_FORBIDDEN
             )
         profile, _ = Profile.objects.select_for_update().get_or_create(owner=owner)
-        data = self.get_serializer(profile, data=request.data)
+        data = self.get_serializer(profile, data=request.data, partial=True)
         data.is_valid(raise_exception=True)
-        reviewed_fields = {"display_name", "introduction", "city", "area", "gender"}
+        template = profile.introduction_template
+        if "introduction" in data.validated_data:
+            template = (
+                ""
+                if data.validated_data["introduction"]
+                else template or IntroductionTemplate.current_text()
+            )
+        reviewed_fields = {
+            "display_name",
+            "introduction",
+            "city",
+            "area",
+            "gender",
+            "orientation",
+            "ethnicity",
+            "share_demographics",
+            "languages",
+            "interests",
+            "availability",
+            "meeting_preferences",
+            "contact_phone",
+            "share_contact",
+        }
         content_changed = any(
             getattr(profile, field) != value
             for field, value in data.validated_data.items()
             if field in reviewed_fields
         )
+        content_changed = content_changed or any(
+            set(getattr(profile, field).values_list("pk", flat=True))
+            != {place.pk for place in data.validated_data[field]}
+            for field in ("additional_cities", "nearby_areas", "services")
+            if field in data.validated_data
+        )
         next_status = profile.moderation_status
-        if content_changed and next_status in {
+        if (
+            content_changed or template != profile.introduction_template
+        ) and next_status in {
             Profile.Moderation.APPROVED,
             Profile.Moderation.PENDING,
+            Profile.Moderation.REJECTED,
         }:
             next_status = Profile.Moderation.DRAFT
-        data.save(moderation_status=next_status)
-        return Response(data.data)
+        confirmed = profile.publication_preferences_confirmed or any(
+            field in data.validated_data
+            for field in ("publication_consent", "show_age", "paused")
+        )
+        data.save(
+            moderation_status=next_status,
+            introduction_template=template,
+            publication_preferences_confirmed=confirmed,
+        )
+        if "city" in data.validated_data:
+            city = profile.city
+            ListingOnboarding.objects.filter(
+                owner=owner, kind=ListingOnboarding.Kind.INDIVIDUAL, rate__isnull=False
+            ).exclude(rate__country_id=city.region.country_id if city else None).update(
+                rate=None
+            )
+        return Response(self.get_serializer(owner_drafts().get(pk=profile.pk)).data)
 
     @extend_schema(request=None, responses={204: None})
     @transaction.atomic
@@ -170,7 +576,59 @@ class ProfileDraft(generics.GenericAPIView):
                 {"detail": "Account is unavailable."}, status=status.HTTP_403_FORBIDDEN
             )
         Profile.objects.filter(owner=owner).delete()
+        ListingOnboarding.objects.filter(
+            owner=owner, kind=ListingOnboarding.Kind.INDIVIDUAL
+        ).update(step=0, rate=None)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProfileSubmit(generics.GenericAPIView):
+    serializer_class = DraftSerializer
+
+    @extend_schema(request=None, responses=DraftSerializer)
+    @transaction.atomic
+    def post(self, request):
+        owner = get_object_or_404(
+            User.objects.select_for_update(), pk=request.user.pk, is_active=True
+        )
+        profile = get_object_or_404(Profile.objects.select_for_update(), owner=owner)
+        if profile.moderation_status in {
+            Profile.Moderation.PENDING,
+            Profile.Moderation.APPROVED,
+        }:
+            return Response(self.get_serializer(owner_drafts().get(pk=profile.pk)).data)
+        if profile.moderation_status != Profile.Moderation.DRAFT:
+            return Response(
+                {
+                    "detail": "This profile cannot be submitted in its current review state."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        if not owner.email_verified_at or not owner.adult_policy_acknowledged_at:
+            raise serializers.ValidationError(
+                {"detail": "Confirm your email and the adult policy before submitting."}
+            )
+        if not profile.display_name.strip() or not profile.city_id:
+            raise serializers.ValidationError(
+                {"detail": "Save a display name and town before submitting."}
+            )
+        if profile.services.exists() and not profile.meeting_preferences:
+            raise serializers.ValidationError(
+                {
+                    "meeting_preferences": "Choose at least one meeting option before submitting."
+                }
+            )
+        if not profile.city.region.country.enabled:
+            raise serializers.ValidationError(
+                {"detail": "Review submissions are unavailable in this market."}
+            )
+        profile.moderation_status = Profile.Moderation.PENDING
+        if not profile.introduction and not profile.introduction_template:
+            profile.introduction_template = IntroductionTemplate.current_text()
+        profile.save(
+            update_fields=["moderation_status", "introduction_template", "updated_at"]
+        )
+        return Response(self.get_serializer(owner_drafts().get(pk=profile.pk)).data)
 
 
 class DirectoryDemographics(serializers.Serializer):
@@ -223,7 +681,9 @@ class ProfileList(generics.ListAPIView):
         queryset = (
             Profile.objects.published(tier=tier)
             .with_directory_tier()
+            .with_card_photo()
             .select_related("city__region__country", "area__parent")
+            .with_public_services()
             .order_by("id")
         )
         country = self.request.query_params.get("country")
@@ -235,8 +695,15 @@ class ProfileList(generics.ListAPIView):
         if country:
             queryset = queryset.filter(city__region__country_id=country.upper())
         if city:
+            city_id = serializers.UUIDField().run_validation(city)
+            alternate_city = Profile.additional_cities.through.objects.filter(
+                profile_id=models.OuterRef("pk"),
+                city_id=city_id,
+                city__listed_in_directory=True,
+                city__region__country_id=models.OuterRef("city__region__country_id"),
+            )
             queryset = queryset.filter(
-                city_id=serializers.UUIDField().run_validation(city)
+                models.Q(city_id=city_id) | models.Exists(alternate_city)
             )
         if region:
             region_id = serializers.IntegerField(
@@ -245,8 +712,15 @@ class ProfileList(generics.ListAPIView):
             queryset = queryset.filter(city__region_id=region_id)
         if area:
             area_id = serializers.UUIDField().run_validation(area)
+            nearby_area = Profile.nearby_areas.through.objects.filter(
+                models.Q(area_id=area_id) | models.Q(area__parent_id=area_id),
+                profile_id=models.OuterRef("pk"),
+                area__city_id=models.OuterRef("city_id"),
+            )
             queryset = queryset.filter(
-                models.Q(area_id=area_id) | models.Q(area__parent_id=area_id)
+                models.Q(area_id=area_id)
+                | models.Q(area__parent_id=area_id)
+                | models.Exists(nearby_area)
             )
         filters = DirectoryDemographics(data=self.request.query_params)
         filters.is_valid(raise_exception=True)
@@ -308,7 +782,9 @@ class FeaturedProfileList(generics.ListAPIView):
         queryset = (
             Profile.objects.published(at=now)
             .with_directory_tier(at=now)
+            .with_card_photo()
             .select_related("city__region__country", "area__parent")
+            .with_public_services()
         )
         if tier is None:
             queryset = queryset.exclude(directory_tier="")
@@ -333,13 +809,15 @@ class FeaturedProfileList(generics.ListAPIView):
 
 class ProfileDetail(generics.RetrieveAPIView):
     permission_classes = [AllowAny]
-    serializer_class = PublicProfileSerializer
+    serializer_class = PublicProfileDetailSerializer
 
     def get_queryset(self):
         return (
             Profile.objects.published()
             .with_directory_tier()
+            .with_card_photo()
             .select_related("city__region__country", "area__parent")
+            .with_public_services()
         )
 
 

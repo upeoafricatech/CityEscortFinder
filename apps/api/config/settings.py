@@ -18,6 +18,16 @@ SECRET_KEY = os.environ.get(
 )
 APP_NAME = os.environ.get("APP_NAME", "CityEscortFinder")
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:3000").rstrip("/")
+ADMIN_EMAIL_DOMAINS = frozenset(
+    domain.strip().lower()
+    for domain in os.environ.get("ADMIN_EMAIL_DOMAINS", "").split(",")
+    if domain.strip()
+)
+DEFAULT_EXCEPTION_REPORTER_FILTER = "config.staff_access.OwnerExceptionReporterFilter"
+ADMIN_BOOTSTRAP_ENABLED = DEBUG and os.environ.get("ADMIN_BOOTSTRAP_ENABLED") == "1"
+ADMIN_BOOTSTRAP_EMAIL = os.environ.get("ADMIN_BOOTSTRAP_EMAIL", "")
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,api").split(",")
 CSRF_TRUSTED_ORIGINS = [
     origin
@@ -111,10 +121,12 @@ LANGUAGE_CODE = "en"
 TIME_ZONE = "UTC"
 USE_TZ = True
 STATIC_URL = "/static/"
+STATICFILES_DIRS = [BASE_DIR / "config" / "static"]
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
         "APP_DIRS": True,
+        "DIRS": [BASE_DIR / "config" / "templates"],
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.request",
@@ -193,6 +205,8 @@ REST_FRAMEWORK = {
         "auth": "15/minute",
         "mail": "5/minute",
         "report": "10/hour",
+        "location_addition": "10/hour",
+        "listing_service": "60/hour",
     },
     # The production proxy overwrites this header with exactly one trusted hop.
     "NUM_PROXIES": 1 if PRODUCTION else 0,

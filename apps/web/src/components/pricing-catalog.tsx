@@ -2,17 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, Award, Check, Crown, Gem, Medal, Star, Tag } from "lucide-react";
+import { ArrowRight, Check, Gem } from "lucide-react";
 import type { MembershipPlan, MembershipRate } from "@/lib/api";
-import { membershipAmount, membershipHref } from "@/lib/membership";
-
-const planIcons: Readonly<Record<string, typeof Tag>> = {
-  regular: Medal,
-  prime: Star,
-  vip: Crown,
-  vvip: Award,
-  "agency-diamond": Gem,
-};
+import { membershipAmount, membershipBenefits, membershipHref, membershipMarkets } from "@/lib/membership";
+import { MembershipOptions } from "./membership-options";
+import { MembershipPerks, MembershipTierIcon } from "./membership-perks";
 
 function Rate({ rate, agency = false }: { rate: MembershipRate; agency?: boolean }) {
   return (
@@ -23,25 +17,24 @@ function Rate({ rate, agency = false }: { rate: MembershipRate; agency?: boolean
   );
 }
 
-function PlanCard({ plan, rate }: { plan: MembershipPlan; rate: MembershipRate }) {
-  const Icon = Object.hasOwn(planIcons, plan.slug) ? planIcons[plan.slug] : Tag;
+function PlanCard({ plan, rate, preview }: { plan: MembershipPlan; rate: MembershipRate; preview: boolean }) {
+  const popular = plan.slug === "vip" && plan.featured;
   return (
-    <article className="pricing-plan" data-plan={plan.slug} data-featured={plan.featured}>
+    <article className="pricing-plan" data-plan={plan.slug} data-featured={popular}>
       <div className="pricing-plan-head">
-        <p className="pricing-plan-label">{plan.featured ? "Featured plan" : ""}</p>
-        <h3><Icon size={22} aria-hidden /> {plan.name}</h3>
+        <p className="pricing-plan-label">{popular ? "Most popular" : ""}</p>
+        <h3><MembershipTierIcon plan={plan.slug} /> {plan.name}</h3>
         <Rate rate={rate} />
       </div>
       <div className="pricing-plan-body">
         <p>{plan.summary}</p>
         <ul>
-          <li><Check size={16} aria-hidden /> City and neighbourhood listing</li>
-          <li><Check size={16} aria-hidden /> Edit your profile in your account</li>
-          <li><Check size={16} aria-hidden /> Pause visibility at any time</li>
+          {membershipBenefits(plan.slug).map((benefit) => <li key={benefit}><Check size={16} aria-hidden /> {benefit}</li>)}
         </ul>
         <Link className="button pricing-profile-cta" href={membershipHref("/checkout", { plan: plan.slug, country: rate.country, days: rate.duration_days })}>
           Select {plan.name} <ArrowRight size={16} aria-hidden />
         </Link>
+        <MembershipPerks plan={plan.slug} preview={preview} />
       </div>
     </article>
   );
@@ -54,9 +47,7 @@ function AgencyCard({ plan, rate }: { plan: MembershipPlan; rate: MembershipRate
         <h3><Gem size={26} aria-hidden /> {plan.name}</h3>
         <p>{plan.summary}</p>
         <ul>
-          <li><Check size={17} aria-hidden /> One business listing in the Agencies directory</li>
-          <li><Check size={17} aria-hidden /> Your agency name, city and public description</li>
-          <li><Check size={17} aria-hidden /> A link to your business website, if you provide one</li>
+          {membershipBenefits(plan.slug, true).map((benefit) => <li key={benefit}><Check size={17} aria-hidden /> {benefit}</li>)}
         </ul>
       </div>
       <div className="pricing-agency-rate">
@@ -71,10 +62,9 @@ function AgencyCard({ plan, rate }: { plan: MembershipPlan; rate: MembershipRate
 
 export function PricingCatalog({ plans, preview }: { plans: MembershipPlan[]; preview: boolean }) {
   const rates = plans.flatMap((plan) => plan.rates);
-  const countries = [...new Map(rates.map((rate) => [rate.country, rate.country_name])).entries()]
-    .sort((a, b) => a[1].localeCompare(b[1]));
-  const [country, setCountry] = useState(countries.find(([code]) => code === "KE")?.[0] ?? countries[0]?.[0] ?? "");
+  const [country, setCountry] = useState(rates.some((rate) => rate.country === "KE") ? "KE" : rates[0]?.country ?? "KE");
   const [chosenDuration, setDuration] = useState<number | null>(null);
+  const marketName = membershipMarkets.find(({ code }) => code === country)?.name ?? country;
   const countryOptions = plans.flatMap((plan) => {
     const available = plan.rates.filter((rate) => rate.country === country);
     return available.length ? [{ plan, available }] : [];
@@ -87,26 +77,16 @@ export function PricingCatalog({ plans, preview }: { plans: MembershipPlan[]; pr
   return (
     <>
       <div className="pricing-toolbar">
-        {countries.length > 1 && (
-          <label>Country <select value={country} onChange={(event) => setCountry(event.target.value)}>
-            {countries.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-          </select></label>
-        )}
-        {durations.length > 0 && (
-          <div className="pricing-duration" role="group" aria-label="Listing duration">
-            {durations.map((days) => (
-              <button type="button" key={days} aria-pressed={duration === days} onClick={() => setDuration(days)}>{days} days</button>
-            ))}
-          </div>
-        )}
+        <MembershipOptions market={country} onMarket={setCountry} durations={durations} duration={duration} onDuration={setDuration} />
       </div>
+      {!countryOptions.length && <p className="pricing-market" role="status">Advertising rates for {marketName} are coming soon.</p>}
       {individual.length > 0 && (
         <section className="pricing-category" aria-labelledby="individual-pricing">
           <h2 id="individual-pricing" className="pricing-category-label">Individual plans</h2>
           <div className="pricing-grid" aria-live="polite">
             {individual.flatMap(({ plan, available }) => {
               const rate = available.find((item) => item.duration_days === duration);
-              return rate ? [<PlanCard key={plan.slug} plan={plan} rate={rate} />] : [];
+              return rate ? [<PlanCard key={plan.slug} plan={plan} rate={rate} preview={preview} />] : [];
             })}
           </div>
         </section>
@@ -119,7 +99,7 @@ export function PricingCatalog({ plans, preview }: { plans: MembershipPlan[]; pr
             .map((rate) => <AgencyCard key={`${plan.slug}-${rate.duration_days}`} plan={plan} rate={rate} />))}
         </section>
       )}
-      <p className="pricing-market">{countries.find(([code]) => code === country)?.[1]} pricing{preview ? " · Local preview for owner review" : ""}</p>
+      {countryOptions.length > 0 && <p className="pricing-market">{marketName} pricing{preview ? " · Local preview for owner review" : ""}</p>}
     </>
   );
 }

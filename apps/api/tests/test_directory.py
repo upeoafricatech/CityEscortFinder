@@ -2,8 +2,9 @@ from datetime import timedelta
 
 import pytest
 from django.contrib import admin
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import RequestFactory
@@ -12,7 +13,15 @@ from rest_framework.test import APIClient
 
 from apps.locations.directory_data import TOWNS
 from apps.locations.models import Area, City, Country, MassageAgency, Region
-from apps.profiles.models import ContentReport, Profile, ProfileVideo, birthday_cutoff
+from apps.profiles.models import (
+    ContentReport,
+    IntroductionTemplate,
+    ListingService,
+    Profile,
+    ProfilePhoto,
+    ProfileVideo,
+    birthday_cutoff,
+)
 from apps.subscriptions.models import MembershipPlan, MembershipRate, Subscription
 from apps.subscriptions.tasks import expire_memberships
 from apps.subscriptions.views import PricingPreviewList
@@ -92,6 +101,19 @@ def test_each_gate_hides_profile_from_list_and_detail(
 def test_membership_boundaries_and_expiry_task(eligible):
     profile = eligible["profile"]
     membership = eligible["subscription"]
+    owner = APIClient()
+    owner.force_login(eligible["owner"])
+    draft_url = "/api/v1/profile/me/"
+    active = owner.get(draft_url).json()
+    assert (
+        active["active_membership"]
+        and active["publication_ready"]
+        and active["published"]
+    )
+    paused = owner.put(draft_url, {"paused": True}, format="json").json()
+    assert not paused["published"] and paused["publication_ready"]
+    assert paused["membership_ends_at"] == active["membership_ends_at"]
+    assert owner.put(draft_url, {"paused": False}, format="json").json()["published"]
     assert (
         Profile.objects.published(membership.starts_at).count() == 0
     )  # verification follows start
@@ -104,6 +126,9 @@ def test_membership_boundaries_and_expiry_task(eligible):
     expire_memberships()
     membership.refresh_from_db()
     assert membership.status == Subscription.Status.EXPIRED
+    expired = owner.get(draft_url).json()
+    assert expired["membership_ends_at"] and not expired["active_membership"]
+    assert not expired["publication_ready"] and not expired["published"]
 
 
 @pytest.mark.django_db
@@ -138,6 +163,123 @@ def test_draft_permissions_and_invalidation(eligible):
 
 
 @pytest.mark.django_db
+def test_submit_saved_draft_and_revise_rejection(eligible):
+    draft = eligible["profile"]
+    Profile.objects.filter(pk=draft.pk).update(
+        moderation_status=Profile.Moderation.DRAFT,
+        age_verified_at=None,
+        identity_verified_at=None,
+        publication_consent=False,
+    )
+    eligible["subscription"].delete()
+    client = APIClient(enforce_csrf_checks=True)
+    endpoint = "/api/v1/profile/me/submit/"
+    assert client.post(endpoint).status_code == 403
+    client.force_login(eligible["owner"])
+    assert client.post(endpoint).status_code == 403
+    csrf = client.get("/api/v1/auth/session/").json()["csrf_token"]
+    header = {"HTTP_X_CSRFTOKEN": csrf}
+    response = client.post(endpoint, {}, format="json", **header)
+    assert response.status_code == 200
+    assert response.json()["moderation_status"] == "pending"
+    assert response.json()["age_verified_at"] is None
+    assert response.json()["identity_verified_at"] is None
+    assert response.json()["publication_consent"] is False
+    assert response.json()["active_membership"] is False
+    assert response.json()["published"] is False
+    assert client.post(endpoint, **header).json()["moderation_status"] == "pending"
+    for state, expected in (
+        (Profile.Moderation.REJECTED, "draft"),
+        (Profile.Moderation.RESTRICTED, "restricted"),
+    ):
+        Profile.objects.filter(pk=draft.pk).update(moderation_status=state)
+        assert client.post(endpoint, **header).status_code == 409
+        response = client.put(
+            "/api/v1/profile/me/",
+            {"introduction": f"Revised {state}."},
+            format="json",
+            **header,
+        )
+        assert response.json()["moderation_status"] == expected
+        assert response.json()["display_name"] == draft.display_name
+
+
+@pytest.mark.django_db
+def test_development_profile_admin_records_separate_decisions(eligible, monkeypatch):
+    profile = eligible["profile"]
+    profiles = Profile.objects.filter(pk=profile.pk)
+    profiles.update(
+        age_verified_at=None, identity_verified_at=None, moderation_status="draft"
+    )
+    profile_admin = admin.site._registry[Profile]
+    operator = get_user_model().objects.create_user(
+        "reviewer@example.test", is_active=True, is_staff=True, is_superuser=True
+    )
+    request = RequestFactory().post("/admin/")
+    request.user = operator
+    monkeypatch.setattr(profile_admin, "message_user", lambda *args: None)
+    profile_admin.approve_review(request, profiles)
+    profile.refresh_from_db()
+    assert profile.moderation_status == "draft"
+    profile_admin.record_adult_age(request, profiles)
+    profile.refresh_from_db()
+    assert profile.age_verified_at
+    assert profile.identity_verified_at is None
+    profile.verified_birth_date = birthday_cutoff(timezone.localdate(), 25)
+    profile.full_clean()
+    profile_admin.save_model(request, profile, None, True)
+    profiles.update(moderation_status="pending")
+    profile_admin.reject_review(request, profiles)
+    profile.refresh_from_db()
+    assert profile.moderation_status == "rejected"
+    profiles.update(moderation_status="pending")
+    profile_admin.approve_review(request, profiles)
+    assert not profiles.published().exists()
+    profile_admin.record_identity(request, profiles)
+    assert profiles.published().exists()
+    assert (
+        LogEntry.objects.filter(user=operator, object_id=str(profile.pk)).count() == 4
+    )
+    request.user = eligible["owner"]
+    with pytest.raises(PermissionDenied):
+        profile_admin.record_identity(request, profiles)
+
+
+@pytest.mark.django_db
+def test_development_membership_admin_can_grant_current_plan(eligible):
+    operator = get_user_model().objects.create_user(
+        "operator@example.test", is_staff=True, is_superuser=True
+    )
+    request = RequestFactory().post("/admin/")
+    request.user = operator
+    model_admin = admin.site._registry[Subscription]
+    assert model_admin.has_add_permission(request)
+    plan = MembershipPlan.objects.create(slug="local", name="Local plan")
+    now = timezone.now()
+    payload = {
+        "owner": eligible["owner"].pk,
+        "country": eligible["country"].pk,
+        "plan": plan.pk,
+        "status": Subscription.Status.ACTIVE,
+        "starts_at": now,
+        "ends_at": now + timedelta(days=7),
+    }
+    form = model_admin.form(data=payload)
+    assert not form.is_valid()
+    assert "plan" in form.errors
+    MembershipRate.objects.create(
+        plan=plan, country=eligible["country"], duration_days=7, amount=450
+    )
+    form = model_admin.form(data=payload)
+    assert form.is_valid(), form.errors
+    grant = form.save()
+    assert grant.plan == plan
+    assert "plan" in model_admin.get_readonly_fields(request, grant)
+    request.user = eligible["owner"]
+    assert not model_admin.has_add_permission(request)
+
+
+@pytest.mark.django_db
 def test_public_location_filters_and_report(eligible):
     client = APIClient(enforce_csrf_checks=True)
     profile = eligible["profile"]
@@ -157,6 +299,19 @@ def test_public_location_filters_and_report(eligible):
         "age",
         "gender",
         "directory_tier",
+        "languages",
+        "interests",
+        "availability",
+        "orientation",
+        "ethnicity",
+        "additional_cities",
+        "nearby_areas",
+        "videos",
+        "photos",
+        "card_photo_id",
+        "services",
+        "meeting_preferences",
+        "contact_phone",
     }
     url = f"/api/v1/profiles/{profile.pk}/report/"
     assert client.post(url, {"reason": "consent"}, format="json").status_code == 403
@@ -341,11 +496,13 @@ def test_pricing_publication_and_owner_access():
     )
     call_command("seed_membership_plans")
     call_command("seed_membership_plans")
-    assert MembershipPlan.objects.count() == 5
-    assert MembershipRate.objects.count() == 13
+    assert MembershipPlan.objects.count() == 4
+    assert MembershipRate.objects.count() == 40
+    assert MembershipPlan.objects.get(slug="vip").featured
+    assert not MembershipPlan.objects.filter(slug="prime").exists()
     assert not MembershipPlan.objects.filter(slug="prime-vip").exists()
     retired = MembershipPlan.objects.create(
-        slug="prime-vip", name="Prime VIP", published=True
+        slug="historical", name="Archived plan", published=True, archived=True
     )
     MembershipRate.objects.create(
         plan=retired, country_id="KE", duration_days=7, amount=1000, published=True
@@ -357,32 +514,46 @@ def test_pricing_publication_and_owner_access():
     MembershipPlan.objects.filter(pk=plan.pk).update(
         summary="Standard directory listing."
     )
-    plan.rates.filter(duration_days=7).update(amount=399)
-    plan.rates.filter(duration_days=15).update(amount=975)
-    plan.rates.filter(duration_days=30).update(amount=1800, published=True)
-    prime = MembershipPlan.objects.get(slug="prime")
-    prime.rates.filter(duration_days=7).update(amount=900)
-    MembershipPlan.objects.filter(pk=prime.pk).update(
+    kenya_rates = plan.rates.filter(country_id="KE")
+    kenya_rates.filter(duration_days=7).update(amount=399)
+    kenya_rates.filter(duration_days=15).update(amount=975)
+    kenya_rates.filter(duration_days=30).update(amount=1800, published=True)
+    vip = MembershipPlan.objects.get(slug="vip")
+    MembershipPlan.objects.filter(pk=vip.pk).update(
         summary="Owner-written description."
     )
     call_command("seed_membership_plans", "--refresh-reference-drafts")
-    assert dict(plan.rates.values_list("duration_days", "amount")) == {
+    assert dict(kenya_rates.values_list("duration_days", "amount")) == {
         7: 450,
         15: 975,
         30: 1800,
     }
     plan.refresh_from_db()
-    prime.refresh_from_db()
+    vip.refresh_from_db()
     assert "your city or neighbourhood" in plan.summary
-    assert prime.summary == "Owner-written description."
-    assert prime.rates.get(duration_days=7).amount == 750
+    assert vip.summary == "Owner-written description."
+    assert dict(
+        plan.rates.filter(duration_days=7).values_list("country_id", "amount")
+    ) == {
+        "KE": 450,
+        "UG": 15000,
+        "TZ": 9500,
+        "ZA": 50,
+    }
+    uganda_rate = plan.rates.get(country_id="UG", duration_days=7)
+    uganda_rate.published = True
+    uganda_rate.save(update_fields=["published"])
+    call_command("seed_membership_plans", "--ugx-per-kes", "35", "--tzs-per-kes", "22")
+    uganda_rate.refresh_from_db()
+    assert uganda_rate.amount == 15000
+    assert plan.rates.get(country_id="TZ", duration_days=7).amount == 10000
+    assert plan.rates.get(country_id="ZA", duration_days=7).amount == 50
     preview = PricingPreviewList.as_view()(
         RequestFactory().get("/internal/pricing-preview/")
     )
     assert preview["Cache-Control"] == "private, no-store"
     assert [item["slug"] for item in preview.data] == [
         "regular",
-        "prime",
         "vip",
         "vvip",
         "agency-diamond",
@@ -390,8 +561,8 @@ def test_pricing_publication_and_owner_access():
 
     plan.published = True
     plan.save(update_fields=["published"])
-    plan.rates.filter(duration_days=7).update(published=True)
-    plan.rates.filter(duration_days=30).update(published=False)
+    kenya_rates.filter(duration_days=7).update(published=True)
+    kenya_rates.filter(duration_days=30).update(published=False)
     assert client.get("/api/v1/pricing/").json() == []
     Country.objects.filter(code="KE").update(enabled=True)
     [published] = client.get("/api/v1/pricing/").json()
@@ -412,7 +583,7 @@ def test_pricing_publication_and_owner_access():
     )
     assert not admin.site.has_permission(request)
     request.user.is_superuser = True
-    assert admin.site.has_permission(request)
+    assert not admin.site.has_permission(request)
     assert all(
         admin.site.is_registered(model)
         for model in (Country, City, Area, Profile, MembershipPlan, Subscription)
@@ -435,6 +606,279 @@ def test_premium_directory_filters_require_eligible_active_tier(eligible):
     eligible["profile"].paused = True
     eligible["profile"].save(update_fields=["paused"])
     assert client.get(url, {"tier": "vip"}).json()["count"] == 0
+
+
+@pytest.mark.django_db
+def test_automatic_introduction_respects_approval_and_owner_text(eligible):
+    profile = eligible["profile"]
+    profile.city.listed_in_directory = True
+    profile.city.save(update_fields=["listed_in_directory"])
+    eastleigh = Area.objects.create(city=profile.city, name="Eastleigh")
+    komarock = Area.objects.create(city=profile.city, name="Komarock")
+    template = IntroductionTemplate.objects.get()
+    template.text = (
+        "Meet {name} in {location}.{age_sentence}{services_sentence}{nearby_sentence}"
+    )
+    template.full_clean()
+    template.save()
+    approved = ListingService.objects.get(name="Dinner date")
+    pending = ListingService.objects.create(
+        name="Pending test service", submitted_by=eligible["owner"]
+    )
+    owner = APIClient()
+    owner.force_login(eligible["owner"])
+    draft = "/api/v1/profile/me/"
+    detail = f"/api/v1/profiles/{profile.pk}/"
+    saved = owner.put(
+        draft,
+        {
+            "introduction": " ",
+            "area": str(eastleigh.pk),
+            "nearby_areas": [str(komarock.pk)],
+            "declared_age": 29,
+            "services": [str(approved.pk), str(pending.pk)],
+            "meeting_preferences": ["incall"],
+        },
+        format="json",
+    ).json()
+    assert saved["moderation_status"] == "draft"
+    assert saved["introduction"] == ""
+    assert (
+        saved["generated_introduction"]
+        == "Meet Fixture in Eastleigh, Nairobi. They offer Dinner date. They’re also available around Komarock."
+    )
+    assert APIClient().get(detail).status_code == 404
+    Profile.objects.filter(pk=profile.pk).update(
+        moderation_status=Profile.Moderation.APPROVED
+    )
+    IntroductionTemplate.objects.filter(pk=1).update(text="New template for {name}.")
+    response = APIClient().get(detail).json()
+    assert response["introduction"] == saved["generated_introduction"]
+    approved.active = False
+    approved.save(update_fields=["active"])
+    assert APIClient().get(detail).json()["introduction"] == (
+        "Meet Fixture in Eastleigh, Nairobi. They’re also available around Komarock."
+    )
+    written = owner.put(
+        draft, {"introduction": "A personal introduction."}, format="json"
+    ).json()
+    assert written["introduction"] == "A personal introduction."
+    assert written["generated_introduction"] == ""
+    assert written["moderation_status"] == "draft"
+    template.text = "{owner.email}"
+    with pytest.raises(ValidationError):
+        template.full_clean()
+
+
+@pytest.mark.django_db
+def test_catalog_and_meeting_preferences_are_reviewed(eligible):
+    public = APIClient()
+    owner = APIClient(enforce_csrf_checks=True)
+    owner.force_login(eligible["owner"])
+    draft = "/api/v1/profile/me/"
+    endpoint = "/api/v1/listing-services/"
+    assert public.get(endpoint).status_code == 403
+    assert (
+        owner.post(
+            endpoint, {"name": "Sample Catalog Entry"}, format="json"
+        ).status_code
+        == 403
+    )
+    token = owner.get("/api/v1/auth/session/").json()["csrf_token"]
+    headers = {"HTTP_X_CSRFTOKEN": token}
+    created = owner.post(
+        endpoint, {"name": "Sample Catalog Entry"}, format="json", **headers
+    )
+    assert created.status_code == 201
+    pending = created.json()
+    assert not pending["active"]
+    assert (
+        owner.post(
+            endpoint, {"name": "sample catalog entry"}, format="json", **headers
+        ).json()
+        == pending
+    )
+    other = APIClient()
+    other.force_login(
+        get_user_model().objects.create_user("catalog-other@example.test")
+    )
+    assert pending not in other.get(endpoint).json()
+    assert (
+        other.put(draft, {"services": [pending["id"]]}, format="json").status_code
+        == 400
+    )
+    names = [item["name"].lower() for item in owner.get(endpoint).json()]
+    assert names == sorted(names)
+    assert (
+        owner.put(
+            draft, {"meeting_preferences": ["somewhere"]}, format="json", **headers
+        ).status_code
+        == 400
+    )
+    updated = owner.put(
+        draft,
+        {"services": [pending["id"]], "meeting_preferences": ["outcall", "incall"]},
+        format="json",
+        **headers,
+    )
+    assert updated.status_code == 200
+    assert updated.json()["meeting_preferences"] == ["incall", "outcall"]
+    assert updated.json()["moderation_status"] == "draft"
+    profile = eligible["profile"]
+    detail = f"/api/v1/profiles/{profile.pk}/"
+    assert public.get(detail).status_code == 404
+    Profile.objects.filter(pk=profile.pk).update(
+        moderation_status=Profile.Moderation.APPROVED
+    )
+    assert public.get(detail).json()["services"] == []
+    ListingService.objects.filter(pk=pending["id"]).update(active=True)
+    assert public.get(detail).json()["services"] == [pending["name"]]
+    assert public.get(detail).json()["meeting_preferences"] == ["incall", "outcall"]
+
+
+@pytest.mark.django_db
+def test_profile_details_have_distinct_privacy_review_and_location_rules(eligible):
+    profile = eligible["profile"]
+    client = APIClient()
+    client.force_login(eligible["owner"])
+    public = APIClient()
+    draft = "/api/v1/profile/me/"
+    detail = f"/api/v1/profiles/{profile.pk}/"
+    profile.city.listed_in_directory = True
+    profile.city.save(update_fields=["listed_in_directory"])
+    town = City.objects.create(
+        region=profile.city.region, name="Thika", listed_in_directory=True
+    )
+    area = Area.objects.create(city=profile.city, name="Westlands")
+    assert (
+        client.put(draft, {"contact_phone": "+255712345678"}, format="json").status_code
+        == 400
+    )
+    too_many = [
+        Area.objects.create(city=profile.city, name=f"Neighbourhood {number}").pk
+        for number in range(4)
+    ]
+    assert (
+        client.put(
+            draft, {"nearby_areas": [str(pk) for pk in too_many]}, format="json"
+        ).status_code
+        == 400
+    )
+    assert client.put(draft, {"declared_age": 17}, format="json").status_code == 400
+    assert (
+        client.put(
+            draft, {"additional_cities": [str(profile.city.pk)]}, format="json"
+        ).status_code
+        == 400
+    )
+    saved = client.put(
+        draft,
+        {
+            "contact_phone": "+254 700 000 000",
+            "declared_age": 30,
+            "orientation": "Bisexual",
+            "ethnicity": "Example",
+            "languages": [{"name": "English", "level": "fluent"}],
+            "interests": ["Photography"],
+            "availability": ["weekends"],
+            "nearby_areas": [str(area.pk)],
+            "additional_cities": [str(town.pk)],
+        },
+        format="json",
+    )
+    assert saved.status_code == 200
+    assert saved.json()["moderation_status"] == "draft"
+    assert saved.json()["declared_age"] == 30
+    assert public.get(detail).status_code == 404
+    Profile.objects.filter(pk=profile.pk).update(
+        moderation_status=Profile.Moderation.APPROVED
+    )
+    data = public.get(detail).json()
+    assert data["languages"] == [{"name": "English", "level": "fluent"}]
+    assert data["interests"] == ["Photography"]
+    assert data["additional_cities"] == ["Thika"]
+    assert data["nearby_areas"] == ["Westlands"]
+    assert data["orientation"] == data["ethnicity"] == ""
+    assert data["age"] is None
+    assert data["contact_phone"] is None and "declared_age" not in data
+    assert (
+        client.put(draft, {"share_contact": True}, format="json").json()[
+            "moderation_status"
+        ]
+        == "draft"
+    )
+    assert public.get(detail).status_code == 404
+    Profile.objects.filter(pk=profile.pk).update(
+        moderation_status=Profile.Moderation.APPROVED
+    )
+    assert public.get(detail).json()["contact_phone"] == "+254700000000"
+    assert public.get("/api/v1/profiles/", {"city": town.pk}).json()["count"] == 1
+    assert public.get("/api/v1/profiles/", {"area": area.pk}).json()["count"] == 1
+    assert (
+        client.put(draft, {"share_demographics": True}, format="json").json()[
+            "moderation_status"
+        ]
+        == "draft"
+    )
+    Profile.objects.filter(pk=profile.pk).update(
+        moderation_status=Profile.Moderation.APPROVED
+    )
+    assert public.get(detail).json()["orientation"] == "Bisexual"
+
+
+@pytest.mark.django_db
+def test_profile_photo_needs_approval_and_eligible_profile(
+    eligible, settings, monkeypatch
+):
+    settings.VIDEO_UPLOADS_ENABLED = True
+    profile = eligible["profile"]
+    owner = APIClient(enforce_csrf_checks=True)
+    owner.force_login(eligible["owner"])
+    csrf = owner.get("/api/v1/auth/session/").json()["csrf_token"]
+    endpoint = "/api/v1/profile/me/photos/"
+    data = b"jpeg fixture"
+    monkeypatch.setattr("apps.profiles.photos.clean_photo", lambda raw, square: raw)
+
+    def form():
+        return {
+            "kind": "main",
+            "consent": "true",
+            "photo": SimpleUploadedFile("photo.jpg", data),
+        }
+
+    assert owner.post(endpoint, form(), format="multipart").status_code == 403
+    created = owner.post(endpoint, form(), format="multipart", HTTP_X_CSRFTOKEN=csrf)
+    assert created.status_code == 201
+    photo = created.json()
+    assert photo["status"] == "pending"
+    assert (
+        owner.post(
+            endpoint, form(), format="multipart", HTTP_X_CSRFTOKEN=csrf
+        ).status_code
+        == 400
+    )
+    public = APIClient()
+    file_url = f"/api/v1/photos/{photo['id']}/file/"
+    owner_url = f"{endpoint}{photo['id']}/"
+    detail = f"/api/v1/profiles/{profile.pk}/"
+    assert public.get(file_url).status_code == 404
+    assert public.get(detail).json()["photos"] == []
+    assert public.get(detail).json()["card_photo_id"] is None
+    assert owner.get(owner_url).status_code == 404
+    ProfilePhoto.objects.filter(pk=photo["id"]).update(
+        status=ProfileVideo.Status.APPROVED
+    )
+    assert public.get(detail).json()["photos"] == [{"id": photo["id"], "kind": "main"}]
+    assert public.get(detail).json()["card_photo_id"] == photo["id"]
+    response = public.get(file_url)
+    assert response.content == data and "no-store" in response["Cache-Control"]
+    Profile.objects.filter(pk=profile.pk).update(paused=True)
+    assert public.get(file_url).status_code == 404
+    assert owner.get(owner_url).content == data
+    assert "no-store" in owner.get(owner_url)["Cache-Control"]
+    assert public.get(owner_url).status_code == 403
+    public.force_login(get_user_model().objects.create_user("other-photo@example.test"))
+    assert public.get(owner_url).status_code == 404
 
 
 @pytest.mark.django_db

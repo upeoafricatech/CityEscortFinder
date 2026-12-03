@@ -1,0 +1,92 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block bodyclass %}{{ block.super }} owner-overview{% endblock %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/overview.css' %}">{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+  <header class="overview-header">
+    <div><h1>Business overview</h1><p>{{ metrics.month_label }} · Nairobi time</p></div>
+    <form method="get" class="overview-filters" aria-label="Report filters">
+      <label for="overview-market">Market
+        <select id="overview-market" name="market">
+          {% for market in metrics.markets %}<option value="{{ market.pk }}"{% if market.pk == metrics.market_code %} selected{% endif %}>{{ market.name }} · {{ market.currency }}</option>{% empty %}<option value="">No markets configured</option>{% endfor %}
+        </select>
+      </label>
+      <label for="overview-month">Month
+        <input id="overview-month" name="month" type="month" min="2000-01" max="{{ metrics.max_month }}" value="{{ metrics.month }}">
+      </label>
+      <button type="submit">Apply</button>
+    </form>
+  </header>
+  <dl class="overview-kpis">
+    <div class="overview-kpi overview-kpi-primary"><dt>Net revenue</dt><dd><span>{{ metrics.currency }}</span> {{ metrics.net_receipts }}</dd><small>{% if metrics.has_cash %}Received less refunds{% else %}No receipts in this period{% endif %}</small></div>
+    <div class="overview-kpi"><dt>MRR run rate</dt><dd><span>{{ metrics.currency }}</span> {{ metrics.mrr }}</dd><small>Active paid terms</small></div>
+    <div class="overview-kpi"><dt>ARR run rate</dt><dd><span>{{ metrics.currency }}</span> {{ metrics.arr }}</dd><small>Annualized estimate</small></div>
+    <div class="overview-kpi"><dt>New signups</dt><dd>{{ metrics.signups }}</dd><small>{% if metrics.signup_change is not None %}<span data-change="{% if metrics.signup_change > 0 %}up{% elif metrics.signup_change < 0 %}down{% endif %}">{% if metrics.signup_change > 0 %}+{% endif %}{{ metrics.signup_change }}%</span> vs prior month{% else %}All markets{% endif %}</small></div>
+  </dl>
+  <div class="overview-trends">
+    <section class="overview-panel" aria-labelledby="overview-receipts">
+      <header><h2 id="overview-receipts">Revenue trend</h2><span>{{ metrics.currency }}</span></header>
+      <div class="overview-legend"><span><i></i>Received</span><span><i class="legend-refund"></i>Refunded</span></div>
+      <ol class="overview-chart" aria-label="Monthly receipts and refunds">
+        {% for item in metrics.trend %}
+          <li aria-label="{{ item.date }}. Received {{ item.received }} {{ metrics.currency }}, refunded {{ item.refunded }} {{ metrics.currency }}." title="{{ item.date }} · Received {{ item.received }} · Refunded {{ item.refunded }}" {% if item.selected %}data-selected{% endif %}>
+            <div class="overview-plot" aria-hidden="true">
+              <i style="--bar-height:{{ item.receipt_bar|stringformat:'s' }}%"></i><i class="refund-bar" style="--bar-height:{{ item.refund_bar|stringformat:'s' }}%"></i>
+            </div>
+            <span>{{ item.label }}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+    <section class="overview-panel" aria-labelledby="overview-signups">
+      <header><h2 id="overview-signups">Signup trend</h2><span>All markets</span></header>
+      <ol class="overview-chart signup-chart" aria-label="Monthly new accounts">
+        {% for item in metrics.trend %}
+          <li aria-label="{{ item.date }}. {{ item.joined }} new accounts." title="{{ item.date }} · {{ item.joined }} signups" {% if item.selected %}data-selected{% endif %}>
+            <div class="overview-plot" aria-hidden="true"><i style="--bar-height:{{ item.signup_bar|stringformat:'s' }}%"></i></div>
+            <span>{{ item.label }}</span>
+          </li>
+        {% endfor %}
+      </ol>
+    </section>
+  </div>
+  <div class="overview-bottom">
+    <section class="overview-panel" aria-labelledby="overview-renewals">
+      <header><h2 id="overview-renewals">Renewals</h2><span>7-day grace</span></header>
+      <table class="overview-renewals">
+        <thead><tr><th scope="col">Plan term</th><th scope="col">Renewed</th><th scope="col">Didn’t renew</th></tr></thead>
+        <tbody>{% for row in metrics.renewals %}<tr><th scope="row">{{ row.label }}</th><td>{{ row.renewed }}</td><td>{{ row.lapsed }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </section>
+    <section class="overview-panel" aria-labelledby="overview-tiers">
+      <header><h2 id="overview-tiers">Live listings</h2><strong>{{ metrics.live_total }}</strong></header>
+      <dl class="overview-tiers">
+        {% for tier in metrics.tiers %}<div data-tier="{{ tier.label|lower }}"><dt>{{ tier.label }}</dt><dd><i aria-hidden="true" style="--tier-share:{{ tier.share|stringformat:'s' }}%"></i></dd><dd>{{ tier.total }}</dd></div>{% endfor %}
+      </dl>
+    </section>
+  </div>
+  <details class="overview-details">
+    <summary>Metric definitions</summary>
+    <p>Revenue shows receipts less recorded refunds. MRR converts each account’s latest active paid term to 30 days. ARR is 12 times MRR. Both use today’s active terms. Signups include all markets and exclude staff. The current month compares with the same elapsed time last month. Renewal counts include paid weekly and monthly terms whose grace period ended by the report cutoff. Live listings show current eligible profiles.</p>
+  </details>
+  <details class="overview-details">
+  <summary>Management tools</summary>
+  <div class="owner-module-grid">
+    {% for app in app_list %}
+      <section class="owner-module">
+        <h2>{{ app.name }}</h2>
+        <ul>
+          {% for model in app.models %}
+            <li>
+              {% if model.admin_url %}<a href="{{ model.admin_url }}">{{ model.name }}</a>{% else %}{{ model.name }}{% endif %}
+              {% if model.add_url %}<a class="owner-add" href="{{ model.add_url }}" aria-label="Add {{ model.name }}">Add</a>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  </div>
+  </details>
+{% endblock %}

@@ -78,6 +78,7 @@ button { cursor: pointer; }
 .membership-total .membership-preview { font-size: .82rem; }
 .content-page, .form-page { max-width: 53rem; display: grid; gap: 1rem; }
 .form-page { max-width: 34rem; }
+.auth-method-note { color: var(--muted); font-size: .82rem; }
 .content-page .page-heading, .form-page .page-heading { margin-bottom: .55rem; }
 .panel, .empty-state { padding: clamp(1.1rem, 3vw, 1.8rem); border: 1px solid var(--border); border-radius: .7rem; background: var(--secondary); overflow-wrap: anywhere; }
 .empty-state { min-height: 13rem; display: grid; justify-items: center; align-content: center; text-align: center; gap: .5rem; }

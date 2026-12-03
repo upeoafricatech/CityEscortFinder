@@ -30,6 +30,11 @@ class User(AbstractUser):
     email = models.EmailField(unique=True)
     email_verified_at = models.DateTimeField(null=True, blank=True)
     adult_policy_acknowledged_at = models.DateTimeField(null=True, blank=True)
+    terms_accepted_at = models.DateTimeField(null=True, blank=True)
+    google_subject = models.CharField(
+        max_length=255, null=True, blank=True, unique=True
+    )
+    console_access_granted = models.BooleanField(default=False, editable=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -39,3 +44,34 @@ class User(AbstractUser):
         constraints = [
             models.UniqueConstraint(Lower("email"), name="account_email_ci_unique")
         ]
+
+
+class OwnerBootstrap(models.Model):
+    claimed_at = models.DateTimeField(null=True)
+
+
+class ListingOnboarding(models.Model):
+    class Kind(models.TextChoices):
+        INDIVIDUAL = "individual", "Individual"
+        ORGANISATION = "organisation", "Agency"
+
+    owner = models.OneToOneField(User, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=12, choices=Kind, default=Kind.INDIVIDUAL)
+    step = models.PositiveSmallIntegerField(default=0)
+    country = models.ForeignKey(
+        "locations.Country", null=True, blank=True, on_delete=models.PROTECT
+    )
+    agency_contact_phone = models.CharField(max_length=24, blank=True)
+    agency_name = models.CharField(max_length=120, blank=True)
+    agency_description = models.CharField(max_length=280, blank=True)
+    agency_website = models.URLField(blank=True)
+    agency_city = models.ForeignKey(
+        "locations.City", null=True, blank=True, on_delete=models.SET_NULL
+    )
+    agency_area = models.ForeignKey(
+        "locations.Area", null=True, blank=True, on_delete=models.SET_NULL
+    )
+    agency_consent = models.BooleanField(default=False)
+    rate = models.ForeignKey(
+        "subscriptions.MembershipRate", null=True, blank=True, on_delete=models.SET_NULL
+    )

@@ -1,13 +1,28 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { cookies } from "next/headers";
+import { ArrowUpRight, MapPin } from "lucide-react";
 import { AccountDashboard } from "@/components/account-dashboard";
+import { ThemeSwitch } from "@/components/theme-switch";
+import { brand } from "@/lib/brand";
+import { readMembershipCatalog } from "@/lib/membership-catalog";
+import "./dashboard.css";
 
-export const metadata: Metadata = { title: "Your account", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
-export default function Dashboard() {
+export default async function Dashboard() {
+  const [{ plans }, preferences] = await Promise.all([readMembershipCatalog(), cookies()]);
+  const theme = preferences.get("directory-theme")?.value ?? brand.defaultTheme;
   return (
-    <section className="wrap page">
-      <div className="page-heading"><p className="eyebrow">Your account</p><h1>Profile workspace</h1><p>Manage your draft and public visibility.</p></div>
-      <AccountDashboard />
+    <section className="account-dashboard">
+      <header className="dashboard-bar">
+        <Link className="dashboard-brand" href="/dashboard"><span><MapPin size={21} aria-hidden /></span>{brand.name}</Link>
+        <div className="dashboard-bar-actions">
+          <Link href="/" className="dashboard-directory">View directory <ArrowUpRight size={16} aria-hidden /></Link>
+          <ThemeSwitch defaultLight={theme === "light"} />
+        </div>
+      </header>
+      <AccountDashboard plans={plans ?? []} />
     </section>
   );
 }

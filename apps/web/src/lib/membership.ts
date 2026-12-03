@@ -1,6 +1,29 @@
-import type { MembershipRate } from "@/lib/api";
+import type { MembershipPlan, MembershipRate } from "@/lib/api";
 
 export type MembershipSelection = { plan: string; country: string; days: number };
+
+export function findMembershipOffer(plans: MembershipPlan[], selection: MembershipSelection) {
+  const plan = plans.find(({ slug }) => slug === selection.plan);
+  const rate = plan?.rates.find(({ country, duration_days }) => country === selection.country && duration_days === selection.days);
+  return plan && rate ? { plan, rate } : null;
+}
+
+export const membershipMarkets = [
+  { code: "KE", name: "Kenya", currency: "KSh" },
+  { code: "UG", name: "Uganda", currency: "UGX" },
+  { code: "TZ", name: "Tanzania", currency: "TSh" },
+  { code: "ZA", name: "South Africa", currency: "Rand" },
+] as const;
+
+export function membershipBenefits(plan: string, agency = false) {
+  if (agency) return ["One business listing in the Agencies directory", "Agency description and location", "Optional business website link"];
+  const placement: Record<string, string> = {
+    regular: "Standard city directory placement",
+    vip: "VIP directory and homepage priority",
+    vvip: "VVIP directory and placement above VIP",
+  };
+  return [placement[plan] ?? "City directory listing", "Edit your profile from your account", "Pause visibility at any time"];
+}
 
 export function readMembershipSelection(params: Record<string, string | string[] | undefined>): MembershipSelection | null {
   const { plan, country, days } = params;
@@ -10,7 +33,7 @@ export function readMembershipSelection(params: Record<string, string | string[]
   return { plan, country, days: Number(days) };
 }
 
-export function membershipHref(path: "/checkout" | "/auth/login" | "/auth/register", selection: MembershipSelection) {
+export function membershipHref(path: "/checkout" | "/onboarding" | "/auth/login" | "/auth/register", selection: MembershipSelection) {
   const params = new URLSearchParams({ plan: selection.plan, country: selection.country, days: String(selection.days) });
   return `${path}?${params}`;
 }

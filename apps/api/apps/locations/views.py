@@ -1,5 +1,9 @@
+import unicodedata
+
+from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -105,3 +109,102 @@ class LocationCatalog(generics.GenericAPIView):
                 }
             ).data
         )
+
+
+class LocationAdditionSerializer(serializers.Serializer):
+    country = serializers.RegexField(r"^[A-Z]{2}$")
+    city = serializers.UUIDField(required=False)
+    parent = serializers.UUIDField(required=False)
+    name = serializers.CharField(max_length=100)
+
+    def validate_name(self, value):
+        name = " ".join(unicodedata.normalize("NFC", value).split())
+        if (
+            len(name) < 2
+            or not any(char.isalpha() for char in name)
+            or any(
+                unicodedata.category(char)[0] not in "LMN" and char not in " .-'’()–"
+                for char in name
+            )
+        ):
+            raise ValidationError("Enter the name of a public place.")
+        return name
+
+    def validate(self, attrs):
+        if "parent" in attrs and "city" not in attrs:
+            raise ValidationError({"city": "Choose a city or town first."})
+        return attrs
+
+
+class LocationAdditionResult(serializers.Serializer):
+    city = CitySerializer()
+    area = AreaSerializer(allow_null=True)
+
+
+class LocationAddition(generics.GenericAPIView):
+    serializer_class = LocationAdditionSerializer
+    throttle_scope = "location_addition"
+
+    @extend_schema(responses={200: LocationAdditionResult})
+    @transaction.atomic
+    def post(self, request):
+        if not request.user.email_verified_at:
+            raise PermissionDenied(
+                "Confirm your email before adding a shared location."
+            )
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        # Serialize additions within a country so concurrent submissions reuse the same place.
+        country = (
+            Country.objects.select_for_update()
+            .filter(code=data["country"], listed_in_directory=True)
+            .first()
+        )
+        if country is None:
+            raise ValidationError({"country": "Choose a country from the directory."})
+
+        cities = City.objects.filter(region__country=country).select_related("region")
+        name = data["name"]
+        area = None
+        if "city" not in data:
+            matches = cities.filter(name__iexact=name)
+            city = matches.filter(listed_in_directory=True).first()
+            if city is None:
+                if matches.exists():
+                    raise ValidationError(
+                        {
+                            "name": "This place is managed by the directory. Contact support to have it listed."
+                        }
+                    )
+                region, _ = Region.objects.get_or_create(
+                    country=country, name="Unassigned"
+                )
+                city = City.objects.create(
+                    region=region, name=name, listed_in_directory=True
+                )
+        else:
+            city = cities.filter(pk=data["city"], listed_in_directory=True).first()
+            if city is None:
+                raise ValidationError(
+                    {"city": "Choose a city or town in this country."}
+                )
+            parent = None
+            areas = Area.objects.filter(city=city).select_related("parent")
+            if "parent" in data:
+                parent = areas.filter(pk=data["parent"], parent__isnull=True).first()
+                if parent is None:
+                    raise ValidationError(
+                        {"parent": "Choose a neighbourhood in this city or town."}
+                    )
+            area = areas.filter(name__iexact=name).first()
+            if area is None:
+                area = Area.objects.create(city=city, name=name, parent=parent)
+            elif area.parent_id != (parent.pk if parent else None):
+                raise ValidationError(
+                    {
+                        "name": "This name already exists under a different location in this city."
+                    }
+                )
+        return Response(LocationAdditionResult({"city": city, "area": area}).data)

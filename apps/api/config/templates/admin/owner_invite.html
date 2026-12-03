@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+  <div class="owner-module owner-invite">
+    {% if invitation_code %}
+      <h2>Invitation for {{ invitee }}</h2>
+      {% if delivered %}<p>The invitation was sent.</p>{% endif %}
+      {% if delivery_failed %}<p role="alert">Email delivery failed. Share the code privately instead.</p>{% endif %}
+      <p>Share this one-use code with the intended recipient.</p>
+      <label for="owner-invitation-code">Invitation code</label>
+      <input id="owner-invitation-code" type="text" class="vTextField" value="{{ invitation_code }}" readonly>
+      <p><a href="{% url 'admin:invite-owner' %}">Invite another owner</a></p>
+    {% else %}
+      <p>An invitation grants super admin access after it is accepted.</p>
+      <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <div class="submit-row"><input type="submit" value="Create invitation" class="default"></div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -21,7 +21,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || request.mode !== "navigate" || url.origin !== self.location.origin ||
-      /^\/(api|auth|dashboard|admin|health)(\/|$)/.test(url.pathname)) return;
+      /^\/(api|auth|onboarding|dashboard|checkout|admin|health)(\/|$)/.test(url.pathname)) return;
 
   event.respondWith(fetch(request).catch(async () => {
     const cache = await caches.open(SHELL);

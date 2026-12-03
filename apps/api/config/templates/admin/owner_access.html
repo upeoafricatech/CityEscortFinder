@@ -1,0 +1,24 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="same-origin">
+  <title>{% block title %}{% endblock %} | {{ site_header }}</title>
+  <link rel="stylesheet" href="{% static 'owner/access.css' %}">
+  <script src="{% static 'owner/access.js' %}" defer></script>
+</head>
+<body>
+  <div class="access-shell">
+    <div class="access-form-side">
+      <a class="access-brand" href="{% url 'admin:login' %}"><span aria-hidden="true">◆</span>{{ site_header }}</a>
+      <main class="access-form">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+    <div class="access-art" aria-hidden="true"></div>
+  </div>
+</body>
+</html>

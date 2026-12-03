@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CreditCard } from "lucide-react";
 import { request, type Session } from "@/lib/api";
 import { membershipHref, type MembershipSelection } from "@/lib/membership";
 
-export function CheckoutAccess({ selection, agency }: { selection: MembershipSelection; agency: boolean }) {
+export function CheckoutAccess({ selection, agency, fromOnboarding = false }: { selection: MembershipSelection; agency: boolean; fromOnboarding?: boolean }) {
   const [status, setStatus] = useState<"loading" | "guest" | "signed-in" | "unavailable">("loading");
   useEffect(() => {
     const controller = new AbortController();
@@ -20,12 +21,18 @@ export function CheckoutAccess({ selection, agency }: { selection: MembershipSel
   if (status === "unavailable") return <p role="alert">Your account status couldn’t load. Refresh the page to try again.</p>;
   if (status === "signed-in") return (
     <div className="stack">
-      <p>You’re signed in. Online payments and renewals are in development.</p>
+      <div className="checkout-payment-status">
+        <CreditCard size={20} aria-hidden />
+        <div>
+          <strong>Online payment is unavailable</strong>
+          <p>You’re signed in. {fromOnboarding ? "Your plan is saved with your draft." : "You can return to your account while online payments are in development."}</p>
+        </div>
+      </div>
       <div className="hero-actions">
-        <Link className="button button-primary" href={agency ? "/contact" : "/dashboard"}>
-          {agency ? "Ask about agency listings" : "Open profile workspace"}
+        <Link className="button button-primary" href={agency ? membershipHref("/onboarding", selection) : "/dashboard"}>
+          {agency ? "Open agency setup" : "Open profile workspace"}
         </Link>
-        <Link className="button button-secondary" href="/pricing">Change plan</Link>
+        <Link className="button button-secondary" href={fromOnboarding ? membershipHref("/onboarding", selection) : "/pricing"}>Change plan</Link>
       </div>
     </div>
   );

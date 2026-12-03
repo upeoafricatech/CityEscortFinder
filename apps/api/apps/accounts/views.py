@@ -48,14 +48,22 @@ class CredentialsSerializer(EmailSerializer):
     )
 
 
+def validate_signup_consent(attrs):
+    errors = {}
+    if not attrs["adult_policy"]:
+        errors["adult_policy"] = "Confirm you are at least 18."
+    if not attrs["terms_accepted"]:
+        errors["terms_accepted"] = "Accept the Terms of Use and Disclaimer to continue."
+    if errors:
+        raise serializers.ValidationError(errors)
+
+
 class RegistrationSerializer(CredentialsSerializer):
     adult_policy = serializers.BooleanField()
+    terms_accepted = serializers.BooleanField()
 
     def validate(self, attrs):
-        if not attrs["adult_policy"]:
-            raise serializers.ValidationError(
-                {"adult_policy": "Confirm you are at least 18."}
-            )
+        validate_signup_consent(attrs)
         check_password(attrs["password"], User(email=attrs["email"]))
         return attrs
 
@@ -80,6 +88,7 @@ class AccountSerializer(serializers.ModelSerializer):
 class SessionSerializer(serializers.Serializer):
     account = AccountSerializer(allow_null=True)
     csrf_token = serializers.CharField()
+    google_available = serializers.BooleanField()
 
 
 class DetailSerializer(serializers.Serializer):
@@ -97,6 +106,7 @@ def session_data(request, user=None):
     return {
         "account": AccountSerializer(user).data if user else None,
         "csrf_token": get_token(request),
+        "google_available": bool(settings.GOOGLE_CLIENT_ID),
     }
 
 
@@ -159,6 +169,7 @@ class Register(AccountEndpoint):
                     data["email"],
                     data["password"],
                     adult_policy_acknowledged_at=timezone.now(),
+                    terms_accepted_at=timezone.now(),
                 )
         except IntegrityError:
             if not User.objects.filter(email__iexact=data["email"]).exists():

@@ -1,0 +1,21 @@
+.public-profile-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, .58fr); gap: clamp(1.25rem, 4vw, 3rem); margin-block-start: 1.4rem; }
+.public-profile-content, .public-profile-details { display: grid; align-content: start; gap: 1.25rem; min-width: 0; }
+.public-profile-badges { justify-content: center; }
+.public-profile-report { margin-block-start: 1.5rem; max-width: 38rem; }
+.public-profile-content h2, .public-profile-details h2 { font-size: 1.05rem; font-weight: 750; margin-block-end: .6rem; }
+.public-profile-details > section { border-block-start: 1px solid var(--border); padding-block-start: .8rem; }
+.public-profile-details dl { display: grid; gap: .45rem; margin: 0; }
+.public-profile-details dl > div { display: grid; grid-template-columns: minmax(6rem, .85fr) minmax(0, 1.2fr); gap: .65rem; }
+.public-profile-details :is(dt, dd, li) { font-size: .91rem; overflow-wrap: anywhere; }
+.public-profile-details dt { color: var(--muted); }
+.public-profile-details dd { margin: 0; }
+.public-profile-details ul { padding-inline-start: 1.1rem; }
+.public-profile-details .button { justify-self: start; }
+.public-profile-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; }
+.public-profile-gallery img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; }
+.public-profile-gallery video { display: block; width: 100%; max-height: 22rem; background: var(--secondary); }
+.public-profile-gallery figure { margin: 0; }
+.public-profile-gallery figcaption { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .public-profile-layout { grid-template-columns: minmax(0, 1fr); }
+}

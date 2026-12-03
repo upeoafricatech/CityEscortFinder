@@ -6,9 +6,9 @@ export const metadata: Metadata = { title: "Privacy Policy", alternates: { canon
 
 export default function PrivacyPolicy() {
   return <section className="wrap page content-page">
-    <header className="page-heading"><h1>Privacy Policy</h1><p>How {brand.name} handles account, listing, and video information.</p></header>
+    <header className="page-heading"><h1>Privacy Policy</h1><p>How {brand.name} handles account, listing, and media information.</p></header>
     <section className="panel stack"><h2>Account information</h2><p>We use your email and sign-in information to operate and protect your account. The site uses session and security cookies for sign-in and form protection, and a preference cookie for your chosen theme.</p></section>
-    <section className="panel stack"><h2>Public listings and videos</h2><p>Eligible listings can show your display name, introduction, selected location, and optional gender and verified age. Approved introduction videos can appear in the public videos directory. Draft listings, pending videos, and verification details stay private.</p></section>
-    <section className="panel stack"><h2>Your choices</h2><p>From your account you can turn off profile visibility, change your choice to share your age, remove a video, or delete your profile. Use the support page to ask about your information or request access, correction, or deletion.</p><Link className="text-link" href="/contact">Contact support</Link></section>
+    <section className="panel stack"><h2>Public listings and media</h2><p>Eligible listings can show your display name, introduction, general locations, languages, interests, gender, availability and optional verified age. Sexual orientation, ethnicity and your WhatsApp number appear only when you choose to share them. Approved photos and introduction videos may appear on an eligible listing. Self-reported age, verification details, drafts and pending media stay private.</p></section>
+    <section className="panel stack"><h2>Your choices</h2><p>From your account you can turn off profile visibility, update which optional details you share, remove photos or videos, or delete your profile. Use the support page to ask about your information or request access, correction, or deletion.</p><Link className="text-link" href="/contact">Contact support</Link></section>
   </section>;
 }

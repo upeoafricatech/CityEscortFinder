@@ -1,0 +1,22 @@
+{% extends "admin/owner_access.html" %}
+{% block title %}Console sign-in{% endblock %}
+{% block content %}
+  <h1>Console sign-in</h1>
+  <p>Use your email to access the management console.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="{{ form.username.id_for_label }}">Email address</label>
+    {{ form.username }}
+    {{ form.username.errors }}
+    <label for="{{ form.password.id_for_label }}">Password</label>
+    <div class="access-password">
+      {{ form.password }}
+      <button type="button" data-password-toggle="{{ form.password.id_for_label }}" aria-label="Show password" aria-pressed="false" hidden>Show</button>
+    </div>
+    {{ form.password.errors }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="access-primary">Sign in</button>
+  </form>
+  <p class="access-alternate"><a href="{% url 'owner-signup' %}">{% if first_owner %}Create account{% else %}Activate an invitation{% endif %}</a></p>
+{% endblock %}

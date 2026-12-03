@@ -1,22 +1,16 @@
 import Link from "next/link";
-import { ArrowUpRight, BadgeCheck, MapPin, Search } from "lucide-react";
-import { TierBadge } from "@/components/tier-icons";
+import { Search } from "lucide-react";
+import { ListingPreviewCard } from "@/components/listing-preview-card";
 import type { ProfilePage, PublicProfile } from "@/lib/api";
 
 export function ProfileCards({ profiles }: { profiles: PublicProfile[] }) {
   return (
     <div className="directory-cards">
       {profiles.map((profile) => (
-        <article key={profile.id} className="directory-card">
-          <div className="directory-monogram" aria-hidden>{Array.from(profile.display_name.trim())[0]?.toUpperCase()}</div>
-          <div className="directory-card-copy">
-            <div className="profile-badges">
-              <p className="profile-verified"><BadgeCheck size={15} aria-hidden /> Verified profile</p>
-              {profile.directory_tier && <TierBadge tier={profile.directory_tier} />}
-            </div>
-            <h3><Link href={`/discover/${profile.id}`}>{profile.display_name}{profile.age != null && <> · {profile.age}</>}<ArrowUpRight size={17} aria-hidden /></Link></h3>
-            <p className="card-place"><MapPin size={15} aria-hidden /> {[profile.area?.name, profile.area?.parent_name, profile.city.name, profile.city.country].filter(Boolean).join(", ")}</p>
-          </div>
+        <article key={profile.id}>
+          <ListingPreviewCard name={profile.display_name} age={profile.age} tier={profile.directory_tier} verified
+            href={`/discover/${profile.id}`} photo={profile.card_photo_id ? `/api/v1/photos/${profile.card_photo_id}/file/` : undefined}
+            place={[profile.area?.name, profile.area?.parent_name, profile.city.name, profile.city.country].filter(Boolean).join(", ")} />
         </article>
       ))}
     </div>
