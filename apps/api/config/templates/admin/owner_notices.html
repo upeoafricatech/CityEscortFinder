@@ -1,0 +1,29 @@
+<details class="owner-pop owner-notices">
+  <summary aria-label="Notifications">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 9.5a5.8 5.8 0 0 1 11.6 0c0 4.2 1.4 5.6 1.4 5.6H4.8s1.4-1.4 1.4-5.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 18.2a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    {% if notice_count %}<span class="notice-count">{{ notice_count }}</span>{% endif %}
+  </summary>
+  <div class="notice-panel">
+    <header>
+      <strong>Notifications</strong>
+      {% if notice_count %}<span>{{ notice_count }}</span>{% endif %}
+    </header>
+    {% if notices %}
+      <ul>
+        {% for notice in notices %}
+          <li>
+            <strong>{{ notice.title }}</strong>
+            <p>{{ notice.message }}</p>
+            <small>{{ notice.created_at|date:"d M, Y" }}{% if notice.show_on_site %} · Public site{% endif %}{% if notice.show_on_dashboards %} · Dashboards{% endif %}</small>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="notice-empty">No announcements yet.</p>
+    {% endif %}
+    <footer>
+      <a href="{% url 'admin:announcements_announcement_changelist' %}">All announcements</a>
+      <a href="{% url 'admin:announcements_announcement_add' %}">New announcement</a>
+    </footer>
+  </div>
+</details>

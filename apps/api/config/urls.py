@@ -10,6 +10,7 @@ from django.views.decorators.http import require_safe
 from drf_spectacular.views import SpectacularAPIView
 from rest_framework.permissions import AllowAny
 
+from apps.announcements.views import AnnouncementList
 from apps.locations.agencies import MassageAgencyList
 from apps.locations.views import LocationAddition, LocationCatalog, LocationList
 from apps.profiles.photos import OwnerPhotoDetail, OwnerPhotoList, public_photo_file

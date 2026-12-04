@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/manrope";
 import { Footer, Header } from "@/components/chrome";
+import { SiteAnnouncements } from "@/components/site-announcements";
 import { PwaStatus } from "@/components/pwa";
 import { brand } from "@/lib/brand";
 import "./globals.css";

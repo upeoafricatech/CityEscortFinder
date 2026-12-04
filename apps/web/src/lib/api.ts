@@ -45,6 +45,7 @@ export type PublicProfileDetail = PublicProfile & {
   videos: { id: string; title: string }[];
 };
 export type ProfilePage = { count: number; next: string | null; previous: string | null; results: PublicProfile[] };
+export type Announcement = { id: number; title: string; message: string; link: string; link_label: string; created_at: string };
 export type Account = { email: string; email_verified_at: string | null };
 export type Session = { account: Account | null; csrf_token: string; google_available?: boolean };
 export type Draft = {

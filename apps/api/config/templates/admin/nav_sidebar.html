@@ -1,0 +1,16 @@
+{% load i18n owner_nav %}
+<button class="sticky toggle-nav-sidebar" id="toggle-nav-sidebar" aria-label="{% translate 'Toggle navigation' %}"></button>
+<nav class="sticky" id="nav-sidebar" aria-label="Console">
+  <div class="owner-brand-box">
+    <a class="owner-brand" href="{% url 'admin:index' %}">
+      <span class="owner-mark" aria-hidden="true">{{ site_header|first }}</span>
+      <strong class="owner-brand-name">{{ site_header }}</strong>
+    </a>
+    <button type="button" id="sidebar-pin" class="owner-pin" aria-label="Collapse sidebar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>
+    </button>
+  </div>
+  <div class="owner-scroll">
+    {% owner_navigation %}
+  </div>
+</nav>

@@ -102,6 +102,7 @@ INSTALLED_APPS = [
     "apps.locations",
     "apps.subscriptions",
     "apps.profiles",
+    "apps.announcements",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

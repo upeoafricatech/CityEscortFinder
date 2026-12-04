@@ -6,12 +6,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, ArrowUpRight, Clock3, CreditCard, FileText, Images, LayoutDashboard, LockKeyhole, LogOut, Pencil, Settings, ShieldCheck } from "lucide-react";
-import { type Account, type Draft, type Locations, type MembershipPlan, type OnboardingSetup, type Session, errorMessage, genders, request, write } from "@/lib/api";
+import { type Account, type Announcement, type Draft, type Locations, type MembershipPlan, type OnboardingSetup, type Session, errorMessage, genders, request, write } from "@/lib/api";
 import { findMembershipOffer, membershipAmount, membershipHref } from "@/lib/membership";
 
 type DashboardState =
   | { status: "loading" | "guest" | "unavailable" }
-  | { status: "ready"; account: Account; draft: Draft | null; locations: Locations | null; onboarding: OnboardingSetup | null };
+  | { status: "ready"; account: Account; draft: Draft | null; locations: Locations | null; onboarding: OnboardingSetup | null; announcements: Announcement[] };
 
 export function AccountDashboard({ plans }: { plans: MembershipPlan[] }) {
   const [state, setState] = useState<DashboardState>({ status: "loading" });
@@ -25,12 +25,13 @@ export function AccountDashboard({ plans }: { plans: MembershipPlan[] }) {
         setState({ status: "guest" });
         return;
       }
-      const [draft, locations, onboarding] = await Promise.all([
+      const [draft, locations, onboarding, announcements] = await Promise.all([
         request<Draft | null>("profile/me/", init),
         request<Locations>("location-catalog/", init).catch(() => null),
         request<OnboardingSetup>("auth/onboarding/", init).catch(() => null),
+        request<Announcement[]>("announcements/?audience=dashboard", init).catch(() => []),
       ]);
-      if (!controller.signal.aborted) setState({ status: "ready", account: session.account, draft, locations, onboarding });
+      if (!controller.signal.aborted) setState({ status: "ready", account: session.account, draft, locations, onboarding, announcements });
     }
     load().catch(() => { if (!controller.signal.aborted) setState({ status: "unavailable" }); });
     return () => controller.abort();
@@ -39,7 +40,7 @@ export function AccountDashboard({ plans }: { plans: MembershipPlan[] }) {
   if (state.status === "loading") return <div className="dashboard-entry panel" role="status"><h1>Dashboard</h1><p>Loading your account…</p></div>;
   if (state.status === "guest") return <div className="dashboard-entry empty-state"><LockKeyhole size={24} aria-hidden /><h1>Sign in to manage your profile</h1><div className="hero-actions"><Link className="button button-primary" href="/auth/login">Sign in</Link><Link className="button button-secondary" href="/auth/register">Create an account</Link></div></div>;
   if (state.status !== "ready") return <div className="dashboard-entry panel" role="alert"><h1>Dashboard</h1><p>Your account couldn’t load. Refresh the page to try again.</p></div>;
-  return <DraftWorkspace account={state.account} initialDraft={state.draft} locations={state.locations} onboarding={state.onboarding} plans={plans} onLogout={() => setState({ status: "guest" })} />;
+  return <DraftWorkspace account={state.account} initialDraft={state.draft} locations={state.locations} onboarding={state.onboarding} announcements={state.announcements} plans={plans} onLogout={() => setState({ status: "guest" })} />;
 }
 
 const reviewLabels = { draft: "Draft", pending: "In review", approved: "Approved", rejected: "Needs changes", restricted: "Restricted" };
@@ -79,8 +80,8 @@ function DashboardLink({ section, children, className, current }: {
   }}>{children}</Link>;
 }
 
-function DraftWorkspace({ account, initialDraft, locations, onboarding: initialOnboarding, plans, onLogout }: {
-  account: Account; initialDraft: Draft | null; locations: Locations | null; onboarding: OnboardingSetup | null; plans: MembershipPlan[]; onLogout: () => void;
+function DraftWorkspace({ account, initialDraft, locations, onboarding: initialOnboarding, announcements, plans, onLogout }: {
+  account: Account; initialDraft: Draft | null; locations: Locations | null; onboarding: OnboardingSetup | null; announcements: Announcement[]; plans: MembershipPlan[]; onLogout: () => void;
 }) {
   const [draft, setDraft] = useState(initialDraft);
   const [onboarding, setOnboarding] = useState(initialOnboarding);
@@ -161,6 +162,9 @@ function DraftWorkspace({ account, initialDraft, locations, onboarding: initialO
         })}><LogOut size={18} aria-hidden /> <span>Sign out</span></button>
       </aside>
       <div className="workspace">
+      {announcements.length > 0 && <section className="dashboard-announcements" aria-label="Announcements">
+        {announcements.map((item) => <article key={item.id}><strong>{item.title}</strong><p>{item.message}</p>{item.link ? <a href={item.link}>{item.link_label || "Open"}</a> : null}</article>)}
+      </section>}
       <header className="workspace-header">
         <h1 ref={heading} tabIndex={-1}>{section.label}</h1>
         {overview && <p>Check your listing and see what’s ready to publish.</p>}

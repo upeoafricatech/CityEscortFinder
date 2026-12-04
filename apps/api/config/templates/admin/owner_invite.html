@@ -11,7 +11,6 @@
       <input id="owner-invitation-code" type="text" class="vTextField" value="{{ invitation_code }}" readonly>
       <p><a href="{% url 'admin:invite-owner' %}">Invite another owner</a></p>
     {% else %}
-      <p>An invitation grants super admin access after it is accepted.</p>
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}

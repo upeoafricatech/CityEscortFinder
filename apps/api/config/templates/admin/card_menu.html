@@ -1,0 +1,10 @@
+<details class="card-menu">
+  <summary aria-label="{{ label }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.5" r="1.35" fill="currentColor"/><circle cx="12" cy="12" r="1.35" fill="currentColor"/><circle cx="12" cy="18.5" r="1.35" fill="currentColor"/></svg>
+  </summary>
+  <div class="owner-menu" role="menu">
+    <a role="menuitem" href="{{ list_url }}">{{ list_label }}</a>
+    <a role="menuitem" href="?market={{ metrics.market_code }}&amp;month={{ metrics.current_month }}">This month</a>
+    <a role="menuitem" href="?market={{ metrics.market_code }}&amp;month={{ metrics.previous_month }}">Previous month</a>
+  </div>
+</details>

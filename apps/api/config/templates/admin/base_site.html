@@ -1,16 +1,93 @@
 {% extends "admin/base.html" %}
-{% load static %}
+{% load i18n static announcement_tags %}
 {% block title %}{{ title }} | {{ site_title }}{% endblock %}
 {% block bodyclass %}{{ block.super }} owner-console{% endblock %}
 {% block responsive %}
   {{ block.super }}
   <link rel="stylesheet" href="{% static 'owner/console.css' %}">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="{% static 'owner/lists.css' %}">
+  <link rel="stylesheet" href="{% static 'owner/forms.css' %}">
+  <script src="{% static 'owner/console.js' %}" defer></script>
 {% endblock %}
-{% block branding %}
-  <div id="site-name"><a href="{% url 'admin:index' %}"><span aria-hidden="true">◆</span>{{ site_header }}</a></div>
-{% endblock %}
-{% block welcome-msg %}<strong>{{ user.get_username }}</strong>{% endblock %}
+{% block branding %}{% endblock %}
+{% block welcome-msg %}{% endblock %}
 {% block userlinks %}
-  <a href="{% url 'admin:invite-owner' %}">Invite owner</a> /
-  {{ block.super }}
+  <button type="button" id="sidebar-toggle" class="owner-icon-btn" aria-label="Open sidebar" aria-pressed="true">
+    <span class="owner-burger" aria-hidden="true"><span></span><span></span><span></span></span>
+  </button>
+  <div class="owner-search-wrap">
+    <label class="owner-search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16.5 20 20.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input type="search" id="nav-filter" placeholder="Search" aria-label="{% translate 'Search the console' %}" aria-controls="owner-search-results" aria-autocomplete="list" autocomplete="off">
+      <kbd>Ctrl K</kbd>
+    </label>
+    <div class="owner-search-results" id="owner-search-results" role="listbox" hidden></div>
+  </div>
+  <div class="owner-actions">
+    <details class="owner-pop owner-shortcuts">
+      <summary aria-label="Shortcuts">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.2" height="6.2" rx="1.4" fill="currentColor"/><rect x="13.8" y="4" width="6.2" height="6.2" rx="1.4" fill="currentColor"/><rect x="4" y="13.8" width="6.2" height="6.2" rx="1.4" fill="currentColor"/><rect x="13.8" y="13.8" width="6.2" height="6.2" rx="1.4" fill="currentColor"/></svg>
+      </summary>
+      <div class="shortcut-panel">
+        <header>
+          <strong>Shortcuts</strong>
+          <a href="{% url 'admin:invite-owner' %}" aria-label="Invite owner">+</a>
+        </header>
+        <div class="shortcut-grid">
+          <a href="{% url 'admin:profiles_profile_changelist' %}">
+            <span class="shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="2.6"/><path d="M6.5 18.2c.8-2.4 2.6-3.6 5.5-3.6s4.7 1.2 5.5 3.6"/></svg></span>
+            <strong>Profiles</strong><small>Review listings</small>
+          </a>
+          <a href="{% url 'admin:subscriptions_membershipreceipt_changelist' %}">
+            <span class="shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5h10v15l-2-1.2-2 1.2-2-1.2-2 1.2-2-1.2z"/><path d="M9.5 9h5M9.5 12.5h5"/></svg></span>
+            <strong>Receipts</strong><small>Payments in</small>
+          </a>
+          <a href="{% url 'admin:subscriptions_subscription_changelist' %}">
+            <span class="shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1.6"/><path d="M4 10h16"/></svg></span>
+            <strong>Subscriptions</strong><small>Memberships</small>
+          </a>
+          <a href="{% url 'admin:accounts_user_changelist' %}">
+            <span class="shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="2.6"/><path d="M6.2 18.2c.9-2.6 2.8-3.8 5.8-3.8s4.9 1.2 5.8 3.8"/></svg></span>
+            <strong>Accounts</strong><small>Signups</small>
+          </a>
+          <a href="{% url 'admin:announcements_announcement_changelist' %}">
+            <span class="shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 10v4l11 3.2V6.8L5 10z"/><path d="M16 9.2a3.6 3.6 0 0 1 0 5.6"/></svg></span>
+            <strong>Announcements</strong><small>Message members</small>
+          </a>
+          <a href="{% url 'admin:profiles_profilephoto_changelist' %}">
+            <span class="shortcut-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="13" rx="1.6"/><circle cx="9" cy="10" r="1.4"/><path d="m8 16 2.4-2.4 2 1.6L16 11l4 4"/></svg></span>
+            <strong>Photos</strong><small>Listing media</small>
+          </a>
+        </div>
+      </div>
+    </details>
+    {% owner_notices %}
+    <button type="button" id="theme-toggle" class="owner-icon-btn" aria-label="Switch to dark theme">
+      <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3.8A8.2 8.2 0 1 0 20.2 15 6.4 6.4 0 0 1 15.5 3.8Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <details class="owner-pop owner-account">
+      <summary aria-label="{{ user.get_username }}">
+        <span class="owner-avatar">{{ user.get_username|first|upper }}</span>
+      </summary>
+      <div class="owner-menu owner-account-menu">
+        <div class="owner-account-card">
+          <span class="owner-avatar" aria-hidden="true">{{ user.get_username|first|upper }}</span>
+          <div class="owner-account-id">
+            <strong>{{ user.email|default:user.get_username }}</strong>
+            <small>Owner</small>
+          </div>
+        </div>
+        <div class="owner-account-links">
+          {% if user.has_usable_password %}<a role="menuitem" href="{% url 'admin:password_change' %}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.6"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Password</a>{% endif %}
+          {% if site_url %}<a role="menuitem" href="{{ site_url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-9 9"/><path d="M16 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h5"/></svg>View site</a>{% endif %}
+          <form id="logout-form" method="post" action="{% url 'admin:logout' %}">
+            {% csrf_token %}
+            <button type="submit" role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6H5v12h4M10 12h9M16 8l4 4-4 4"/></svg>{% translate "Log out" %}</button>
+          </form>
+        </div>
+      </div>
+    </details>
+  </div>
 {% endblock %}

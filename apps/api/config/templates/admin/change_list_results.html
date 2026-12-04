@@ -1,0 +1,90 @@
+{% load i18n owner_nav %}
+{% if result_hidden_fields %}
+<div class="hiddenfields">{# DIV for HTML validation #}
+{% for item in result_hidden_fields %}{{ item }}{% endfor %}
+</div>
+{% endif %}
+{% if cl.opts.model_name == "profile" or cl.opts.model_name == "profilephoto" %}
+{% sheet_filters cl as sheet %}
+<div class="results">
+{% if sheet.active %}
+<div class="sheet-clear"><a href="{{ sheet.clear_url }}">Clear filters</a></div>
+{% endif %}
+<table id="result_list">
+<thead>
+<tr>
+{% for header in result_headers %}
+<th scope="col"{{ header.class_attrib }}>
+   {% if header.sortable and header.sort_priority > 0 %}
+       <div class="sortoptions">
+         <a class="sortremove" href="{{ header.url_remove }}" title="{% translate "Remove from sorting" %}"></a>
+         {% if num_sorted_fields > 1 %}<span class="sortpriority" title="{% blocktranslate with priority_number=header.sort_priority %}Sorting priority: {{ priority_number }}{% endblocktranslate %}">{{ header.sort_priority }}</span>{% endif %}
+         <a href="{{ header.url_toggle }}" class="toggle {{ header.ascending|yesno:'ascending,descending' }}" title="{% translate "Toggle sorting" %}"></a>
+       </div>
+   {% endif %}
+   <div class="col-head">
+     <div class="text">{% if header.sortable %}<a href="{{ header.url_primary }}">{{ header.text|capfirst }}</a>{% else %}<span>{{ header.text|capfirst }}</span>{% endif %}</div>
+     {% with key=header.class_attrib|column_key %}
+       {% with col=sheet.by_column|lookup:key %}
+         {% if col %}
+         <div class="col-filter{% if col.active %} is-on{% endif %}">
+           <button type="button" aria-expanded="false" aria-haspopup="listbox" aria-label="{% blocktranslate with name=header.text %}Filter {{ name }}{% endblocktranslate %}">
+             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16l-6.2 7.2V18l-3.6 2v-6.8L4 6z"/></svg>
+           </button>
+           <ul role="listbox" hidden>
+             {% for choice in col.choices %}
+             <li{% if choice.selected %} class="selected"{% endif %} role="option"{% if choice.selected %} aria-selected="true"{% endif %}>
+               <a href="{{ choice.query_string|iriencode }}">{{ choice.display }}</a>
+             </li>
+             {% endfor %}
+           </ul>
+         </div>
+         {% endif %}
+       {% endwith %}
+     {% endwith %}
+   </div>
+</th>{% endfor %}
+</tr>
+</thead>
+<tbody>
+{% for result in results %}
+{% if result.form and result.form.non_field_errors %}
+    <tr><td colspan="{{ result|length }}">{{ result.form.non_field_errors }}</td></tr>
+{% endif %}
+<tr>{% for item in result %}{{ item }}{% endfor %}</tr>
+{% empty %}
+<tr class="empty-row"><td colspan="{{ result_headers|length }}">No {{ cl.opts.verbose_name_plural }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% elif results %}
+<div class="results">
+<table id="result_list">
+<thead>
+<tr>
+{% for header in result_headers %}
+<th scope="col"{{ header.class_attrib }}>
+   {% if header.sortable and header.sort_priority > 0 %}
+       <div class="sortoptions">
+         <a class="sortremove" href="{{ header.url_remove }}" title="{% translate "Remove from sorting" %}"></a>
+         {% if num_sorted_fields > 1 %}<span class="sortpriority" title="{% blocktranslate with priority_number=header.sort_priority %}Sorting priority: {{ priority_number }}{% endblocktranslate %}">{{ header.sort_priority }}</span>{% endif %}
+         <a href="{{ header.url_toggle }}" class="toggle {{ header.ascending|yesno:'ascending,descending' }}" title="{% translate "Toggle sorting" %}"></a>
+       </div>
+   {% endif %}
+   <div class="text">{% if header.sortable %}<a href="{{ header.url_primary }}">{{ header.text|capfirst }}</a>{% else %}<span>{{ header.text|capfirst }}</span>{% endif %}</div>
+   <div class="clear"></div>
+</th>{% endfor %}
+</tr>
+</thead>
+<tbody>
+{% for result in results %}
+{% if result.form and result.form.non_field_errors %}
+    <tr><td colspan="{{ result|length }}">{{ result.form.non_field_errors }}</td></tr>
+{% endif %}
+<tr>{% for item in result %}{{ item }}{% endfor %}</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% endif %}

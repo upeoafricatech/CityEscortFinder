@@ -3,14 +3,16 @@ from datetime import timedelta
 import pytest
 from django.contrib import admin
 from django.contrib.admin.models import LogEntry
+from django.urls import clear_url_caches
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.accounts.models import ListingOnboarding
 from apps.locations.directory_data import TOWNS
 from apps.locations.models import Area, City, Country, MassageAgency, Region
 from apps.profiles.models import (
@@ -22,7 +24,12 @@ from apps.profiles.models import (
     ProfileVideo,
     birthday_cutoff,
 )
-from apps.subscriptions.models import MembershipPlan, MembershipRate, Subscription
+from apps.subscriptions.models import (
+    MembershipPlan,
+    MembershipRate,
+    MembershipReceipt,
+    Subscription,
+)
 from apps.subscriptions.tasks import expire_memberships
 from apps.subscriptions.views import PricingPreviewList
 
@@ -243,6 +250,91 @@ def test_development_profile_admin_records_separate_decisions(eligible, monkeypa
     request.user = eligible["owner"]
     with pytest.raises(PermissionDenied):
         profile_admin.record_identity(request, profiles)
+
+
+@pytest.mark.django_db
+def test_profile_sheet_shows_term_and_staff_holds(eligible, monkeypatch, settings):
+    settings.ROOT_URLCONF = "config.owner_urls"
+    settings.DEBUG = True
+    clear_url_caches()
+    profile = eligible["profile"]
+    subscription = eligible["subscription"]
+    now = timezone.now()
+    plan = MembershipPlan.objects.create(
+        slug="vip", name="VIP", audience=MembershipPlan.Audience.INDIVIDUAL
+    )
+    subscription.plan = plan
+    subscription.starts_at = now - timedelta(days=1)
+    subscription.ends_at = now + timedelta(days=6)
+    subscription.save()
+    MembershipReceipt.objects.create(
+        subscription=subscription, reference="term-weekly", amount="1050.00", term_days=7
+    )
+    ContentReport.objects.create(
+        profile=profile, reason=ContentReport.Reason.IMPERSONATION
+    )
+    profile_admin = admin.site._registry[Profile]
+    operator = get_user_model().objects.create_user(
+        "holds@example.test", is_active=True, is_staff=True, is_superuser=True
+    )
+    request = RequestFactory().post("/admin/profiles/profile/")
+    request.user = operator
+    monkeypatch.setattr(profile_admin, "message_user", lambda *args: None)
+    listed = profile_admin.get_queryset(request).get(pk=profile.pk)
+    assert "Weekly" in profile_admin.membership(listed)
+    assert "VIP" in profile_admin.membership(listed)
+    assert "Impersonation" in profile_admin.reports(listed)
+    saved_plan = MembershipPlan.objects.create(
+        slug="regular-draft", name="Regular saved", audience=MembershipPlan.Audience.INDIVIDUAL
+    )
+    saved_rate = MembershipRate.objects.create(
+        plan=saved_plan, country=subscription.country, duration_days=30, amount=900
+    )
+    ListingOnboarding.objects.create(owner=profile.owner, rate=saved_rate)
+    profile.moderation_status = Profile.Moderation.DRAFT
+    profile.save(update_fields=["moderation_status"])
+    saved_listing = profile_admin.get_queryset(request).get(pk=profile.pk)
+    assert "Regular saved" in profile_admin.membership(saved_listing)
+    assert "30 days" in profile_admin.membership(saved_listing)
+    profile.moderation_status = Profile.Moderation.APPROVED
+    profile.save(update_fields=["moderation_status"])
+    assert "Suspend" in profile_admin.row_actions(listed)
+    assert "Pause" in profile_admin.row_actions(listed)
+
+    profile_admin.pause_listing(request, Profile.objects.filter(pk=profile.pk))
+    profile.refresh_from_db()
+    assert profile.paused is True
+    assert not Profile.objects.filter(pk=profile.pk).published().exists()
+    profile_admin.resume_listing(request, Profile.objects.filter(pk=profile.pk))
+    profile.refresh_from_db()
+    assert profile.paused is False
+
+    profile_admin.suspend_listing(request, Profile.objects.filter(pk=profile.pk))
+    profile.refresh_from_db()
+    assert profile.moderation_status == Profile.Moderation.RESTRICTED
+    assert not Profile.objects.filter(pk=profile.pk).published().exists()
+    suspended = profile_admin.get_queryset(request).get(pk=profile.pk)
+    assert "Return to review" in profile_admin.row_actions(suspended)
+    assert "Suspend" not in profile_admin.row_actions(suspended)
+    profile_admin.return_to_review(request, Profile.objects.filter(pk=profile.pk))
+    profile.refresh_from_db()
+    assert profile.moderation_status == Profile.Moderation.PENDING
+
+    plan.audience = MembershipPlan.Audience.ORGANISATION
+    plan.save(update_fields=["audience"])
+    MembershipReceipt.objects.filter(pk=subscription.receipt.pk).update(term_days=30)
+    agency = profile_admin.get_queryset(request).get(pk=profile.pk)
+    assert profile_admin.membership(agency) == "Agency" or "Agency" in str(
+        profile_admin.membership(agency)
+    )
+    MembershipReceipt.objects.filter(pk=subscription.receipt.pk).update(term_days=15)
+    plan.audience = MembershipPlan.Audience.INDIVIDUAL
+    plan.save(update_fields=["audience"])
+    fortnight = profile_admin.get_queryset(request).get(pk=profile.pk)
+    assert "15 days" in str(profile_admin.membership(fortnight))
+    MembershipReceipt.objects.filter(pk=subscription.receipt.pk).update(term_days=30)
+    monthly = profile_admin.get_queryset(request).get(pk=profile.pk)
+    assert "Monthly" in str(profile_admin.membership(monthly))
 
 
 @pytest.mark.django_db
@@ -1061,3 +1153,28 @@ def test_featured_profiles_paginate_and_use_public_eligibility(eligible):
     assert str(existing.id) not in {item["id"] for item in vip["results"]}
     assert client.get(endpoint, {"shuffle": 0}).status_code == 400
     assert client.get(endpoint, {"tier": "standard"}).status_code == 400
+
+@pytest.mark.django_db
+def test_owner_media_removal_updates_console_inspector(eligible, settings):
+    settings.DEBUG = True
+    clear_url_caches()
+    profile = eligible["profile"]
+    now = timezone.now()
+    photo = ProfilePhoto.objects.create(profile=profile, kind="main", consented_at=now, data=b"fixture")
+    clip = ProfileVideo.objects.create(profile=profile, title="Sample clip", consented_at=now, data=b"fixture")
+    model_admin = admin.site._registry[Profile]
+    request = RequestFactory().get("/admin/profiles/profile/")
+
+    @override_settings(ROOT_URLCONF="config.owner_urls")
+    def inspector():
+        return model_admin.profile_summary(model_admin.get_queryset(request).get(pk=profile.pk))
+
+    assert str(photo.pk) in inspector()
+    assert str(clip.pk) in inspector()
+    client = APIClient()
+    client.force_authenticate(profile.owner)
+    assert client.delete(f"/api/v1/profile/me/photos/{photo.pk}/").status_code == 204
+    assert str(photo.pk) not in inspector()
+    assert str(clip.pk) in inspector()
+    assert client.delete("/api/v1/profile/me/").status_code == 204
+    assert not ProfileVideo.objects.filter(pk=clip.pk).exists()

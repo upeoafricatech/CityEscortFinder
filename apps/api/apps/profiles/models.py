@@ -211,6 +211,9 @@ class Profile(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    def __str__(self):
+        return self.display_name or f"Profile {self.pk}"
+
     def clean(self):
         super().clean()
         if self.verified_birth_date:

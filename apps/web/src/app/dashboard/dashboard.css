@@ -23,6 +23,11 @@ body:has(.account-dashboard) > :is(.site-header, .site-footer) { display: none; 
 .dashboard-rail nav a[aria-current="page"] { color: var(--accent); background: var(--secondary); border-color: var(--border); }
 .dashboard-signout { margin-top: auto; width: 100%; }
 .workspace { width: min(100%, 88rem); min-width: 0; padding: clamp(1.1rem, 2.6vw, 2.6rem); margin-inline: auto; }
+.dashboard-announcements { display: grid; gap: .65rem; margin-bottom: 1.2rem; }
+.dashboard-announcements article { padding: .85rem 1rem; border: 1px solid var(--border); border-radius: .65rem; background: var(--surface); }
+.dashboard-announcements strong { display: block; font-size: .95rem; }
+.dashboard-announcements p { margin: .25rem 0 0; color: var(--muted); font-size: .88rem; }
+.dashboard-announcements a { display: inline-block; margin-top: .4rem; color: var(--accent); font-size: .82rem; font-weight: 700; }
 .workspace-header { margin-bottom: 1.3rem; }
 .workspace-header h1 { font-size: clamp(1.55rem, 1.1rem + 1.5vw, 2.25rem); letter-spacing: -.04em; text-align: start; }
 .workspace-header p { font-size: .89rem; color: var(--muted); margin-top: .3rem; }

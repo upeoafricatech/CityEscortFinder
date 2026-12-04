@@ -1,0 +1,922 @@
+/* Owner-console change, add, inline, delete, history, and password forms. */
+
+.owner-console {
+  --oc-card: #fff;
+  --oc-ink: #212529;
+  --oc-title: #495057;
+  --oc-label: #495057;
+  --oc-help: #878a99;
+  --oc-line: #e9ebec;
+  --oc-line-soft: #eef0f3;
+  --oc-head: #f3f6f9;
+  --oc-link: #405189;
+  --oc-danger: #f06548;
+  --oc-save: #0ab39c;
+  --oc-save-hover: #099885;
+  --oc-shadow: 0 1px 2px rgba(56, 65, 74, .15);
+  --oc-font: Poppins, "Plus Jakarta Sans Variable", sans-serif;
+}
+
+html[data-theme="dark"] .owner-console {
+  --oc-card: #221b2c;
+  --oc-ink: #f3eaf6;
+  --oc-title: #f3eaf6;
+  --oc-label: #f3eaf6;
+  --oc-help: #b7a8bf;
+  --oc-line: #342838;
+  --oc-line-soft: #342838;
+  --oc-head: #2c2436;
+  --oc-link: #c4b6ef;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] .owner-console {
+    --oc-card: #221b2c;
+    --oc-ink: #f3eaf6;
+    --oc-title: #f3eaf6;
+    --oc-label: #f3eaf6;
+    --oc-help: #b7a8bf;
+    --oc-line: #342838;
+    --oc-line-soft: #342838;
+    --oc-head: #2c2436;
+    --oc-link: #c4b6ef;
+  }
+}
+
+.owner-console.change-form #content,
+.owner-console.delete-confirmation #content,
+.owner-console #content:has(#change-history),
+.owner-console #content:has(form fieldset.module) {
+  color: var(--oc-ink);
+  font-family: var(--oc-font);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.owner-console #content form:has(fieldset.module),
+.owner-console #content form:has(fieldset.module) :is(input, select, textarea, button),
+.owner-console.delete-confirmation #content form :is(input, button, a),
+.owner-console #change-history {
+  font-family: var(--oc-font);
+}
+
+/* Fieldset cards. Inlines keep a single card on .inline-group. */
+.owner-console #content form fieldset.module {
+  margin: 0 0 1.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--oc-card);
+  background-image: none;
+  box-shadow: var(--oc-shadow);
+  padding: 4px 16px 16px;
+  overflow: visible;
+}
+
+.owner-console #content .inline-group fieldset.module {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.owner-console #content form fieldset.module > h2,
+.owner-console #content form fieldset.module .fieldset-heading,
+.owner-console #content form fieldset.module caption,
+.owner-console #content .inline-group h2,
+.owner-console #content .inline-group .inline-heading {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  background-image: none;
+  color: var(--oc-title);
+  font-family: var(--oc-font);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-align: left;
+  text-transform: none;
+  padding: 12px 0 8px;
+}
+
+.owner-console #content .inline-group h2,
+.owner-console #content .inline-group .inline-heading {
+  padding: 12px 16px 8px;
+}
+
+.owner-console #content fieldset.module > details > summary,
+.owner-console #content fieldset.collapse > details > summary,
+.owner-console #content fieldset.module .collapse summary {
+  display: block;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  background-image: none;
+  color: var(--oc-title);
+  padding: 0;
+  cursor: pointer;
+}
+
+.owner-console #content fieldset.module > details > summary::-webkit-details-marker,
+.owner-console #content fieldset.module > details > summary::marker {
+  color: var(--oc-help);
+}
+
+.owner-console #content form .form-row:not(tr) {
+  padding: .65rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--oc-line-soft);
+  background: transparent;
+  font-size: 13px;
+}
+
+.owner-console #content form fieldset.module .form-row:not(tr):last-child {
+  border-bottom: 0;
+}
+
+.owner-console #content form .aligned .flex-container > label,
+.owner-console #content form .aligned label {
+  display: block;
+  float: none;
+  width: 160px;
+  min-width: 160px;
+  max-width: 200px;
+  flex: 0 0 160px;
+  padding: 8px 10px 0 0;
+  color: var(--oc-label);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.owner-console #content form fieldset.wide .aligned .flex-container > label {
+  width: 200px;
+  flex-basis: 200px;
+}
+
+.owner-console #content form .aligned .flex-container.checkbox-row > label,
+.owner-console #content form .aligned .vCheckboxLabel,
+.owner-console #content form .aligned ul label,
+.owner-console #content form div.radiolist label {
+  display: inline;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  flex: 0 1 auto;
+  padding: 0 0 0 5px;
+  font-weight: 500;
+}
+
+.owner-console #content form label.required::after {
+  content: " *";
+  color: var(--oc-danger);
+  font-weight: 500;
+}
+
+.owner-console #content form .aligned label.required:not(.vCheckboxLabel)::after {
+  content: " *";
+  color: var(--oc-danger);
+  font-weight: 500;
+}
+
+.owner-console #content :is(.help, .helptext, p.help, div.help),
+.owner-console #content form .aligned :is(p.help, div.help) {
+  margin: .2rem 0 0;
+  padding: 0;
+  color: var(--oc-help);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.owner-console #content .readonly {
+  color: var(--oc-ink);
+  font-size: 13px;
+  line-height: 1.5;
+  padding-top: 8px;
+}
+
+.owner-console #content fieldset.module :is(
+  input[type="text"],
+  input[type="password"],
+  input[type="email"],
+  input[type="url"],
+  input[type="number"],
+  input[type="tel"],
+  input[type="search"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  textarea,
+  select,
+  .vTextField
+) {
+  box-sizing: border-box;
+  border: 1px solid var(--oc-line);
+  border-radius: 4px;
+  background: var(--oc-card);
+  background-image: none;
+  color: var(--oc-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  box-shadow: none;
+  max-width: 100%;
+}
+
+.owner-console #content fieldset.module :is(
+  input[type="text"],
+  input[type="password"],
+  input[type="email"],
+  input[type="url"],
+  input[type="number"],
+  input[type="tel"],
+  input[type="search"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  select
+) {
+  height: 38px;
+  padding: 0 .7rem;
+}
+
+.owner-console #content fieldset.module textarea,
+.owner-console #content fieldset.module select[multiple] {
+  height: auto;
+  min-height: 7rem;
+  padding: .6rem .7rem;
+}
+
+.owner-console #content form:has(fieldset.module) :is(input, select, textarea):focus,
+.owner-console #content .inline-group :is(input, select, textarea):focus,
+.owner-console.delete-confirmation #content form :is(input, select, textarea):focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.owner-console #content fieldset.module :is(
+  input[type="text"],
+  input[type="password"],
+  input[type="email"],
+  input[type="url"],
+  input[type="number"],
+  input[type="tel"],
+  input[type="search"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  textarea,
+  select,
+  .vTextField
+):focus {
+  outline: none;
+  border-color: var(--oc-link);
+  box-shadow: none;
+}
+
+.owner-console #content fieldset.module :is(input[type="checkbox"], input[type="radio"]),
+.owner-console #content .inline-group :is(input[type="checkbox"], input[type="radio"]),
+.owner-console #content .submit-row :is(input[type="checkbox"], input[type="radio"]) {
+  width: auto;
+  height: auto;
+  min-height: 0;
+  flex: 0 0 auto;
+  margin: 0 .25rem 0 0;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  accent-color: var(--oc-link);
+}
+
+.owner-console #content fieldset.module input[type="file"] {
+  height: auto;
+  padding: .35rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--oc-ink);
+  font-size: 13px;
+}
+
+.owner-console #content .related-widget-wrapper,
+.owner-console #content .datetimeshortcuts {
+  font-size: 13px;
+}
+
+.owner-console #content .related-widget-wrapper a,
+.owner-console #content .related-widget-wrapper a:any-link,
+.owner-console #content .related-widget-wrapper a:hover,
+.owner-console #content .datetimeshortcuts a,
+.owner-console #content .datetimeshortcuts a:any-link,
+.owner-console #content .datetimeshortcuts a:hover,
+.owner-console #content :is(.view-related, .change-related, .add-related, .delete-related),
+.owner-console #content :is(.view-related, .change-related, .add-related, .delete-related):any-link,
+.owner-console #content :is(.view-related, .change-related, .add-related, .delete-related):hover,
+.owner-console #content .related-widget-wrapper-link,
+.owner-console #content .related-widget-wrapper-link:link {
+  color: var(--oc-link);
+  font-size: 13px;
+  opacity: 1;
+  filter: none;
+  visibility: visible;
+}
+
+.owner-console #content .related-lookup,
+.owner-console #content .related-widget-wrapper-link {
+  display: inline-block;
+  visibility: visible;
+}
+
+.owner-console #content form :is(ul.errorlist, .errorlist) {
+  margin: .25rem 0 0;
+  padding: 0;
+  list-style: none;
+  background: transparent;
+  color: var(--oc-danger);
+  font-size: 12px;
+}
+
+.owner-console #content form ul.errorlist li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--oc-danger);
+  font-size: 12px;
+}
+
+.owner-console #content form .errornote,
+.owner-console.delete-confirmation #content .errornote {
+  margin: 0 0 1.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(240, 101, 72, .12);
+  background-image: none;
+  color: var(--oc-danger);
+  padding: .6rem .8rem;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.owner-console #content form:has(fieldset.module) .submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 1.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--oc-card);
+  background-image: none;
+  box-shadow: var(--oc-shadow);
+  padding: 12px 16px;
+  overflow: visible;
+}
+
+.owner-console #content form:has(fieldset.module) .submit-row input,
+.owner-console #content form:has(fieldset.module) .submit-row input.default,
+.owner-console #content form:has(fieldset.module) .submit-row input[type="submit"],
+.owner-console #content form:has(fieldset.module) .submit-row a.button {
+  height: 38px;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 .9rem;
+  background: var(--oc-save);
+  background-image: none;
+  box-shadow: none;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 38px;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.owner-console #content form:has(fieldset.module) .submit-row input.default:hover,
+.owner-console #content form:has(fieldset.module) .submit-row input.default:focus,
+.owner-console #content form:has(fieldset.module) .submit-row input.default:active,
+.owner-console #content form:has(fieldset.module) .submit-row input[name="_save"]:hover,
+.owner-console #content form:has(fieldset.module) .submit-row input[name="_save"]:focus,
+.owner-console #content form:has(fieldset.module) .submit-row input[name="_save"]:active {
+  background: var(--oc-save-hover);
+  background-image: none;
+  color: #fff;
+  outline: none;
+  box-shadow: none;
+}
+
+.owner-console #content form:has(fieldset.module) .submit-row :is(
+  input[name="_addanother"],
+  input[name="_continue"],
+  input[name="_saveasnew"]
+),
+.owner-console #content form:has(fieldset.module) .submit-row a.closelink {
+  height: 38px;
+  border: 1px solid var(--oc-line);
+  border-radius: 4px;
+  background: var(--oc-card);
+  background-image: none;
+  color: var(--oc-label);
+  line-height: 36px;
+}
+
+.owner-console #content form:has(fieldset.module) .submit-row :is(
+  input[name="_addanother"],
+  input[name="_continue"],
+  input[name="_saveasnew"]
+):hover,
+.owner-console #content form:has(fieldset.module) .submit-row :is(
+  input[name="_addanother"],
+  input[name="_continue"],
+  input[name="_saveasnew"]
+):focus,
+.owner-console #content form:has(fieldset.module) .submit-row a.closelink:hover,
+.owner-console #content form:has(fieldset.module) .submit-row a.closelink:focus {
+  border-color: var(--oc-line);
+  background: var(--oc-head);
+  background-image: none;
+  color: var(--oc-label);
+  outline: none;
+  box-shadow: none;
+}
+
+.owner-console #content form:has(fieldset.module) .submit-row a.deletelink,
+.owner-console #content form:has(fieldset.module) .submit-row a.deletelink:link,
+.owner-console #content form:has(fieldset.module) .submit-row a.deletelink:visited,
+.owner-console #content form:has(fieldset.module) .submit-row a.deletelink:hover,
+.owner-console #content form:has(fieldset.module) .submit-row a.deletelink:focus,
+.owner-console #content form:has(fieldset.module) .submit-row a.deletelink:active {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  padding: 0 .4rem;
+  color: var(--oc-danger);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 38px;
+  text-decoration: none;
+}
+
+.owner-console #content .inline-group {
+  margin: 0 0 1.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--oc-card);
+  background-image: none;
+  box-shadow: var(--oc-shadow);
+  overflow: hidden;
+  color: var(--oc-title);
+}
+
+.owner-console #content .inline-group[data-inline-type="stacked"] .inline-related {
+  padding: 0 16px 8px;
+}
+
+.owner-console #content .inline-group .inline-related :is(h3, h4) {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--oc-line-soft);
+  background: transparent;
+  background-image: none;
+  color: var(--oc-title);
+  padding: .75rem 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.owner-console #content .inline-group[data-inline-type="stacked"] .inline-related > :is(h3, h4) {
+  margin-right: -16px;
+  margin-left: -16px;
+  padding-right: 16px;
+  padding-left: 16px;
+}
+
+.owner-console #content .inline-group span.delete,
+.owner-console #content .inline-group .delete label {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  float: none;
+  color: var(--oc-label);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.owner-console #content .inline-group span.delete {
+  float: right;
+}
+
+.owner-console #content .inline-group table {
+  width: 100%;
+  border-collapse: collapse;
+  background: transparent;
+}
+
+.owner-console #content .inline-group tr,
+.owner-console #content .inline-group tr:nth-child(odd),
+.owner-console #content .inline-group tr:nth-child(even) {
+  background: transparent;
+}
+
+.owner-console #content .inline-group thead th {
+  border: 0;
+  background: var(--oc-head);
+  background-image: none;
+  color: var(--oc-help);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-align: left;
+  text-transform: uppercase;
+  padding: .65rem .75rem;
+}
+
+.owner-console #content .inline-group thead th.required::after {
+  content: " *";
+  color: var(--oc-danger);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.owner-console #content .inline-group :is(td, tbody th) {
+  border: 0;
+  border-top: 1px solid var(--oc-line-soft);
+  background: transparent;
+  color: var(--oc-title);
+  font-size: 13px;
+  padding: .7rem .75rem;
+  vertical-align: middle;
+}
+
+.owner-console #content .inline-group .tabular :is(th.original, td.original) {
+  width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.owner-console #content .inline-group .tabular td.original p {
+  color: var(--oc-help);
+}
+
+.owner-console #content .inline-group .tabular td.original a,
+.owner-console #content .inline-group .tabular td.original a:any-link,
+.owner-console #content .inline-group .tabular td.original a:hover {
+  color: var(--oc-link);
+}
+
+.owner-console #content .inline-group div.add-row,
+.owner-console #content .inline-group .tabular tr.add-row td {
+  border: 0;
+  border-top: 1px solid var(--oc-line-soft);
+  background: transparent;
+  background-image: none;
+  color: var(--oc-link);
+  padding: .7rem .75rem;
+}
+
+.owner-console #content .inline-group div.add-row a,
+.owner-console #content .inline-group div.add-row a:any-link,
+.owner-console #content .inline-group div.add-row a:hover,
+.owner-console #content .inline-group .tabular tr.add-row td a,
+.owner-console #content .inline-group .tabular tr.add-row td a:any-link,
+.owner-console #content .inline-group .tabular tr.add-row td a:hover,
+.owner-console #content .inline-group ul.tools a.add,
+.owner-console #content .inline-group ul.tools a.add:hover {
+  display: inline;
+  visibility: visible;
+  color: var(--oc-link);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.owner-console #content .selector {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.owner-console #content .selector-available,
+.owner-console #content .selector-chosen {
+  min-width: 0;
+  flex: 1 1 0;
+  border: 1px solid var(--oc-line);
+  border-radius: 4px;
+  background: var(--oc-card);
+  overflow: hidden;
+}
+
+.owner-console #content .selector-available h2,
+.owner-console #content .selector-chosen h2,
+.owner-console #content .selector .selector-available h2,
+.owner-console #content .selector .selector-chosen h2 {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--oc-head);
+  background-image: none;
+  color: var(--oc-help);
+  padding: .55rem .75rem;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.owner-console #content .selector select {
+  height: 14rem;
+  min-height: 8rem;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--oc-card);
+  color: var(--oc-ink);
+  padding: .4rem .6rem;
+}
+
+.owner-console #content .selector .selector-filter {
+  border-color: var(--oc-line);
+  background: var(--oc-card);
+  color: var(--oc-help);
+}
+
+.owner-console #content .selector .selector-filter label {
+  width: 18px;
+  min-width: 0;
+  max-width: none;
+  flex: 0 0 18px;
+  padding: 0;
+}
+
+.owner-console #content .selector ul.selector-chooser {
+  display: flex;
+  visibility: visible;
+  align-self: center;
+  width: auto;
+  margin: 0;
+  border-radius: 4px;
+  background: var(--oc-head);
+  padding: 4px;
+}
+
+.owner-console #content .selector-chooser li,
+.owner-console #content .selector-add,
+.owner-console #content .selector-remove,
+.owner-console #content a.selector-chooseall,
+.owner-console #content a.selector-clearall {
+  visibility: visible;
+  opacity: 1;
+}
+
+.owner-console #content .selector-add,
+.owner-console #content .selector-remove,
+.owner-console #content a.selector-chooseall,
+.owner-console #content a.selector-clearall {
+  cursor: pointer;
+}
+
+.owner-console.delete-confirmation #content > ul,
+.owner-console.delete-confirmation #content #deleted-objects {
+  margin: 0 0 1.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--oc-card);
+  background-image: none;
+  box-shadow: var(--oc-shadow);
+  padding: 16px;
+  color: var(--oc-title);
+  list-style-position: inside;
+}
+
+.owner-console.delete-confirmation #content ul ul {
+  margin: .25rem 0 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: .15rem 0 .15rem 1rem;
+}
+
+.owner-console.delete-confirmation #content form {
+  margin: 0 0 1.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--oc-card);
+  background-image: none;
+  box-shadow: var(--oc-shadow);
+  padding: 12px 16px;
+}
+
+.owner-console.delete-confirmation #content form > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.owner-console.delete-confirmation #content form input[type="submit"],
+.owner-console.delete-confirmation #content form input[type="submit"]:hover,
+.owner-console.delete-confirmation #content form input[type="submit"]:focus,
+.owner-console.delete-confirmation #content form input[type="submit"]:active {
+  height: 38px;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background: var(--oc-danger);
+  background-image: none;
+  box-shadow: none;
+  padding: 0 .9rem;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 38px;
+  cursor: pointer;
+}
+
+.owner-console.delete-confirmation #content form input[type="submit"]:hover,
+.owner-console.delete-confirmation #content form input[type="submit"]:focus,
+.owner-console.delete-confirmation #content form input[type="submit"]:active {
+  background: #de5c42;
+  background-image: none;
+  color: #fff;
+  outline: none;
+}
+
+.owner-console.delete-confirmation #content form .cancel-link,
+.owner-console.delete-confirmation #content form .cancel-link:link,
+.owner-console.delete-confirmation #content form .cancel-link:visited,
+.owner-console.delete-confirmation #content form .cancel-link:hover,
+.owner-console.delete-confirmation #content form .cancel-link:focus,
+.owner-console.delete-confirmation #content form .cancel-link:active {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  padding: 0;
+  color: var(--oc-link);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-decoration: none;
+}
+
+.owner-console #change-history.module {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.owner-console #change-history table {
+  width: 100%;
+  border: 0;
+  border-collapse: collapse;
+  border-radius: 4px;
+  background: var(--oc-card);
+  box-shadow: var(--oc-shadow);
+  overflow: hidden;
+}
+
+.owner-console #change-history tr,
+.owner-console #change-history tr:nth-child(odd),
+.owner-console #change-history tr:nth-child(even) {
+  background: transparent;
+}
+
+.owner-console #change-history thead th {
+  border: 0;
+  background: var(--oc-head);
+  background-image: none;
+  color: var(--oc-help);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .04em;
+  text-align: left;
+  text-transform: uppercase;
+  padding: .65rem .75rem;
+}
+
+.owner-console #change-history thead th:first-child {
+  border-radius: 4px 0 0 0;
+}
+
+.owner-console #change-history thead th:last-child {
+  border-radius: 0 4px 0 0;
+}
+
+.owner-console #change-history :is(td, tbody th) {
+  border: 0;
+  border-top: 1px solid var(--oc-line-soft);
+  background: transparent;
+  color: var(--oc-title);
+  font-size: 13px;
+  font-weight: 400;
+  padding: .7rem .75rem;
+  vertical-align: middle;
+}
+
+.owner-console #change-history a,
+.owner-console #change-history a:any-link,
+.owner-console #change-history a:hover {
+  color: var(--oc-link);
+}
+
+@media (max-width: 1023px) {
+  .owner-console #content form .aligned .form-row .flex-container:not(.checkbox-row) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .owner-console #content form .aligned .flex-container:not(.checkbox-row) > label,
+  .owner-console #content form .aligned label:not(.vCheckboxLabel) {
+    float: none;
+    display: block;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    flex: 0 0 auto;
+    padding: 0 0 .35rem;
+  }
+
+  .owner-console #content form .aligned :is(div.help, p.help, ul, ul.errorlist),
+  .owner-console #content form .aligned .form-row > div {
+    width: auto;
+    max-width: 100%;
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  .owner-console #content .selector .selector-filter label {
+    width: 18px;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .owner-console #content .aligned .checkbox-row {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* History and other form tools sit on the title row, same quiet button as list tools. */
+.owner-console.change-form #content,
+.owner-console.delete-confirmation #content { position: relative; }
+.owner-console.change-form #content > :is(h1, h2) { padding-right: 7rem; }
+.owner-console.change-form .object-tools,
+.owner-console.delete-confirmation .object-tools {
+  position: absolute;
+  z-index: 2;
+  top: clamp(1.1rem, 2vw, 1.75rem);
+  right: clamp(1.1rem, 2vw, 1.75rem);
+  display: flex;
+  gap: .5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.owner-console.change-form .object-tools li,
+.owner-console.delete-confirmation .object-tools li {
+  margin: 0;
+  background: none;
+}
+.owner-console.change-form .object-tools a,
+.owner-console.delete-confirmation .object-tools a {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  border: 1px solid var(--oc-line);
+  border-radius: 4px;
+  padding: 0 .9rem;
+  background: var(--oc-card);
+  background-image: none;
+  color: var(--oc-title);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  text-transform: none;
+}
+.owner-console.change-form .object-tools a:hover,
+.owner-console.delete-confirmation .object-tools a:hover {
+  background: var(--oc-head);
+  background-image: none;
+  color: var(--oc-title);
+}

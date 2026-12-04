@@ -1,0 +1,8 @@
+{% extends "admin/change_list.html" %}
+{% block content_title %}<h1>Media library</h1>{% endblock %}
+{% block search %}
+<nav class="media-tabs" aria-label="Media type">
+<a {% if cl.opts.model_name == "profilephoto" %}aria-current="page"{% endif %} href="{% url 'admin:profiles_profilephoto_changelist' %}">Photos</a>
+<a {% if cl.opts.model_name == "profilevideo" %}aria-current="page"{% endif %} href="{% url 'admin:profiles_profilevideo_changelist' %}">Videos</a>
+</nav>{{ block.super }}
+{% endblock %}

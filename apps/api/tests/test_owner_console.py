@@ -54,7 +54,14 @@ def test_owner_console_requires_approved_domain_and_console_login(settings):
     )
     assert response.status_code == 302
     assert client.session[STAFF_SESSION] == str(approved.pk)
-    assert b"owner-module-grid" in client.get("/admin/").content
+    overview = client.get("/admin/").content
+    assert b"owner-module-grid" in overview
+    assert b"overview-board" in overview
+    assert b'id="overview-month"' in overview
+    assert b"Recent subscriptions" in overview
+    assert b"Refunded" not in overview
+    assert b"Announcements" in overview
+    assert b"Notifications" in overview
     assert client.get("/admin/accounts/user/").status_code == 200
     settings.ADMIN_EMAIL_DOMAINS = set()
     assert client.get("/admin/").status_code == 302

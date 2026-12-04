@@ -1,11 +1,15 @@
+from urllib.parse import urlsplit
+
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
-from django.shortcuts import get_object_or_404
+from django.db import models, transaction
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import path, reverse
 from django.utils import timezone
-from django.utils.html import format_html
-from django.views.decorators.http import require_safe
+from django.utils.html import format_html, format_html_join
+from django.views.decorators.http import require_POST, require_safe
+
+from apps.subscriptions.models import MembershipPlan, Subscription
 
 from .models import (
     ContentReport,
@@ -30,19 +34,53 @@ class ReadOnlyAdmin(admin.ModelAdmin):
         return False
 
 
+def membership_kind(audience, days):
+    if audience == MembershipPlan.Audience.ORGANISATION:
+        return "Agency"
+    if days == 7:
+        return "Weekly"
+    if days == 15:
+        return "15 days"
+    if days == 30:
+        return "Monthly"
+    if days:
+        return f"{days} days"
+    return "Active"
+
+
 @admin.register(Profile)
 class ProfileAdmin(ReadOnlyAdmin):
-    actions = ("record_adult_age", "record_identity", "approve_review", "reject_review")
+    actions = (
+        "record_adult_age",
+        "record_identity",
+        "approve_review",
+        "reject_review",
+        "pause_listing",
+        "resume_listing",
+        "suspend_listing",
+        "return_to_review",
+    )
     list_display = (
         "display_name",
+        "membership",
         "city",
         "area",
         "gender",
         "show_age",
         "moderation_status",
         "paused",
+        "reports",
+        "row_actions",
     )
-    list_filter = ("moderation_status", "gender", "show_age", "paused")
+    change_list_template = "admin/sheet_change_list.html"
+    list_filter = (
+        ("city", admin.RelatedOnlyFieldListFilter),
+        ("area", admin.RelatedOnlyFieldListFilter),
+        "gender",
+        "show_age",
+        "moderation_status",
+        "paused",
+    )
     readonly_fields = (
         "owner",
         "display_name",
@@ -70,6 +108,46 @@ class ProfileAdmin(ReadOnlyAdmin):
         "paused",
         "moderation_status",
     )
+
+    def get_queryset(self, request):
+        now = timezone.now()
+        active = Subscription.objects.filter(
+            owner_id=models.OuterRef("owner_id"),
+            country_id=models.OuterRef("city__region__country_id"),
+            status=Subscription.Status.ACTIVE,
+            starts_at__lte=now,
+            ends_at__gt=now,
+        ).order_by("-ends_at")
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("city", "area")
+            .annotate(
+                membership_audience=models.Subquery(active.values("plan__audience")[:1]),
+                membership_name=models.Subquery(active.values("plan__name")[:1]),
+                membership_term=models.Subquery(active.values("receipt__term_days")[:1]),
+                membership_starts=models.Subquery(active.values("starts_at")[:1]),
+                membership_ends=models.Subquery(active.values("ends_at")[:1]),
+                report_count=models.Count("contentreport", distinct=True),
+                impersonation_count=models.Count(
+                    "contentreport",
+                    filter=models.Q(
+                        contentreport__reason=ContentReport.Reason.IMPERSONATION
+                    ),
+                    distinct=True,
+                ),
+            )
+        )
+
+    def get_urls(self):
+        return [
+            path(
+                "<uuid:pk>/hold/<str:decision>/",
+                self.admin_site.admin_view(require_POST(self.hold)),
+                name="profile-hold",
+            ),
+            *super().get_urls(),
+        ]
 
     def has_change_permission(self, request, obj=None):
         user = request.user
@@ -127,10 +205,148 @@ class ProfileAdmin(ReadOnlyAdmin):
             count += 1
         self.message_user(request, f"{message}. Updated {count} profile(s).")
 
+    def _scoped(self, queryset):
+        return Profile.objects.filter(pk__in=queryset.values("pk"))
+
+    @admin.display(description="Membership", ordering="membership_ends")
+    def membership(self, obj):
+        if not obj.membership_ends:
+            return "None"
+        days = obj.membership_term
+        if not days and obj.membership_starts:
+            days = max(
+                1,
+                round(
+                    (obj.membership_ends - obj.membership_starts).total_seconds()
+                    / 86400
+                ),
+            )
+        kind = membership_kind(obj.membership_audience, days)
+        if not obj.membership_name:
+            return kind
+        return format_html("{}<small>{}</small>", kind, obj.membership_name)
+
+    @admin.display(description="Reports", ordering="report_count")
+    def reports(self, obj):
+        if not obj.report_count:
+            return "—"
+        url = (
+            reverse("admin:profiles_contentreport_changelist")
+            + f"?profile__id__exact={obj.pk}"
+        )
+        label = (
+            f"{obj.report_count} · Impersonation"
+            if obj.impersonation_count
+            else str(obj.report_count)
+        )
+        return format_html('<a href="{}">{}</a>', url, label)
+
+    @admin.display(description="Actions")
+    def row_actions(self, obj):
+        buttons = []
+        if obj.moderation_status == Profile.Moderation.PENDING:
+            buttons.append(self._hold_button(obj, "approve", "Approve"))
+            buttons.append(self._hold_button(obj, "reject", "Reject", danger=True))
+        if obj.moderation_status == Profile.Moderation.RESTRICTED:
+            buttons.append(self._hold_button(obj, "review", "Return to review"))
+        else:
+            buttons.append(self._hold_button(obj, "suspend", "Suspend", danger=True))
+        if obj.paused:
+            buttons.append(self._hold_button(obj, "resume", "Resume"))
+        else:
+            buttons.append(self._hold_button(obj, "pause", "Pause"))
+        return format_html(
+            '<div class="row-actions">{}</div>',
+            format_html_join("", "{}", ((button,) for button in buttons)),
+        )
+
+    def _hold_button(self, obj, decision, label, danger=False):
+        return format_html(
+            '<button type="submit" class="row-hold{}" formaction="{}" formmethod="post">{}</button>',
+            " is-danger" if danger else "",
+            reverse("admin:profile-hold", args=[obj.pk, decision]),
+            label,
+        )
+
+    def hold(self, request, pk, decision):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        queryset = Profile.objects.filter(pk=pk)
+        if not queryset.exists():
+            raise PermissionDenied
+        handler = {
+            "pause": self.pause_listing,
+            "resume": self.resume_listing,
+            "suspend": self.suspend_listing,
+            "review": self.return_to_review,
+            "approve": self.approve_review,
+            "reject": self.reject_review,
+        }.get(decision)
+        if handler is None:
+            raise PermissionDenied
+        handler(request, queryset)
+        return redirect(self._return_to(request))
+
+    def _return_to(self, request):
+        fallback = reverse("admin:profiles_profile_changelist")
+        referer = request.META.get("HTTP_REFERER", "")
+        if not referer:
+            return fallback
+        ref = urlsplit(referer)
+        if ref.netloc == request.get_host() and ref.path == fallback:
+            return referer
+        return fallback
+
+    @admin.action(permissions=["change"], description="Pause listing")
+    def pause_listing(self, request, queryset):
+        self._record(
+            request,
+            self._scoped(queryset).filter(paused=False),
+            "paused",
+            True,
+            "Paused listing",
+        )
+
+    @admin.action(permissions=["change"], description="Resume listing")
+    def resume_listing(self, request, queryset):
+        self._record(
+            request,
+            self._scoped(queryset).filter(paused=True),
+            "paused",
+            False,
+            "Resumed listing",
+        )
+
+    @admin.action(permissions=["change"], description="Suspend listing")
+    def suspend_listing(self, request, queryset):
+        self._record(
+            request,
+            self._scoped(queryset).exclude(
+                moderation_status=Profile.Moderation.RESTRICTED
+            ),
+            "moderation_status",
+            Profile.Moderation.RESTRICTED,
+            "Suspended listing",
+        )
+
+    @admin.action(permissions=["change"], description="Return suspended listing to review")
+    def return_to_review(self, request, queryset):
+        self._record(
+            request,
+            self._scoped(queryset).filter(
+                moderation_status=Profile.Moderation.RESTRICTED
+            ),
+            "moderation_status",
+            Profile.Moderation.PENDING,
+            "Returned suspended listing to review",
+        )
+
 
 @admin.register(ContentReport)
 class ReportAdmin(ReadOnlyAdmin):
     list_display = ("profile", "reason", "created_at")
+    list_filter = ("reason", ("profile", admin.RelatedOnlyFieldListFilter))
+    search_fields = ("profile__display_name",)
 
 
 @admin.register(ProfileVideo)

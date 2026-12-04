@@ -1,0 +1,50 @@
+<button type="button" class="profile-expand" aria-expanded="false"
+        aria-controls="profile-detail-{{ profile.pk }}"
+        aria-label="Details for {{ profile.display_name|default:'unnamed profile' }}">
+  <span class="profile-chevron" aria-hidden="true"></span>
+  <span>{{ profile.display_name|default:"Unnamed profile" }}</span>
+</button>
+<template class="profile-details-template">
+  <div class="profile-detail-grid">
+    <section class="profile-detail-card">
+      <h2>Listing details</h2>
+      {% if profile.introduction or profile.introduction_template %}
+        <p>{{ profile.introduction|default:profile.introduction_template }}</p>
+      {% endif %}
+      <dl>
+        <div><dt>Email</dt><dd>{{ profile.owner.email }}</dd></div>
+        {% if profile.contact_phone %}<div><dt>WhatsApp</dt><dd>{{ profile.contact_phone }}</dd></div>{% endif %}
+        {% if profile.gender %}<div><dt>Gender</dt><dd>{{ profile.get_gender_display }}</dd></div>{% endif %}
+        {% if profile.declared_age %}<div><dt>Declared age</dt><dd>{{ profile.declared_age }}</dd></div>{% endif %}
+        {% if profile.orientation %}<div><dt>Orientation</dt><dd>{{ profile.orientation }}</dd></div>{% endif %}
+        {% if profile.city %}<div><dt>Location</dt><dd>{% if profile.area %}{{ profile.area.name }}, {% endif %}{{ profile.city.name }}, {{ profile.city.region.country.name }}</dd></div>{% endif %}
+        {% with areas=profile.nearby_areas.all services=profile.services.all cities=profile.additional_cities.all %}
+          {% if areas %}<div><dt>Nearby neighbourhoods</dt><dd>{{ areas|join:", " }}</dd></div>{% endif %}
+          {% if cities %}<div><dt>Additional cities</dt><dd>{{ cities|join:", " }}</dd></div>{% endif %}
+          {% if services %}<div><dt>Services</dt><dd>{{ services|join:", " }}</dd></div>{% endif %}
+        {% endwith %}
+        {% if profile.meeting_preferences %}<div><dt>Meeting preferences</dt><dd>{{ profile.meeting_preferences|join:", "|capfirst }}</dd></div>{% endif %}
+        <div><dt>Publication consent</dt><dd>{{ profile.publication_consent|yesno:"Given,Pending" }}</dd></div>
+      </dl>
+    </section>
+    <section class="profile-detail-card">
+      <h2>Photos and videos</h2>
+      <div class="profile-gallery">
+        {% for photo in profile.photos.all %}
+          <a href="{% url 'admin:profiles_profilephoto_change' photo.pk %}">
+            <img loading="lazy" width="72" height="72" src="{% url 'admin:profile-photo-preview' photo.pk %}" alt="{{ photo.get_kind_display }}">
+            <small>{{ photo.get_kind_display }}<br>{{ photo.get_status_display }}</small>
+          </a>
+        {% endfor %}
+        {% for video in profile.videos.all %}
+          <div class="profile-clip">
+            <video controls preload="none" src="{% url 'admin:profile-video-preview' video.pk %}" aria-label="{{ video.title }}"></video>
+            <a href="{% url 'admin:profiles_profilevideo_change' video.pk %}">{{ video.title }}</a>
+            <small>{{ video.get_status_display }}</small>
+          </div>
+        {% endfor %}
+        {% if not profile.photos.all and not profile.videos.all %}<p>No media uploaded</p>{% endif %}
+      </div>
+    </section>
+  </div>
+</template>
