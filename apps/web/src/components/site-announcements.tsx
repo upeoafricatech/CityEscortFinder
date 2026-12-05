@@ -1,12 +1,6 @@
+import { ArrowRight, Megaphone } from "lucide-react";
+import type { Announcement } from "@/lib/api";
 import { publicRead } from "@/lib/public-api";
-
-type Announcement = {
-  id: number;
-  title: string;
-  message: string;
-  link: string;
-  link_label: string;
-};
 
 export async function SiteAnnouncements() {
   let items: Announcement[] = [];
@@ -20,9 +14,9 @@ export async function SiteAnnouncements() {
     <section className="site-announcements" aria-label="Announcements">
       {items.map((item) => (
         <p key={item.id}>
-          <strong>{item.title}</strong>
-          <span>{item.message}</span>
-          {item.link ? <a href={item.link}>{item.link_label || "Open"}</a> : null}
+          <Megaphone size={16} aria-hidden />
+          <span><strong>{item.title}</strong> {item.message}</span>
+          {item.link ? <a href={item.link}>{item.link_label || "Learn more"} <ArrowRight size={15} aria-hidden /></a> : null}
         </p>
       ))}
     </section>

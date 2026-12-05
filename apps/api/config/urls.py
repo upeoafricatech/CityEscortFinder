@@ -75,6 +75,7 @@ urlpatterns = [
         OwnerVideoDetail.as_view(),
         name="owner-video-delete",
     ),
+    path("api/v1/announcements/", AnnouncementList.as_view(), name="announcements"),
     path("api/v1/pricing/", PricingList.as_view(), name="pricing"),
     path(
         "api/v1/massage-agencies/", MassageAgencyList.as_view(), name="massage-agencies"

@@ -26,6 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en" data-theme={theme} style={tokens as CSSProperties}>
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>
+        <SiteAnnouncements />
         <Header defaultLight={theme === "light"} />
         <PwaStatus />
         <main id="main-content" tabIndex={-1}>{children}</main>
