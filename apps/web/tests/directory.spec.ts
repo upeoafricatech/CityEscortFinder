@@ -991,7 +991,7 @@ test("selected published-catalog identifiers preserve the checkout total through
   await page.goBack();
   await listing.getByRole("link", { name: "Pay now" }).click();
   await expect(page.getByText("Online payment is unavailable")).toBeVisible();
-  await expect(page.getByText(/You’re signed in/)).toBeVisible();
+  await expect(page.getByText(`Receipt email: ${email}`, { exact: true })).toBeVisible();
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   await page.getByRole("link", { name: "Open profile workspace" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -1003,7 +1003,7 @@ test("selected published-catalog identifiers preserve the checkout total through
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByText(/You’re signed in/)).toBeVisible();
+  await expect(page.getByText(`Receipt email: ${email}`, { exact: true })).toBeVisible();
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   await page.goto("/checkout?plan=prime-vip&country=KE&days=7");
   await expect(page.getByRole("heading", { name: "Choose an available plan" })).toBeVisible();

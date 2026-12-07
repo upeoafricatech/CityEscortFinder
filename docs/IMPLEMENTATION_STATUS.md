@@ -555,3 +555,11 @@ The 85-test Django suite passed. Isolated integration checks used simulated Safa
 INET-CASH explicitly considers directory-only escort sites. Its public terms do not establish South African merchant onboarding, rand checkout, or settlement for this business. South African checkout remains unavailable pending written provider approval and review of the listing model under local law.
 
 Signed-in Edge verified credential masking, connection feedback, method navigation, manual Till settings, and the desktop and 390 px mobile layouts.
+
+## CI and first-market release status
+
+The first main-branch run after the console and Billing changes passed the backend and web jobs. Its browser job failed on the checkout test because the assertion expected copy removed by the Billing update. The test now verifies the signed-in member through the receipt email and retains its price, sign-out and sign-in checks. The earlier Announcements migration and Kenya pricing assertion failures are resolved.
+
+Production Compose renders with staging placeholders. The production Django URL configuration and public Nginx proxy still exclude the development owner console. Before opening a market, complete private staff access with MFA and scoped roles, rehearse age and identity review and media moderation, and verify production sign-in, email, media handling, backup restore and rollback on private staging.
+
+Confirm the first market and its collection method. A manual Till launch requires an approved merchant account and a staging rehearsal from payment reconciliation through receipt, renewal and publication. Daraja remains sandbox-only. South African checkout is unavailable pending provider approval and local review. Video uploads remain disabled in production.
