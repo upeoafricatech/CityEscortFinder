@@ -1,0 +1,50 @@
+{% with location=group.location.object %}
+  <header class="country-location-heading">
+    <div>
+      <h2>{{ location.name }}</h2>
+      <p>
+        {% if not places.country.listed_in_directory or not places.city.object.listed_in_directory %}
+          Hidden from location pickers until the country and city are listed.
+        {% elif not location.approved %}
+          Rejected and hidden from location pickers.
+        {% else %}
+          Visible in onboarding and public location filters.
+        {% endif %}
+      </p>
+    </div>
+    {% include "admin/country_area_actions.html" with row=group.location kind="location" %}
+  </header>
+  <div class="country-neighbourhood-tools">
+    <h3>Neighbourhoods</h3>
+    {% if places.can_add_neighbourhood %}
+      <details class="country-place-add">
+        <summary class="country-control">Add neighbourhood</summary>
+        <form method="post" action="{{ update_url }}">
+          {% csrf_token %}
+          {% include "admin/country_place_context.html" %}
+          <div>
+            <label for="new-neighbourhood">Neighbourhood name</label>
+            <input type="text" id="new-neighbourhood" name="area-name" maxlength="100" required>
+          </div>
+          <button class="country-control country-save" type="submit" name="action" value="area">Save</button>
+        </form>
+      </details>
+    {% endif %}
+  </div>
+  {% if group.children %}
+    <table class="country-inner-table">
+      <thead><tr><th scope="col">Name</th><th scope="col" class="country-area-status-column">Status</th><th scope="col" class="country-area-actions-column">Actions</th></tr></thead>
+      <tbody>
+        {% for row in group.children %}
+          <tr>
+            <th scope="row">{{ row.object.name }}<span class="country-area-status-inline">{% include "admin/country_area_status.html" %}</span></th>
+            <td class="country-area-status-column">{% include "admin/country_area_status.html" %}</td>
+            <td class="country-area-actions-column">{% include "admin/country_area_actions.html" with kind="area" %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="country-location-empty">No neighbourhoods in {{ location.name }}.</p>
+  {% endif %}
+{% endwith %}

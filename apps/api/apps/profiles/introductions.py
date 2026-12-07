@@ -46,7 +46,7 @@ def render_introduction(profile, services):
         return ""
     age = profile.public_age
     names = list(services)
-    area = profile.area
+    area = profile.area if profile.area and profile.area.publicly_visible else None
     location = ", ".join(
         dict.fromkeys(
             filter(
@@ -63,7 +63,9 @@ def render_introduction(profile, services):
         [
             place.name
             for place in profile.nearby_areas.all()
-            if place.city_id == profile.city_id and place.pk != profile.area_id
+            if place.city_id == profile.city_id
+            and place.pk != profile.area_id
+            and place.publicly_visible
         ][:3]
         if "{nearby_sentence}" in profile.introduction_template
         else []

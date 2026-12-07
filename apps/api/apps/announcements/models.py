@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -9,7 +10,15 @@ class Announcement(models.Model):
     link_label = models.CharField(max_length=40, blank=True)
     show_on_dashboards = models.BooleanField(
         default=True,
-        help_text="Show at the top of every signed-in member dashboard.",
+        help_text="Show in the notification menu on signed-in member dashboards.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="announcements",
     )
     show_on_site = models.BooleanField(
         default=False,
@@ -39,3 +48,26 @@ class Announcement(models.Model):
             )
         if self.link and not self.link.startswith(("https://", "http://")):
             raise ValidationError({"link": "Enter an http or https link."})
+
+
+class AnnouncementRead(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    announcement = models.ForeignKey(Announcement, on_delete=models.CASCADE)
+    read_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "announcement"], name="one_announcement_read_per_member"),
+        ]
+
+
+class ListingExpiryNotice(models.Model):
+    profile = models.ForeignKey("profiles.Profile", on_delete=models.CASCADE)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["profile", "expires_at"], name="one_listing_notice_per_expiry"),
+        ]

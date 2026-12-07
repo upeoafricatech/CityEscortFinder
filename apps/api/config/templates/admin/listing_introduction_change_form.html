@@ -1,0 +1,50 @@
+{% extends "admin/change_form.html" %}
+
+{% block breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href="{% url 'admin:index' %}">Home</a> › <span aria-current="page">{{ title }}</span>
+  </nav>
+{% endblock %}
+
+{% block object-tools %}{% endblock %}
+
+{% block field_sets %}
+  <div class="intro-editor">
+    <div class="intro-editor-body">
+      <div class="intro-message">
+        {% if adminform.form.text %}
+          {% with field=adminform.form.text %}
+            <label for="{{ field.id_for_label }}">Default introduction</label>
+            <p id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</p>
+            {{ field }}
+            {{ field.errors }}
+          {% endwith %}
+        {% else %}
+          <h2>Default introduction</h2>
+          <p class="intro-readonly">{{ original.text }}</p>
+        {% endif %}
+      </div>
+      <aside class="intro-reference" aria-labelledby="intro-reference-title">
+        <h2 id="intro-reference-title">Placeholders</h2>
+        <dl>
+          <div><dt><code>{name}</code></dt><dd>Display name (required)</dd></div>
+          <div><dt><code>{town}</code></dt><dd>City</dd></div>
+          <div><dt><code>{location}</code></dt><dd>Neighbourhood and city</dd></div>
+          <div><dt><code>{age_sentence}</code></dt><dd>Age, when shown publicly</dd></div>
+          <div><dt><code>{services_sentence}</code></dt><dd>Active services</dd></div>
+          <div><dt><code>{nearby_sentence}</code></dt><dd>Nearby neighbourhoods</dd></div>
+        </dl>
+      </aside>
+    </div>
+    <div class="intro-actions announcement-save">
+      {% if adminform.form.text %}
+        <input type="submit" value="Save" class="default" name="_save">
+        {% include "admin/owner_form_cancel.html" %}
+      {% else %}
+        <a class="owner-form-cancel" href="{{ cancel_url }}">Back to Overview</a>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
+
+{% block submit_buttons_bottom %}{% endblock %}

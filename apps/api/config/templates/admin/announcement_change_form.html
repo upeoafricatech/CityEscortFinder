@@ -1,0 +1,73 @@
+{% extends "admin/change_form.html" %}
+
+{% block object-tools %}{% endblock %}
+
+{% block field_sets %}
+  <div class="announcement-editor">
+    <section aria-labelledby="announcement-message-title">
+      <h2 id="announcement-message-title">Message</h2>
+      <div class="announcement-field">
+        <label for="{{ adminform.form.title.id_for_label }}">Title</label>
+        {{ adminform.form.title }}
+        {{ adminform.form.title.errors }}
+      </div>
+      <div class="announcement-field">
+        <label for="{{ adminform.form.message.id_for_label }}">Message</label>
+        {{ adminform.form.message }}
+        {% if adminform.form.message.help_text %}<p class="help">{{ adminform.form.message.help_text }}</p>{% endif %}
+        {{ adminform.form.message.errors }}
+      </div>
+      <h2>Link</h2>
+      <div class="announcement-field-row">
+        <div class="announcement-field">
+          <label for="{{ adminform.form.link.id_for_label }}">Address</label>
+          {{ adminform.form.link }}
+          {% if adminform.form.link.help_text %}<p class="help">{{ adminform.form.link.help_text }}</p>{% endif %}
+          {{ adminform.form.link.errors }}
+        </div>
+        <div class="announcement-field">
+          <label for="{{ adminform.form.link_label.id_for_label }}">Label</label>
+          {{ adminform.form.link_label }}
+          {% if adminform.form.link_label.help_text %}<p class="help">{{ adminform.form.link_label.help_text }}</p>{% endif %}
+          {{ adminform.form.link_label.errors }}
+        </div>
+      </div>
+    </section>
+    <aside aria-labelledby="announcement-place-title">
+      <h2 id="announcement-place-title">Where it appears</h2>
+      <label class="announcement-choice" for="{{ adminform.form.show_on_dashboards.id_for_label }}">
+        {{ adminform.form.show_on_dashboards }}
+        <strong>Member dashboards</strong>
+        <small>{{ adminform.form.show_on_dashboards.help_text }}</small>
+      </label>
+      {{ adminform.form.show_on_dashboards.errors }}
+      <label class="announcement-choice" for="{{ adminform.form.show_on_site.id_for_label }}">
+        {{ adminform.form.show_on_site }}
+        <strong>Public site</strong>
+        <small>{{ adminform.form.show_on_site.help_text }}</small>
+      </label>
+      {{ adminform.form.show_on_site.errors }}
+      <h2>Publishing</h2>
+      <label class="announcement-choice" for="{{ adminform.form.published.id_for_label }}">
+        {{ adminform.form.published }}
+        <strong>Published</strong>
+        <small>{{ adminform.form.published.help_text }}</small>
+      </label>
+      {{ adminform.form.published.errors }}
+    </aside>
+  </div>
+{% endblock %}
+
+{% block submit_buttons_bottom %}
+  <div class="submit-row announcement-save">
+    <input type="submit" id="announcement-commit" value="{% if adminform.form.published.value %}Save and publish{% else %}Save draft{% endif %}" class="default" name="_save">
+    {% include "admin/owner_form_cancel.html" %}
+  </div>
+  <script>
+    const published = document.getElementById("id_published");
+    const commit = document.getElementById("announcement-commit");
+    const label = () => { commit.value = published.checked ? "Save and publish" : "Save draft"; };
+    published.addEventListener("change", label);
+    label();
+  </script>
+{% endblock %}

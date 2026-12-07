@@ -1,12 +1,20 @@
+import uuid
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
 
+class BillingPreferences(models.Model):
+    owner = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    billing_name = models.CharField(max_length=120, blank=True)
+    receipt_email = models.EmailField(blank=True)
+
+
 class MembershipPlan(models.Model):
+    BONUS_DAYS = 3
     class Audience(models.TextChoices):
         INDIVIDUAL = "individual", "Individual"
         ORGANISATION = "organisation", "Organisation"
@@ -32,6 +40,12 @@ class MembershipPlan(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def bonus_days(self):
+        if self.audience == self.Audience.INDIVIDUAL and self.directory_tier in self.DirectoryTier.values:
+            return self.BONUS_DAYS
+        return 0
 
 
 class MembershipRate(models.Model):
@@ -108,6 +122,7 @@ class MembershipReceipt(models.Model):
         max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)]
     )
     refunded_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    bonus_claimed_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["-paid_at"]
@@ -135,3 +150,80 @@ class MembershipReceipt(models.Model):
 
     def __str__(self):
         return self.reference
+
+
+class BillingConfiguration(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    mpesa_till = models.CharField(
+        max_length=12, blank=True,
+        validators=[RegexValidator(r"^[0-9]{5,12}$", "Enter a valid M-Pesa Till number.")],
+    )
+    mpesa_enabled = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="single_billing_configuration"),
+            models.CheckConstraint(
+                condition=models.Q(mpesa_enabled=False) | ~models.Q(mpesa_till=""),
+                name="mpesa_till_required_when_enabled",
+            ),
+        ]
+
+
+class OfflinePaymentSubmission(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    rate = models.ForeignKey(MembershipRate, null=True, on_delete=models.SET_NULL)
+    reference = models.CharField(max_length=20)
+    till_number = models.CharField(max_length=12)
+    plan_name = models.CharField(max_length=80)
+    term_days = models.PositiveSmallIntegerField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "reference"], name="unique_owner_till_reference"),
+        ]
+
+
+class DarajaSandboxConfiguration(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    credentials = models.BinaryField(editable=False)
+    connection_checked_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id=1), name="single_daraja_sandbox_configuration"),
+        ]
+
+
+class DarajaSandboxPayment(models.Model):
+    class Status(models.TextChoices):
+        STARTING = "starting", "Sending request"
+        PENDING = "pending", "Awaiting Daraja"
+        CONFIRMED = "confirmed", "Confirmed"
+        FAILED = "failed", "Declined or cancelled"
+        REVIEW = "review", "Unconfirmed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    plan = models.ForeignKey(MembershipPlan, null=True, on_delete=models.SET_NULL)
+    plan_name = models.CharField(max_length=80)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    term_days = models.PositiveSmallIntegerField()
+    checkout_id = models.CharField(max_length=100, null=True, unique=True)
+    merchant_request_id = models.CharField(max_length=100, blank=True)
+    receipt = models.OneToOneField(MembershipReceipt, null=True, on_delete=models.SET_NULL)
+    status = models.CharField(max_length=10, choices=Status, default=Status.STARTING)
+    next_check_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "next_check_at"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner"], condition=models.Q(status__in=["starting", "pending"]),
+                name="one_pending_daraja_sandbox_payment",
+            ),
+        ]

@@ -64,6 +64,30 @@ document.getElementById("sidebar-pin")?.addEventListener("click", () => {
 });
 setSidebar(localStorage.getItem("owner.sidebar") || "full");
 
+const mobileMenu = document.getElementById("owner-mobile-menu");
+const mobileDrawer = document.getElementById("owner-mobile-drawer");
+const ownerSidebar = document.getElementById("nav-sidebar");
+if (mobileMenu && mobileDrawer && ownerSidebar) {
+  const mobileViewport = window.matchMedia("(max-width: 767px)");
+  mobileMenu.addEventListener("click", () => {
+    mobileDrawer.append(ownerSidebar);
+    mobileDrawer.showModal();
+    mobileMenu.setAttribute("aria-expanded", "true");
+  });
+  document.getElementById("owner-mobile-close").addEventListener("click", () => mobileDrawer.close());
+  mobileDrawer.addEventListener("click", (event) => {
+    if (event.target === mobileDrawer) mobileDrawer.close();
+  });
+  mobileDrawer.addEventListener("close", () => {
+    mobileDrawer.before(ownerSidebar);
+    mobileMenu.setAttribute("aria-expanded", "false");
+    if (mobileViewport.matches) mobileMenu.focus({ preventScroll: true });
+  });
+  mobileViewport.addEventListener("change", () => {
+    if (!mobileViewport.matches && mobileDrawer.open) mobileDrawer.close();
+  });
+}
+
 const searchWrap = document.querySelector(".owner-search-wrap");
 const searchResults = document.getElementById("owner-search-results");
 if (navFilter && searchWrap && searchResults) {
@@ -327,9 +351,22 @@ document.querySelectorAll(".col-filter").forEach((filter) => {
   const button = filter.querySelector("button");
   const menu = filter.querySelector("ul");
   if (!button || !menu) return;
+  const escortFilter = button.hasAttribute("aria-controls");
   const close = () => {
     menu.hidden = true;
     button.setAttribute("aria-expanded", "false");
+  };
+  const positionMenu = () => {
+    if (menu.hidden) return;
+    const rect = button.getBoundingClientRect();
+    const width = menu.offsetWidth;
+    const left = Math.max(8, Math.min(escortFilter ? rect.right - width : rect.left, window.innerWidth - width - 8));
+    const top = escortFilter && rect.bottom + menu.offsetHeight + 8 > window.innerHeight
+      ? Math.max(8, rect.top - menu.offsetHeight - 4)
+      : rect.bottom + 4;
+    menu.style.position = "fixed";
+    menu.style.top = `${top}px`;
+    menu.style.left = `${left}px`;
   };
   const open = () => {
     document.querySelectorAll(".col-filter ul").forEach((other) => {
@@ -339,13 +376,12 @@ document.querySelectorAll(".col-filter").forEach((filter) => {
       if (other !== button) other.setAttribute("aria-expanded", "false");
     });
     menu.hidden = false;
-    const rect = button.getBoundingClientRect();
-    const width = menu.offsetWidth;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-    menu.style.position = "fixed";
-    menu.style.top = `${rect.bottom + 4}px`;
-    menu.style.left = `${left}px`;
+    positionMenu();
     button.setAttribute("aria-expanded", "true");
+    if (escortFilter) {
+      const choice = menu.querySelector('a[aria-current="true"]') ?? menu.querySelector("a");
+      choice?.focus({ preventScroll: true });
+    }
   };
   button.addEventListener("click", () => {
     if (menu.hidden) open();
@@ -355,7 +391,19 @@ document.querySelectorAll(".col-filter").forEach((filter) => {
     if (!filter.contains(event.target)) close();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") close();
+    if (event.key !== "Escape" || menu.hidden) return;
+    close();
+    if (escortFilter) {
+      event.preventDefault();
+      button.focus({ preventScroll: true });
+    }
   });
+  if (escortFilter) {
+    filter.addEventListener("focusout", (event) => {
+      if (!filter.contains(event.relatedTarget)) close();
+    });
+    window.addEventListener("scroll", positionMenu, { passive: true });
+    filter.closest(".results")?.addEventListener("scroll", positionMenu, { passive: true });
+  }
   window.addEventListener("resize", close);
 });

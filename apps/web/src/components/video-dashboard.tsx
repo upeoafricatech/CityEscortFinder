@@ -11,14 +11,37 @@ export function VideoDashboard({ canUpload, uploadsEnabled }: { canUpload: boole
   const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
   const [pending, setPending] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (pending) return;
     const controller = new AbortController();
-    request<Clip[]>("profile/me/videos/", { signal: controller.signal }).then(setClips).catch(() => {
-      if (!controller.signal.aborted) setFeedback({ text: "Videos could not be loaded.", error: true });
-    });
-    return () => controller.abort();
-  }, []);
+    let checking = false;
+    async function refresh() {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const current = await request<Clip[]>("profile/me/videos/", { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setClips(current);
+          setLoadFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setLoadFailed(true);
+      } finally {
+        checking = false;
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(refresh, 15_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [attempt, pending]);
 
   async function act(action: () => Promise<void>) {
     setPending(true);
@@ -37,6 +60,10 @@ export function VideoDashboard({ canUpload, uploadsEnabled }: { canUpload: boole
 
   return <section className="panel stack video-dashboard">
     <h2>Profile videos</h2>
+    {loadFailed ? <div className="stack">
+      <p role="alert">Videos couldn’t be refreshed.</p>
+      <button type="button" className="button button-secondary" onClick={() => { setLoadFailed(false); setAttempt((value) => value + 1); }}>Retry videos</button>
+    </div> : !clips && <p role="status">Loading videos…</p>}
     {feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "field-error" : "success-text"}>{feedback.text}</p>}
     {clips?.length ? <ul>{clips.map((clip) => <li key={clip.id}>
       <div><strong>{clip.title}</strong><p>{labels[clip.status]}</p></div>

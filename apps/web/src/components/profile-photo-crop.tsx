@@ -6,8 +6,9 @@ import { Check, Crop, X } from "lucide-react";
 const SIZE = 512;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-export function ProfilePhotoCrop({ file, onCancel, onApply }: {
+export function ProfilePhotoCrop({ file, title, onCancel, onApply }: {
   file: File;
+  title: string;
   onCancel: () => void;
   onApply: (cropped: File) => void;
 }) {
@@ -98,11 +99,11 @@ export function ProfilePhotoCrop({ file, onCancel, onApply }: {
   }}>
     <section className="onboarding-crop">
     <header className="onboarding-crop-header">
-      <h3 id="photo-crop-title"><Crop size={19} aria-hidden /> Crop main image</h3>
+      <h3 id="photo-crop-title"><Crop size={19} aria-hidden /> {title}</h3>
       <button type="button" className="onboarding-crop-close" aria-label="Close crop editor" onClick={onCancel} disabled={applying}><X size={20} aria-hidden /></button>
     </header>
     {error ? <p className="field-error" role="alert">{error}</p> : <>
-      <p>Drag to position the photo. Pinch or use the slider to zoom. The square preview is what gets saved.</p>
+      <p className="onboarding-guide">Drag to position the photo. Pinch or use the slider to zoom. The square preview is what gets saved.</p>
       <canvas ref={canvas} width={SIZE} height={SIZE} aria-label="Square crop preview" hidden={!image}
         onPointerDown={(event) => {
           if (pointers.current.size >= 2 || event.button !== 0) return;

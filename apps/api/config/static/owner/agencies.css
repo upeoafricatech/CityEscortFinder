@@ -1,0 +1,50 @@
+.owner-console.model-massageagency {
+  & :is(#content-start, #content, #changelist) { min-width: 0; }
+  &.change-list #content > h1 { padding-inline-end: 0; }
+  & .agency-tools { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: space-between; margin-bottom: .8rem; }
+  & .agency-search { position: relative; flex: 1 1 14rem; max-width: 25rem; }
+  & #content .agency-search input { box-sizing: border-box; width: 100%; min-height: 44px; margin: 0; padding: 0 .7rem 0 2.8rem; border: 1px solid var(--oc-line); border-radius: 4px; background: var(--oc-card); color: var(--oc-title); font: 400 12px var(--oc-font); }
+  & .agency-search button { position: absolute; inset: 0 auto 0 0; display: grid; place-items: center; width: 44px; border: 0; border-radius: 4px; padding: 0; background: transparent; color: var(--oc-link); cursor: pointer; }
+  & #content .agency-button { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; box-sizing: border-box; padding: .3rem .65rem; border: 1px solid var(--oc-line); border-radius: 4px; background: var(--oc-card); color: var(--oc-link); font: 500 13px var(--oc-font); text-decoration: none; cursor: pointer; }
+  & #content .agency-button:hover { background: var(--oc-head); }
+  & #content .agency-new { min-height: 44px; background: #be185d; border-color: #be185d; color: #fff; }
+  & #content .agency-new:hover { background: #9d1249; }
+  & #content .agency-remove { color: var(--oc-danger); }
+  & #content .agency-approve { background: #087467; color: #fff; }
+  & #content .agency-approve:hover { background: #065f54; }
+  & #content :is(.agency-tools, .agency-table) :focus-visible { outline: 2px solid var(--oc-link); outline-offset: 2px; }
+  & #content #result_list.agency-table > thead th { height: 2.75rem; padding: 0 .85rem; background: var(--o-head); color: var(--o-title); }
+  & #result_list.agency-table > tbody > tr > :is(th, td) { padding: .55rem .85rem; vertical-align: middle; }
+  & .agency-toggle { display: inline-flex; align-items: center; gap: .35rem; min-height: 36px; border: 0; padding: 0; background: transparent; color: var(--oc-link); font: 600 13px var(--oc-font); text-align: left; cursor: pointer; }
+  & .agency-toggle svg { flex: none; }
+  & .agency-city-inline { display: none; }
+  & .agency-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+  & .agency-badge { display: inline-block; padding: .15rem .42rem; border-radius: 4px; background: var(--oc-head); color: var(--oc-title); white-space: nowrap; font-size: 12px; }
+  & .agency-badge.agency-live { background: #087467; color: #fff; }
+  & #result_list.agency-table > tbody > .agency-details > td { padding: .85rem; background: var(--oc-head); }
+  & .agency-detail-grid { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.2fr); gap: .85rem; }
+  & .agency-detail-grid section { min-width: 0; padding: .8rem; border: 1px solid var(--oc-line); border-radius: 4px; background: var(--oc-card); }
+  & .agency-detail-grid :is(h2, h3) { margin: 0 0 .55rem; color: var(--oc-title); font-size: 14px; }
+  & .agency-detail-grid h2 span { margin-inline-start: .35rem; font-size: 12px; color: var(--oc-link); }
+  & .agency-detail-grid dl { margin: 0 0 .65rem; }
+  & .agency-detail-grid dl div, .agency-roster li { display: flex; justify-content: space-between; gap: .5rem; padding: .32rem 0; border-bottom: 1px solid var(--oc-line); }
+  & .agency-detail-grid dd { margin: 0; overflow-wrap: anywhere; text-align: end; }
+  & .agency-roster { margin: 0; padding: 0; }
+  & .agency-capacity { margin-top: .8rem; }
+  & .agency-quote-form { display: flex; align-items: end; flex-wrap: wrap; gap: .4rem; }
+  & .agency-quote-form label { display: grid; gap: .2rem; min-width: 7rem; flex: 1 1 8rem; }
+  & .agency-quote-form :is(input, select) { box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; border: 1px solid var(--oc-line); border-radius: 4px; padding: .3rem .45rem; background: var(--oc-card); color: var(--oc-title); }
+
+  @media (max-width: 760px) {
+    & .agency-detail-grid { grid-template-columns: minmax(0, 1fr); }
+    & #content .agency-button, & .agency-toggle { min-height: 44px; }
+    & #result_list.agency-table > tbody > tr > :is(th, td) { padding-inline: .35rem; }
+  }
+  @media (max-width: 540px) {
+    & #content #result_list.agency-table > thead th { padding-inline: .35rem; }
+    & #result_list.agency-table .agency-city-column { display: none; }
+    & .agency-city-inline { display: block; color: var(--oc-help); font-weight: 400; }
+    & .agency-toggle { overflow-wrap: anywhere; }
+    & .agency-badge { white-space: normal; }
+  }
+}

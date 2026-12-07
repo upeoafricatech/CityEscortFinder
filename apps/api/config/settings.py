@@ -13,6 +13,9 @@ if APP_ENV not in {"development", "test", "production"}:
 PRODUCTION = APP_ENV == "production"
 DEBUG = APP_ENV == "development"
 VIDEO_UPLOADS_ENABLED = DEBUG
+PAYMENT_SANDBOX_MODE = os.environ.get("PAYMENT_SANDBOX_MODE", "0") == "1"
+DARAJA_SANDBOX_KEY = os.environ.get("DARAJA_SANDBOX_KEY", "")
+DARAJA_SANDBOX_CALLBACK_ORIGIN = os.environ.get("DARAJA_SANDBOX_CALLBACK_ORIGIN", "")
 SECRET_KEY = os.environ.get(
     "SECRET_KEY", "django-insecure-local-only-replace-before-deployment"
 )
@@ -107,10 +110,11 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "config.middleware.api_response_headers",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    "config.middleware.WorkspaceSessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "config.middleware.member_session_boundary",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -160,11 +164,26 @@ CELERY_TASK_IGNORE_RESULT = True
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_BEAT_SCHEDULE = {
+    "purge-expired-trash": {
+        "task": "apps.profiles.tasks.purge_expired_trash",
+        "schedule": 3600,
+    },
+    "remind-expiring-listings": {
+        "task": "apps.subscriptions.tasks.remind_expiring_listings",
+        "schedule": 60,
+    },
     "expire-memberships": {
         "task": "apps.subscriptions.tasks.expire_memberships",
         "schedule": 300,
     },
 }
+
+if PAYMENT_SANDBOX_MODE and not PRODUCTION:
+    CELERY_BEAT_SCHEDULE["check-daraja-sandbox-payments"] = {
+        "task": "apps.subscriptions.tasks.check_daraja_sandbox_payments",
+        "schedule": 20,
+    }
+
 
 PASSWORD_HASHERS = [
     "django.contrib.auth.hashers.Argon2PasswordHasher",
@@ -180,6 +199,8 @@ AUTH_PASSWORD_VALIDATORS = [
     )
 ]
 SESSION_COOKIE_SECURE = PRODUCTION
+OWNER_SESSION_COOKIE_NAME = "owner_sessionid"
+OWNER_CSRF_COOKIE_NAME = "owner_csrftoken"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = PRODUCTION
@@ -206,6 +227,7 @@ REST_FRAMEWORK = {
         "auth": "15/minute",
         "mail": "5/minute",
         "report": "10/hour",
+        "profile_review": "10/hour",
         "location_addition": "10/hour",
         "listing_service": "60/hour",
     },
@@ -217,4 +239,5 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Directory API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {"DirectoryTierEnum": "apps.subscriptions.models.MembershipPlan.DirectoryTier"},
 }

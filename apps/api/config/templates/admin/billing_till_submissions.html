@@ -1,0 +1,31 @@
+  <section class="billing-sheet billing-submissions" aria-labelledby="billing-submissions">
+    <header class="billing-heading">
+      <h2 id="billing-submissions">Till payment submissions</h2>
+      <a href="{% url 'admin:subscriptions_membershipreceipt_changelist' %}">View receipts</a>
+    </header>
+    <div class="billing-table" tabindex="0" role="region" aria-label="Till payment submissions table">
+      <table>
+        <thead><tr><th scope="col">Account</th><th scope="col">Plan</th><th scope="col">Amount</th><th scope="col">Transaction</th><th scope="col">Submitted</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          {% for submission in submissions %}
+            <tr>
+              <td>{{ submission.owner.email }}</td><td>{{ submission.plan_name }} · {{ submission.term_days }} days</td>
+              <td>KES {{ submission.amount }}</td><td><strong>{{ submission.reference }}</strong><small>Till {{ submission.till_number }}</small></td>
+              <td>{{ submission.submitted_at|date:"j M Y, H:i" }}</td>
+              <td><span class="billing-status" data-active="{{ submission.confirmed|yesno:'true,false' }}">{{ submission.confirmed|yesno:"Recorded,Awaiting verification" }}</span></td>
+              <td>{% if not submission.confirmed and submission.profile_id %}<a href="{% url 'admin:profiles_profile_changelist' %}?id__exact={{ submission.profile_id }}#manage-{{ submission.profile_id }}">Manage listing</a>{% else %}—{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7">No Till payment submissions yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if submissions.has_other_pages %}
+      <nav class="billing-pages" aria-label="Till payment submission pages">
+        {% if submissions.has_previous %}<a href="?method=till&amp;page={{ submissions.previous_page_number }}">Previous</a>{% endif %}
+        <span>Page {{ submissions.number }} of {{ submissions.paginator.num_pages }}</span>
+        {% if submissions.has_next %}<a href="?method=till&amp;page={{ submissions.next_page_number }}">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>

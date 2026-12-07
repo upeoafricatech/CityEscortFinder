@@ -1,18 +1,22 @@
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from django.contrib import admin
 from django.contrib.admin.models import LogEntry
-from django.urls import clear_url_caches
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import RequestFactory, override_settings
+from django.urls import clear_url_caches
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIClient
 
 from apps.accounts.models import ListingOnboarding
+from apps.announcements.models import Announcement, ListingExpiryNotice
+from apps.locations.agency_workflows import change_capacity, roster_limit
 from apps.locations.directory_data import TOWNS
 from apps.locations.models import Area, City, Country, MassageAgency, Region
 from apps.profiles.models import (
@@ -21,6 +25,7 @@ from apps.profiles.models import (
     ListingService,
     Profile,
     ProfilePhoto,
+    ProfileReview,
     ProfileVideo,
     birthday_cutoff,
 )
@@ -30,7 +35,7 @@ from apps.subscriptions.models import (
     MembershipReceipt,
     Subscription,
 )
-from apps.subscriptions.tasks import expire_memberships
+from apps.subscriptions.tasks import expire_memberships, remind_expiring_listings
 from apps.subscriptions.views import PricingPreviewList
 
 
@@ -84,8 +89,6 @@ def eligible():
         ("profile", "city", None),
         ("profile", "paused", True),
         ("profile", "publication_consent", False),
-        ("profile", "age_verified_at", None),
-        ("profile", "identity_verified_at", None),
         ("profile", "display_name", ""),
         ("profile", "moderation_status", Profile.Moderation.DRAFT),
         ("subscription", "status", Subscription.Status.REFUNDED),
@@ -96,12 +99,72 @@ def test_each_gate_hides_profile_from_list_and_detail(
 ):
     client = APIClient()
     detail = f"/api/v1/profiles/{eligible['profile'].pk}/"
+    slug_detail = f"/api/v1/profiles/by-slug/{eligible['profile'].slug}/"
     assert client.get(detail).status_code == 200
+    assert client.get(slug_detail).json()["id"] == str(eligible["profile"].pk)
     target = eligible[object_name]
     setattr(target, field, value)
     target.save(update_fields=[field])
     assert client.get(detail).status_code == 404
+    assert client.get(slug_detail).status_code == 404
     assert client.get("/api/v1/profiles/").json()["count"] == 0
+
+
+@pytest.mark.django_db
+def test_profile_slug_is_assigned_to_a_named_draft_and_stays_stable(eligible):
+    owner = get_user_model().objects.create_user(email="another-fixture@example.test")
+    profile = Profile.objects.create(owner=owner)
+    assert profile.slug is None
+    profile.display_name = eligible["profile"].display_name
+    profile.save(update_fields=["display_name"])
+    assert profile.slug == "fixture-2"
+    profile.display_name = "A different name"
+    profile.save(update_fields=["display_name"])
+    profile.refresh_from_db()
+    assert profile.slug == "fixture-2"
+
+
+@pytest.mark.django_db
+def test_expiry_notifications_use_continuous_term_and_are_private(eligible):
+    profile = eligible["profile"]
+    current = eligible["subscription"]
+    next_term = Subscription.objects.create(
+        owner=eligible["owner"], country=eligible["country"], status=Subscription.Status.ACTIVE,
+        starts_at=current.ends_at, ends_at=current.ends_at + timedelta(days=7),
+    )
+    remind_expiring_listings()
+    assert not ListingExpiryNotice.objects.exists()
+
+    next_term.status = Subscription.Status.CANCELLED
+    next_term.save(update_fields=["status"])
+    remind_expiring_listings()
+    remind_expiring_listings()
+    reminder = ListingExpiryNotice.objects.get(profile=profile, expires_at=current.ends_at)
+    announcement = Announcement.objects.create(title="Member update", message="Updates.", published=True)
+    client = APIClient()
+    assert client.get("/api/v1/notifications/").status_code == 403
+    client.force_login(eligible["owner"])
+    inbox = client.get("/api/v1/notifications/?limit=1").json()
+    assert inbox["unread"] == 2 and inbox["has_more"]
+    assert inbox["results"][0]["kind"] == "announcement"
+    assert client.get("/api/v1/notifications/?limit=1&offset=1").json()["results"][0]["kind"] == "renewal"
+    for kind, item in (("announcement", announcement), ("renewal", reminder)):
+        assert client.post(f"/api/v1/notifications/{kind}/{item.pk}/read/").status_code == 204
+    assert client.get("/api/v1/notifications/").json()["unread"] == 0
+
+    current.status = Subscription.Status.CANCELLED
+    current.save(update_fields=["status"])
+    override_end = timezone.now() + timedelta(days=3)
+    Profile.objects.filter(pk=profile.pk).update(
+        publication_payment_override=True, publication_override_ends_at=override_end,
+    )
+    remind_expiring_listings()
+    assert ListingExpiryNotice.objects.filter(profile=profile, expires_at=override_end).exists()
+    other = get_user_model().objects.create_user(email="other-reminder-member@example.test")
+    client.force_login(other)
+    assert client.post(f"/api/v1/notifications/renewal/{reminder.pk}/read/").status_code == 404
+    other_inbox = client.get("/api/v1/notifications/").json()
+    assert other_inbox["unread"] == 1 and [item["kind"] for item in other_inbox["results"]] == ["announcement"]
 
 
 @pytest.mark.django_db
@@ -121,14 +184,13 @@ def test_membership_boundaries_and_expiry_task(eligible):
     assert not paused["published"] and paused["publication_ready"]
     assert paused["membership_ends_at"] == active["membership_ends_at"]
     assert owner.put(draft_url, {"paused": False}, format="json").json()["published"]
-    assert (
-        Profile.objects.published(membership.starts_at).count() == 0
-    )  # verification follows start
+    assert Profile.objects.published(membership.starts_at).count() == 1
     assert Profile.objects.published(profile.age_verified_at).count() == 1
     assert Profile.objects.published(membership.ends_at).count() == 0
     membership.ends_at = timezone.now() - timedelta(seconds=1)
     membership.save(update_fields=["ends_at"])
     assert APIClient().get(f"/api/v1/profiles/{profile.pk}/").status_code == 404
+    assert not owner.put(draft_url, {"paused": False}, format="json").json()["published"]
     expire_memberships()
     expire_memberships()
     membership.refresh_from_db()
@@ -136,6 +198,50 @@ def test_membership_boundaries_and_expiry_task(eligible):
     expired = owner.get(draft_url).json()
     assert expired["membership_ends_at"] and not expired["active_membership"]
     assert not expired["publication_ready"] and not expired["published"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("tier", ["vip", "vvip", ""])
+def test_paid_membership_bonus_and_queued_renewal(eligible, tier):
+    owner = APIClient(enforce_csrf_checks=True)
+    owner.force_login(eligible["owner"])
+    at = timezone.now()
+    term = eligible["subscription"]
+    plan = MembershipPlan.objects.create(slug=tier or "regular", name="Test plan", directory_tier=tier)
+    term.plan = plan
+    term.save(update_fields=["plan"])
+    receipt = MembershipReceipt.objects.create(
+        subscription=term, reference="BONUS-FIRST", amount=500, term_days=2, paid_at=at,
+    )
+    next_term = Subscription.objects.create(
+        owner=term.owner, country=term.country, plan=plan, status=Subscription.Status.ACTIVE,
+        starts_at=term.ends_at, ends_at=term.ends_at + timedelta(days=7),
+    )
+    next_receipt = MembershipReceipt.objects.create(
+        subscription=next_term, reference="BONUS-RENEWED", amount=500, term_days=7, paid_at=at,
+    )
+    previous_end = next_term.ends_at
+    detail = "/api/v1/profile/me/"
+    claim = f"{detail}membership-bonus/"
+    csrf = owner.get("/api/v1/auth/session/").json()["csrf_token"]
+    headers = {"HTTP_X_CSRFTOKEN": csrf}
+    assert owner.post(claim, {"receipt_id": receipt.pk}, format="json").status_code == 403
+    saved = owner.get(detail).json()
+    assert parse_datetime(saved["membership_ends_at"]) == previous_end
+    assert owner.post(claim, {"receipt_id": next_receipt.pk}, format="json", **headers).status_code == 409
+    result = owner.post(claim, {"receipt_id": receipt.pk}, format="json", **headers)
+    if not tier:
+        assert saved["membership_bonus"] is None
+        assert result.status_code == 409
+        return
+    assert saved["membership_bonus"] == {"receipt_id": receipt.pk, "days": 3, "claimed": False}
+    assert result.status_code == 200 and result.json()["membership_bonus"]["claimed"]
+    assert owner.post(claim, {"receipt_id": receipt.pk}, format="json", **headers).json() == result.json()
+    term.refresh_from_db()
+    next_term.refresh_from_db()
+    assert term.ends_at == next_term.starts_at
+    assert next_term.ends_at == previous_end + timedelta(days=3)
+    assert Profile.objects.published(at=next_term.starts_at).filter(pk=eligible["profile"].pk).exists()
 
 
 @pytest.mark.django_db
@@ -241,7 +347,7 @@ def test_development_profile_admin_records_separate_decisions(eligible, monkeypa
     assert profile.moderation_status == "rejected"
     profiles.update(moderation_status="pending")
     profile_admin.approve_review(request, profiles)
-    assert not profiles.published().exists()
+    assert profiles.published().exists()
     profile_admin.record_identity(request, profiles)
     assert profiles.published().exists()
     assert (
@@ -268,7 +374,10 @@ def test_profile_sheet_shows_term_and_staff_holds(eligible, monkeypatch, setting
     subscription.ends_at = now + timedelta(days=6)
     subscription.save()
     MembershipReceipt.objects.create(
-        subscription=subscription, reference="term-weekly", amount="1050.00", term_days=7
+        subscription=subscription,
+        reference="term-weekly",
+        amount="1050.00",
+        term_days=7,
     )
     ContentReport.objects.create(
         profile=profile, reason=ContentReport.Reason.IMPERSONATION
@@ -285,7 +394,9 @@ def test_profile_sheet_shows_term_and_staff_holds(eligible, monkeypatch, setting
     assert "VIP" in profile_admin.membership(listed)
     assert "Impersonation" in profile_admin.reports(listed)
     saved_plan = MembershipPlan.objects.create(
-        slug="regular-draft", name="Regular saved", audience=MembershipPlan.Audience.INDIVIDUAL
+        slug="regular-draft",
+        name="Regular saved",
+        audience=MembershipPlan.Audience.INDIVIDUAL,
     )
     saved_rate = MembershipRate.objects.create(
         plan=saved_plan, country=subscription.country, duration_days=30, amount=900
@@ -294,12 +405,22 @@ def test_profile_sheet_shows_term_and_staff_holds(eligible, monkeypatch, setting
     profile.moderation_status = Profile.Moderation.DRAFT
     profile.save(update_fields=["moderation_status"])
     saved_listing = profile_admin.get_queryset(request).get(pk=profile.pk)
-    assert "Regular saved" in profile_admin.membership(saved_listing)
+    assert "VIP" in profile_admin.membership(saved_listing)
+    assert "Regular saved" not in profile_admin.membership(saved_listing)
+    Subscription.objects.filter(pk=subscription.pk).update(status=Subscription.Status.EXPIRED)
+    saved_listing = profile_admin.get_queryset(request).get(pk=profile.pk)
+    assert "Selected · 30 days" in profile_admin.membership(saved_listing)
+    assert 'title="Regular saved"' in profile_admin.membership(saved_listing)
     assert "30 days" in profile_admin.membership(saved_listing)
+    Subscription.objects.filter(pk=subscription.pk).update(status=Subscription.Status.ACTIVE)
     profile.moderation_status = Profile.Moderation.APPROVED
     profile.save(update_fields=["moderation_status"])
-    assert "Suspend" in profile_admin.row_actions(listed)
-    assert "Pause" in profile_admin.row_actions(listed)
+    assert f'aria-controls="manage-{profile.pk}"' in profile_admin.row_actions(listed)
+    management = profile_admin.profile_summary(listed)
+    assert "Suspend" in management
+    assert "Unpublish profile" in management
+    assert 'tone-pause" data-confirm' in management
+    assert "Pause profile" not in management
 
     profile_admin.pause_listing(request, Profile.objects.filter(pk=profile.pk))
     profile.refresh_from_db()
@@ -312,13 +433,16 @@ def test_profile_sheet_shows_term_and_staff_holds(eligible, monkeypatch, setting
     profile_admin.suspend_listing(request, Profile.objects.filter(pk=profile.pk))
     profile.refresh_from_db()
     assert profile.moderation_status == Profile.Moderation.RESTRICTED
+    assert profile.paused is True
     assert not Profile.objects.filter(pk=profile.pk).published().exists()
     suspended = profile_admin.get_queryset(request).get(pk=profile.pk)
-    assert "Return to review" in profile_admin.row_actions(suspended)
-    assert "Suspend" not in profile_admin.row_actions(suspended)
-    profile_admin.return_to_review(request, Profile.objects.filter(pk=profile.pk))
+    suspended_menu = profile_admin.profile_summary(suspended)
+    assert "tone-reactivate" in suspended_menu
+    assert "tone-suspend" not in suspended_menu
+    profile_admin.reactivate_listing(request, Profile.objects.filter(pk=profile.pk))
     profile.refresh_from_db()
-    assert profile.moderation_status == Profile.Moderation.PENDING
+    assert profile.moderation_status == Profile.Moderation.APPROVED
+    assert profile.paused is False
 
     plan.audience = MembershipPlan.Audience.ORGANISATION
     plan.save(update_fields=["audience"])
@@ -384,6 +508,7 @@ def test_public_location_filters_and_report(eligible):
     public_data = client.get(f"/api/v1/profiles/{profile.pk}/").json()
     assert set(public_data) == {
         "id",
+        "slug",
         "display_name",
         "introduction",
         "city",
@@ -391,11 +516,15 @@ def test_public_location_filters_and_report(eligible):
         "age",
         "gender",
         "directory_tier",
+        "badge_tier",
         "languages",
         "interests",
         "availability",
         "orientation",
         "ethnicity",
+        "nationality",
+        "body_type",
+        "bust_size",
         "additional_cities",
         "nearby_areas",
         "videos",
@@ -404,6 +533,10 @@ def test_public_location_filters_and_report(eligible):
         "services",
         "meeting_preferences",
         "contact_phone",
+        "has_video",
+        "contact_email",
+        "viber_phone",
+        "reviews",
     }
     url = f"/api/v1/profiles/{profile.pk}/report/"
     assert client.post(url, {"reason": "consent"}, format="json").status_code == 403
@@ -525,6 +658,18 @@ def test_neighbourhood_filter_includes_local_areas(eligible):
         assert data["results"][0]["area"]["parent"] == str(parent.pk)
     assert client.get("/api/v1/profiles/", {"area": sibling.pk}).json()["count"] == 0
 
+    parent.approved = False
+    parent.save(update_fields=["approved"])
+    assert client.get("/api/v1/profiles/", {"area": parent.pk}).json()["count"] == 0
+    assert client.get("/api/v1/profiles/", {"area": local.pk}).json()["count"] == 0
+    listing = client.get("/api/v1/profiles/").json()["results"][0]
+    assert listing["area"] is None
+    catalog = client.get("/api/v1/location-catalog/").json()
+    assert str(local.pk) not in {area["id"] for area in catalog["areas"]}
+    parent.approved = True
+    parent.save(update_fields=["approved"])
+    assert client.get("/api/v1/profiles/", {"area": local.pk}).json()["count"] == 1
+
     with pytest.raises(ValidationError):
         Area(city=profile.city, parent=local, name="Third level").full_clean()
     other = City.objects.create(region=profile.city.region, name="Another town")
@@ -616,7 +761,7 @@ def test_pricing_publication_and_owner_access():
     )
     call_command("seed_membership_plans", "--refresh-reference-drafts")
     assert dict(kenya_rates.values_list("duration_days", "amount")) == {
-        7: 450,
+        7: 500,
         15: 975,
         30: 1800,
     }
@@ -627,9 +772,9 @@ def test_pricing_publication_and_owner_access():
     assert dict(
         plan.rates.filter(duration_days=7).values_list("country_id", "amount")
     ) == {
-        "KE": 450,
-        "UG": 15000,
-        "TZ": 9500,
+        "KE": 500,
+        "UG": 16500,
+        "TZ": 10500,
         "ZA": 50,
     }
     uganda_rate = plan.rates.get(country_id="UG", duration_days=7)
@@ -637,8 +782,8 @@ def test_pricing_publication_and_owner_access():
     uganda_rate.save(update_fields=["published"])
     call_command("seed_membership_plans", "--ugx-per-kes", "35", "--tzs-per-kes", "22")
     uganda_rate.refresh_from_db()
-    assert uganda_rate.amount == 15000
-    assert plan.rates.get(country_id="TZ", duration_days=7).amount == 10000
+    assert uganda_rate.amount == 16500
+    assert plan.rates.get(country_id="TZ", duration_days=7).amount == 11000
     assert plan.rates.get(country_id="ZA", duration_days=7).amount == 50
     preview = PricingPreviewList.as_view()(
         RequestFactory().get("/internal/pricing-preview/")
@@ -664,7 +809,7 @@ def test_pricing_publication_and_owner_access():
             "country": "KE",
             "country_name": "Kenya",
             "currency": "KES",
-            "amount": "450.00",
+            "amount": "500.00",
             "duration_days": 7,
         }
     ]
@@ -693,11 +838,47 @@ def test_premium_directory_filters_require_eligible_active_tier(eligible):
     vip_results = client.get(url, {"tier": "vip"}).json()
     assert vip_results["count"] == 1
     assert vip_results["results"][0]["directory_tier"] == "vip"
+    assert vip_results["results"][0]["badge_tier"] == "vip"
     assert client.get(url, {"tier": "vvip"}).json()["count"] == 0
     assert client.get(url, {"tier": "unknown"}).status_code == 400
     eligible["profile"].paused = True
     eligible["profile"].save(update_fields=["paused"])
     assert client.get(url, {"tier": "vip"}).json()["count"] == 0
+
+
+@pytest.mark.django_db
+def test_public_badge_uses_selected_plan_for_an_owner_authorized_listing(eligible):
+    client = APIClient()
+    profile = eligible["profile"]
+    subscription = eligible["subscription"]
+    detail = f"/api/v1/profiles/{profile.pk}/"
+    directory = "/api/v1/profiles/"
+    onboarding = ListingOnboarding.objects.create(owner=eligible["owner"], country=eligible["country"])
+    vvip = MembershipPlan.objects.create(slug="vvip", name="VVIP", directory_tier="vvip")
+    regular = MembershipPlan.objects.create(slug="regular", name="Regular")
+    vvip_rate = MembershipRate.objects.create(plan=vvip, country=eligible["country"], amount=1000, duration_days=7)
+    regular_rate = MembershipRate.objects.create(plan=regular, country=eligible["country"], amount=500, duration_days=7)
+    onboarding.rate = vvip_rate
+    onboarding.save(update_fields=["rate"])
+
+    assert client.get(detail).json()["badge_tier"] == ""
+    subscription.status = Subscription.Status.EXPIRED
+    subscription.save(update_fields=["status"])
+    assert client.get(detail).status_code == 404
+    Profile.objects.filter(pk=profile.pk).update(publication_payment_override=True)
+    assert client.get(detail).json()["badge_tier"] == "vvip"
+    card = client.get(directory).json()["results"][0]
+    assert card["badge_tier"] == "vvip"
+    assert card["directory_tier"] == ""
+    assert client.get(directory, {"tier": "vvip"}).json()["count"] == 0
+
+    onboarding.rate = regular_rate
+    onboarding.save(update_fields=["rate"])
+    assert client.get(detail).json()["badge_tier"] == ""
+    subscription.plan = vvip
+    subscription.status = Subscription.Status.ACTIVE
+    subscription.save(update_fields=["plan", "status"])
+    assert client.get(detail).json()["badge_tier"] == "vvip"
 
 
 @pytest.mark.django_db
@@ -829,6 +1010,99 @@ def test_catalog_and_meeting_preferences_are_reviewed(eligible):
 
 
 @pytest.mark.django_db
+def test_profile_reviews_are_private_until_moderated(eligible):
+    profile = eligible["profile"]
+    detail = f"/api/v1/profiles/{profile.pk}/"
+    endpoint = f"{detail}reviews/"
+    client = APIClient(enforce_csrf_checks=True)
+    payload = {"rating": 4, "comment": "A firsthand review.", "met_in_person": True}
+    assert client.post(endpoint, payload, format="json").status_code == 403
+    csrf = client.get("/api/v1/auth/session/").json()["csrf_token"]
+    headers = {"HTTP_X_CSRFTOKEN": csrf}
+
+    owner = APIClient()
+    owner.force_login(eligible["owner"])
+    assert owner.post(endpoint, payload, format="json").status_code == 403
+    for invalid in ({"rating": 6}, {"met_in_person": False}, {"comment": " "}):
+        assert client.post(endpoint, {**payload, **invalid}, format="json", **headers).status_code == 400
+    assert client.post(endpoint, payload, format="json", **headers).status_code == 201
+    assert client.post(endpoint, payload, format="json", **headers).status_code == 409
+
+    public = APIClient()
+    assert public.get(detail).json()["reviews"] == {"count": 0, "average": None, "recent": []}
+    review = ProfileReview.objects.get(profile=profile)
+    assert review.author_id is None
+    assert review.status == ProfileReview.Status.PENDING
+    review.status = ProfileReview.Status.APPROVED
+    review.save(update_fields=["status"])
+    summary = public.get(detail).json()["reviews"]
+    assert summary["count"] == 1 and summary["average"] == 4
+    assert set(summary["recent"][0]) == {"id", "rating", "comment", "created_at"}
+    assert summary["recent"][0]["comment"] == payload["comment"]
+    review.status = ProfileReview.Status.REJECTED
+    review.save(update_fields=["status"])
+    assert public.get(detail).json()["reviews"]["count"] == 0
+    profile.paused = True
+    profile.save(update_fields=["paused"])
+    assert client.post(endpoint, payload, format="json", **headers).status_code == 404
+
+
+@pytest.mark.django_db
+def test_public_contact_channels_require_owner_opt_in_and_review(eligible):
+    profile = eligible["profile"]
+    owner = eligible["owner"]
+    client = APIClient()
+    client.force_login(owner)
+    public = APIClient()
+    draft = "/api/v1/profile/me/"
+    detail = f"/api/v1/profiles/{profile.pk}/"
+
+    initial = public.get(detail).json()
+    assert not initial["contact_email"]
+    assert initial["viber_phone"] is None
+    assert owner.email not in public.get(detail).content.decode()
+    assert client.put(draft, {"share_viber": True}, format="json").status_code == 400
+    assert (
+        client.put(draft, {"contact_email": "not-an-email"}, format="json").status_code
+        == 400
+    )
+    email = "listing-contact@example.com"
+    phone = "+254700000000"
+    saved = client.put(
+        draft,
+        {
+            "contact_email": email,
+            "contact_phone": phone,
+            "share_contact": True,
+            "share_viber": True,
+        },
+        format="json",
+    )
+    assert saved.status_code == 200
+    assert saved.json()["moderation_status"] == "draft"
+    assert public.get(detail).status_code == 404
+    Profile.objects.filter(pk=profile.pk).update(moderation_status=Profile.Moderation.APPROVED)
+    published = public.get(detail).json()
+    assert published["contact_email"] == email
+    assert published["viber_phone"] == phone
+    card = public.get("/api/v1/profiles/").json()["results"][0]
+    assert "contact_email" not in card and "viber_phone" not in card
+    assert card["contact_phone"] == phone
+
+    saved = client.put(draft, {"contact_phone": "+254711000000"}, format="json")
+    assert saved.status_code == 200
+    assert saved.json()["share_viber"] is False
+    assert saved.json()["share_contact"] is False
+    saved = client.put(draft, {"contact_email": ""}, format="json")
+    assert saved.status_code == 200
+    Profile.objects.filter(pk=profile.pk).update(moderation_status=Profile.Moderation.APPROVED)
+    published = public.get(detail).json()
+    assert not published["contact_email"]
+    assert published["viber_phone"] is None
+    assert public.get("/api/v1/profiles/").json()["results"][0]["contact_phone"] is None
+
+
+@pytest.mark.django_db
 def test_profile_details_have_distinct_privacy_review_and_location_rules(eligible):
     profile = eligible["profile"]
     client = APIClient()
@@ -870,6 +1144,9 @@ def test_profile_details_have_distinct_privacy_review_and_location_rules(eligibl
             "declared_age": 30,
             "orientation": "Bisexual",
             "ethnicity": "Example",
+            "nationality": "Kenyan",
+            "body_type": "Athletic",
+            "bust_size": "Medium",
             "languages": [{"name": "English", "level": "fluent"}],
             "interests": ["Photography"],
             "availability": ["weekends"],
@@ -891,6 +1168,8 @@ def test_profile_details_have_distinct_privacy_review_and_location_rules(eligibl
     assert data["additional_cities"] == ["Thika"]
     assert data["nearby_areas"] == ["Westlands"]
     assert data["orientation"] == data["ethnicity"] == ""
+    assert data["nationality"] == data["body_type"] == data["bust_size"] == ""
+    assert "share_appearance" not in data
     assert data["age"] is None
     assert data["contact_phone"] is None and "declared_age" not in data
     assert (
@@ -916,6 +1195,18 @@ def test_profile_details_have_distinct_privacy_review_and_location_rules(eligibl
         moderation_status=Profile.Moderation.APPROVED
     )
     assert public.get(detail).json()["orientation"] == "Bisexual"
+    saved = client.put(draft, {"share_appearance": True}, format="json")
+    assert saved.json()["moderation_status"] == "draft"
+    assert public.get(detail).status_code == 404
+    Profile.objects.filter(pk=profile.pk).update(
+        moderation_status=Profile.Moderation.APPROVED
+    )
+    data = public.get(detail).json()
+    assert (data["nationality"], data["body_type"], data["bust_size"]) == (
+        "Kenyan",
+        "Athletic",
+        "Medium",
+    )
 
 
 @pytest.mark.django_db
@@ -928,7 +1219,10 @@ def test_profile_photo_needs_approval_and_eligible_profile(
     owner.force_login(eligible["owner"])
     csrf = owner.get("/api/v1/auth/session/").json()["csrf_token"]
     endpoint = "/api/v1/profile/me/photos/"
-    data = b"jpeg fixture"
+    Profile.objects.filter(pk=profile.pk).update(
+        age_verified_at=None, identity_verified_at=None
+    )
+    data = b"RIFF\x00\x00\x00\x00WEBPfixture"
     monkeypatch.setattr("apps.profiles.photos.clean_photo", lambda raw, square: raw)
 
     def form():
@@ -954,9 +1248,12 @@ def test_profile_photo_needs_approval_and_eligible_profile(
     owner_url = f"{endpoint}{photo['id']}/"
     detail = f"/api/v1/profiles/{profile.pk}/"
     assert public.get(file_url).status_code == 404
-    assert public.get(detail).json()["photos"] == []
-    assert public.get(detail).json()["card_photo_id"] is None
-    assert owner.get(owner_url).status_code == 404
+    assert public.get(detail).status_code == 404
+    assert owner.get(owner_url).content == data
+    assert owner.get(owner_url)["Content-Type"] == "image/webp"
+    draft = owner.get("/api/v1/profile/me/").json()
+    assert draft["card_photo_id"] == photo["id"]
+    assert draft["main_photo_status"] == "pending" and not draft["published"]
     ProfilePhoto.objects.filter(pk=photo["id"]).update(
         status=ProfileVideo.Status.APPROVED
     )
@@ -995,6 +1292,10 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
     headers = {"HTTP_X_CSRFTOKEN": csrf}
     assert owner.post(url, form(), format="multipart", **headers).status_code == 400
     monkeypatch.setattr("apps.profiles.videos.validate_video", lambda raw: raw)
+    profile = eligible["profile"]
+    Profile.objects.filter(pk=profile.pk).update(moderation_status=Profile.Moderation.RESTRICTED)
+    assert owner.post(url, form(), format="multipart", **headers).status_code == 403
+    Profile.objects.filter(pk=profile.pk).update(moderation_status=profile.moderation_status)
     assert (
         owner.post(url, form(False), format="multipart", **headers).status_code == 400
     )
@@ -1002,9 +1303,11 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
     assert created.status_code == 201
     video_id = created.json()["id"]
     file_url = f"{public_url}{video_id}/file/"
+    public_cards = "/api/v1/profiles/"
     assert created.json()["status"] == "pending"
     assert public.get(public_url).json()["count"] == 0
     assert public.get(file_url).status_code == 404
+    assert public.get(public_cards).json()["results"][0]["has_video"] is False
 
     other = APIClient()
     other.force_login(
@@ -1014,11 +1317,15 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
     assert other.delete(f"{url}{video_id}/").status_code == 404
     ProfileVideo.objects.filter(pk=video_id).update(status=ProfileVideo.Status.APPROVED)
     assert public.get(public_url).json()["count"] == 1
+    assert public.get(public_cards).json()["results"][0]["has_video"] is True
     response = public.get(file_url, HTTP_RANGE="bytes=0-3")
     assert response.status_code == 206
     assert response.content == data[:4]
     assert "no-store" in response["Cache-Control"]
     assert public.get(file_url, HTTP_RANGE="bytes=99-100").status_code == 416
+
+    ProfileVideo.objects.filter(pk=video_id).update(status=ProfileVideo.Status.REJECTED)
+    assert public.get(public_cards).json()["results"][0]["has_video"] is False
 
     eligible["profile"].paused = True
     eligible["profile"].save(update_fields=["paused"])
@@ -1154,20 +1461,27 @@ def test_featured_profiles_paginate_and_use_public_eligibility(eligible):
     assert client.get(endpoint, {"shuffle": 0}).status_code == 400
     assert client.get(endpoint, {"tier": "standard"}).status_code == 400
 
+
 @pytest.mark.django_db
 def test_owner_media_removal_updates_console_inspector(eligible, settings):
     settings.DEBUG = True
     clear_url_caches()
     profile = eligible["profile"]
     now = timezone.now()
-    photo = ProfilePhoto.objects.create(profile=profile, kind="main", consented_at=now, data=b"fixture")
-    clip = ProfileVideo.objects.create(profile=profile, title="Sample clip", consented_at=now, data=b"fixture")
+    photo = ProfilePhoto.objects.create(
+        profile=profile, kind="main", consented_at=now, data=b"fixture"
+    )
+    clip = ProfileVideo.objects.create(
+        profile=profile, title="Sample clip", consented_at=now, data=b"fixture"
+    )
     model_admin = admin.site._registry[Profile]
     request = RequestFactory().get("/admin/profiles/profile/")
 
     @override_settings(ROOT_URLCONF="config.owner_urls")
     def inspector():
-        return model_admin.profile_summary(model_admin.get_queryset(request).get(pk=profile.pk))
+        return model_admin.profile_summary(
+            model_admin.get_queryset(request).get(pk=profile.pk)
+        )
 
     assert str(photo.pk) in inspector()
     assert str(clip.pk) in inspector()
@@ -1177,4 +1491,189 @@ def test_owner_media_removal_updates_console_inspector(eligible, settings):
     assert str(photo.pk) not in inspector()
     assert str(clip.pk) in inspector()
     assert client.delete("/api/v1/profile/me/").status_code == 204
-    assert not ProfileVideo.objects.filter(pk=clip.pk).exists()
+    assert ProfileVideo.objects.filter(pk=clip.pk).exists()
+    assert not Profile.objects.available().filter(pk=profile.pk).exists()
+    assert client.get("/api/v1/profile/me/videos/").json() == []
+
+
+@pytest.mark.django_db
+def test_agency_onboarding_roster_and_paid_capacity(eligible):
+    now = timezone.now()
+    escort = eligible["profile"]
+    country = eligible["country"]
+    city = escort.city
+    country.listed_in_directory = True
+    country.save(update_fields=["listed_in_directory"])
+    city.listed_in_directory = True
+    city.save(update_fields=["listed_in_directory"])
+    users = get_user_model().objects
+    agency_owner = users.create_user(
+        email="studio-owner@example.test",
+        email_verified_at=now,
+        adult_policy_acknowledged_at=now,
+    )
+    member = APIClient()
+    member.force_login(agency_owner)
+    public = APIClient()
+    onboarding_path = "/api/v1/auth/onboarding/"
+    workspace = "/api/v1/agency-workspace/"
+    draft = {
+        "kind": "organisation",
+        "country": country.pk,
+        "agency_city": city.pk,
+        "agency_name": "Studio fixture",
+        "agency_contact_phone": "0712345678",
+        "agency_description": "Original studio information.",
+    }
+    assert (
+        member.put(
+            onboarding_path, {**draft, "submit_agency": True}, format="json"
+        ).status_code
+        == 400
+    )
+    assert not MassageAgency.objects.filter(owner=agency_owner).exists()
+    assert (
+        member.put(
+            onboarding_path,
+            {**draft, "agency_consent": True, "submit_agency": True},
+            format="json",
+        ).status_code
+        == 200
+    )
+    agency = MassageAgency.objects.get(owner=agency_owner)
+    path = f"/api/v1/massage-agencies/{agency.pk}/"
+    assert agency.publication_consent and not agency.approved
+    assert public.get(path).status_code == 404
+    agency.approved = True
+    agency.save(update_fields=["approved"])
+    assert public.get(path).status_code == 404
+    plan = MembershipPlan.objects.create(
+        slug="fixture-agency", name="Agency fixture", audience="organisation"
+    )
+    term = Subscription.objects.create(
+        owner=agency_owner,
+        country=country,
+        plan=plan,
+        status="active",
+        starts_at=now - timedelta(days=1),
+        ends_at=now + timedelta(days=20),
+    )
+    assert public.get(path).json()["roster"] == []
+    assert (
+        member.post(
+            workspace, {"action": "invite", "profile_id": escort.pk}, format="json"
+        ).status_code
+        == 200
+    )
+    entry = agency.roster.get(profile=escort)
+    assert public.get(path).json()["roster"] == []
+    assert (
+        member.post(
+            workspace, {"action": "join", "entry_id": entry.pk}, format="json"
+        ).status_code
+        == 400
+    )
+    individual = APIClient()
+    individual.force_login(eligible["owner"])
+    assert (
+        individual.post(
+            workspace, {"action": "join", "entry_id": entry.pk}, format="json"
+        ).status_code
+        == 200
+    )
+    assert [row["id"] for row in public.get(path).json()["roster"]] == [str(escort.pk)]
+    assert (
+        public.get("/api/v1/massage-agencies/featured/").json()[0]["roster_count"] == 1
+    )
+
+    for index in range(9):
+        other = users.create_user(email=f"agency-slot-{index}@example.test")
+        profile = Profile.objects.create(
+            owner=other, city=city, display_name=f"Fixture {index}"
+        )
+        agency.roster.create(profile=profile)
+    additional_owner = users.create_user(
+        email="additional-escort@example.test",
+        email_verified_at=now,
+        adult_policy_acknowledged_at=now,
+    )
+    additional = Profile.objects.create(
+        owner=additional_owner,
+        city=city,
+        display_name="Additional fixture",
+        moderation_status="approved",
+        publication_consent=True,
+        paused=False,
+        publication_payment_override=True,
+    )
+    invite = {"action": "invite", "profile_id": additional.pk}
+    assert member.post(workspace, invite, format="json").status_code == 400
+
+    proposed = member.post(
+        workspace, {"action": "request", "requested_limit": 12}, format="json"
+    )
+    assert proposed.status_code == 200
+    pk = proposed.json()["agency"]["capacity"]["id"]
+    assert (
+        member.post(
+            workspace, {"action": "request", "requested_limit": 13}, format="json"
+        ).status_code
+        == 400
+    )
+    change_capacity(
+        agency.pk, "quote", {"request_id": pk, "amount": Decimal("2000.00")}
+    )
+    assert roster_limit(agency) == 10
+    assert (
+        member.post(
+            workspace, {"action": "accept", "request_id": pk}, format="json"
+        ).status_code
+        == 200
+    )
+    assert member.post(workspace, invite, format="json").status_code == 400
+    from rest_framework.exceptions import ValidationError as ApiValidationError
+
+    with pytest.raises(ApiValidationError):
+        change_capacity(
+            agency.pk,
+            "confirm",
+            {
+                "request_id": pk,
+                "amount": Decimal("20.00"),
+                "currency": "KES",
+                "reference": "CAPACITY-FIXTURE",
+            },
+        )
+    change_capacity(
+        agency.pk,
+        "confirm",
+        {
+            "request_id": pk,
+            "amount": Decimal("2000.00"),
+            "currency": "KES",
+            "reference": "CAPACITY-FIXTURE",
+        },
+    )
+    assert roster_limit(agency) == 12
+    assert member.post(workspace, invite, format="json").status_code == 200
+    term.status = "expired"
+    term.save(update_fields=["status"])
+    assert roster_limit(agency) == 10
+    assert public.get(path).status_code == 404
+
+    assert (
+        member.put(
+            onboarding_path, {"agency_description": "Revised text."}, format="json"
+        ).status_code
+        == 200
+    )
+    agency.refresh_from_db()
+    assert agency.publication_consent and not agency.approved
+    assert (
+        member.put(
+            onboarding_path, {"agency_consent": False}, format="json"
+        ).status_code
+        == 200
+    )
+    agency.refresh_from_db()
+    assert not agency.publication_consent

@@ -1,0 +1,90 @@
+.owner-console.model-membershipplan {
+  & :is(#content-start, #content, #changelist) { min-inline-size: 0; }
+  & .plan-state {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .15rem .5rem;
+    border-radius: 4px;
+    background: var(--o-head);
+    color: var(--o-title);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  & .plan-state::before {
+    content: "";
+    width: .4rem;
+    height: .4rem;
+    border-radius: 50%;
+    background: var(--oc-help);
+  }
+  & .plan-state[data-published="true"]::before { background: var(--oc-save); }
+  & #result_list .field-display_order { font-variant-numeric: tabular-nums; }
+  & #content #membershipplan_form .owner-sheet-editor {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, .8fr);
+    margin-bottom: 1rem;
+  }
+  & #content #membershipplan_form .owner-sheet-editor fieldset { margin-bottom: 0; }
+  & #content #membershipplan_form .owner-sheet-editor .form-multiline {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: .65rem 1rem;
+  }
+  & .owner-sheet-editor .form-multiline > div:has(select) { flex: 1 1 7rem; }
+  & #content #membershipplan_form .owner-sheet-editor :is(.vTextField, textarea) { width: 100%; }
+  & #content #membershipplan_form .owner-sheet-editor textarea { min-height: 5rem; }
+  & #content #membershipplan_form .submit-row {
+    flex-direction: row;
+    justify-content: flex-start;
+  }
+
+  & #content #rates-group fieldset {
+    min-inline-size: 0;
+    overflow-x: auto;
+  }
+  & #content #rates-group :is(th, td).original { display: none; }
+  & #content #rates-group :is(th, td) { padding: .5rem .65rem; }
+  & #content #rates-group thead th {
+    height: 2.75rem;
+    padding-block: 0;
+    color: var(--oc-title);
+    white-space: nowrap;
+  }
+  & #rates-group tbody :is(select, input[type="number"]) {
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+  }
+  & #rates-group .field-country { min-width: 10rem; }
+  & #rates-group .field-duration_days { width: 5rem; min-width: 4rem; }
+  & #rates-group .field-amount { width: 9rem; min-width: 6rem; }
+  & #content #rates-group :is(.column-published, .field-published, td.delete, th:last-child) {
+    text-align: center;
+  }
+  & #rates-group tr:has(td.delete input:checked) { background: var(--oc-head); }
+  & #content #rates-group .add-row a:any-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: .25rem .65rem;
+    border: 1px solid var(--oc-line);
+    border-radius: 4px;
+    background-image: none;
+  }
+  & #content #rates-group .add-row a::before { content: "+"; margin-inline-end: .4rem; }
+  & #content #rates-group :is(.add-row a, .inline-deletelink):is(:hover, :active) { background-color: var(--oc-head); }
+  & #content #rates-group .inline-deletelink { float: none; }
+  & #content :is(.owner-sheet-tools, #result_list, #membershipplan_form) :focus-visible {
+    outline: 2px solid var(--oc-link);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 800px) {
+    & #content #membershipplan_form .owner-sheet-editor { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    & #content :is(.owner-sheet-search button, .owner-sheet-add, .owner-sheet-edit, .owner-sheet-delete),
+    & #content #membershipplan_form .submit-row :is(input[name="_save"], .owner-form-cancel) { min-height: 44px; }
+  }
+}

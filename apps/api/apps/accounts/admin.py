@@ -1,25 +1,43 @@
 from django.contrib import admin
-from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.admin import GroupAdmin, UserAdmin
+from django.contrib.auth.models import Group
+
+from config.owner_sheet import OwnerSheetAdmin
 
 from .models import ListingOnboarding, User
 
 
 @admin.register(User)
-class AccountAdmin(UserAdmin):
+class AccountAdmin(OwnerSheetAdmin, UserAdmin):
+    add_form_template = OwnerSheetAdmin.change_form_template
+    sheet_title = "Accounts"
+    record_name = "account"
     ordering = ("email",)
     list_display = ("email", "email_verified_at", "is_staff", "is_active")
+    column_labels = {
+        "email_verified_at": "Email verified",
+        "is_staff": "Staff",
+        "is_active": "Active",
+    }
+    list_filter = ()
+    filter_horizontal = ()
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(trashed_at__isnull=True)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
     search_fields = ("email",)
     readonly_fields = (
         "email_verified_at",
         "adult_policy_acknowledged_at",
         "terms_accepted_at",
-        "last_login",
-        "date_joined",
     )
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         (
-            "Status",
+            None,
             {
                 "fields": (
                     "email_verified_at",
@@ -29,17 +47,17 @@ class AccountAdmin(UserAdmin):
                 )
             },
         ),
-        (
-            "Permissions",
-            {"fields": ("is_staff", "is_superuser", "groups", "user_permissions")},
-        ),
-        ("Activity", {"fields": ("last_login", "date_joined")}),
     )
-    add_fieldsets = ((None, {"fields": ("email", "password1", "password2")}),)
+    add_fieldsets = (
+        (None, {"fields": ("email", "password1", "password2")}),
+        (None, {"fields": ("is_active",)}),
+    )
 
 
 @admin.register(ListingOnboarding)
-class ListingOnboardingAdmin(admin.ModelAdmin):
+class ListingOnboardingAdmin(OwnerSheetAdmin, admin.ModelAdmin):
+    sheet_title = "Onboarding"
+    record_name = "onboarding record"
     list_display = (
         "owner",
         "kind",
@@ -48,7 +66,14 @@ class ListingOnboardingAdmin(admin.ModelAdmin):
         "agency_city",
         "agency_consent",
     )
-    list_filter = ("kind", "agency_consent")
+    column_labels = {
+        "owner": "Account",
+        "agency_name": "Agency",
+        "agency_city": "City",
+        "agency_consent": "Consent",
+    }
+    list_display_links = None
+    list_select_related = ("owner", "agency_city__region__country")
     search_fields = ("owner__email", "agency_name")
     readonly_fields = (
         "owner",
@@ -73,3 +98,15 @@ class ListingOnboardingAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class PermissionGroupAdmin(OwnerSheetAdmin, GroupAdmin):
+    sheet_title = "Permissions"
+    record_name = "group"
+    list_display = ("name",)
+    fields = ("name",)
+    filter_horizontal = ()

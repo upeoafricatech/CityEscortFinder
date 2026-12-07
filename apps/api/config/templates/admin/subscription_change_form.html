@@ -1,0 +1,19 @@
+{% extends "admin/owner_sheet_change_form.html" %}
+{% load static tz %}
+
+{% block responsive %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'owner/subscriptions.css' %}?v=2">
+{% endblock %}
+
+{% block field_sets %}
+  {% get_current_timezone as term_timezone %}
+  <p class="subscription-editor-note">
+    {% if add %}
+      Enter dates and times in {{ term_timezone }}. To record an offline payment and issue a receipt, use <a href="{% url 'admin:profiles_profile_changelist' %}">Escorts</a>.
+    {% else %}
+      You can update the status here. Use <a href="{% url 'admin:profiles_profile_changelist' %}">Escorts</a> to record a payment or renewal.
+    {% endif %}
+  </p>
+  {{ block.super }}
+{% endblock %}

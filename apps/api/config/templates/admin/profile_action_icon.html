@@ -1,0 +1,17 @@
+<svg viewBox="0 0 16 16" aria-hidden="true">
+  {% if tone == "approve" or tone == "verify" %}
+    <path d="M3 8.5 6.2 12 13 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
+  {% elif tone == "reject" %}
+    <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
+  {% elif tone == "pause" %}
+    <path d="M5 3.5v9M11 3.5v9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>
+  {% elif tone == "resume" %}
+    <path d="M4.5 3.5v9l8-4.5-8-4.5z" fill="currentColor"/>
+  {% elif tone == "suspend" %}
+    <path d="M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.2 10.8 10.8 5.2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+  {% elif tone == "delete" %}
+    <path d="M2.5 4.5h11m-9.5 0 .5 9h7l.5-9M6 4.5V2.7h4v1.8M6.8 7v4m2.4-4v4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+  {% elif tone == "reactivate" %}
+    <path d="M3 8a5 5 0 1 0 1.2-3.2M3 2.8V5.2h2.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/>
+  {% endif %}
+</svg>

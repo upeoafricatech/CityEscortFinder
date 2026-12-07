@@ -16,7 +16,7 @@ SA_RATES = {
     "agency-diamond": {30: 1500},
 }
 PREVIOUS_REFERENCE_RATES = {
-    "regular": {7: (399, 600), 15: (699, 1100), 30: (1199, 1800)},
+    "regular": {7: (399, 450, 600), 15: (699, 1100), 30: (1199, 1800)},
     "vip": {7: (1250, 999, 1500), 15: (2300, 1899, 2750), 30: (3600, 2999, 4200)},
     "vvip": {7: (1750, 1399), 15: (3200, 2599), 30: (4900, 3999)},
     "agency-diamond": {30: (10999, 16500)},
@@ -32,7 +32,7 @@ PLANS = (
         "regular",
         "Regular",
         "Get listed in your city or neighbourhood with a standard directory profile.",
-        ((7, 450), (15, 900), (30, 1500)),
+        ((7, 500), (15, 900), (30, 1500)),
     ),
     (
         "vip",

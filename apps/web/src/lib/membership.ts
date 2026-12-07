@@ -38,6 +38,6 @@ export function membershipHref(path: "/checkout" | "/onboarding" | "/auth/login"
   return `${path}?${params}`;
 }
 
-export function membershipAmount(rate: MembershipRate) {
+export function membershipAmount(rate: Pick<MembershipRate, "currency" | "amount">) {
   return `${rate.currency} ${Number(rate.amount).toLocaleString("en-KE", { maximumFractionDigits: 2 })}`;
 }

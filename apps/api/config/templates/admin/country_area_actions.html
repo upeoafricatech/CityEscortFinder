@@ -1,0 +1,18 @@
+<div class="country-place-actions">
+  {% if row.edit_url %}
+    <a class="country-icon country-icon-edit" href="{{ row.edit_url }}" aria-label="Edit {{ row.object.name }}" title="Edit {{ row.object.name }}">{% include "admin/country_action_icon.html" with icon="edit" %}</a>
+    <form method="post" action="{{ update_url }}" class="country-review">
+      {% csrf_token %}
+      {% include "admin/country_place_context.html" %}
+      <input type="hidden" name="area" value="{{ row.object.pk }}">
+      {% if row.object.approved %}
+        <button class="country-icon country-icon-reject" type="submit" name="action" value="reject" aria-label="Reject {{ row.object.name }}" title="Reject {{ row.object.name }}">{% include "admin/country_action_icon.html" with icon="reject" %}</button>
+      {% else %}
+        <button class="country-icon country-icon-approve" type="submit" name="action" value="approve" aria-label="Approve {{ row.object.name }}" title="Approve {{ row.object.name }}">{% include "admin/country_action_icon.html" with icon="approve" %}</button>
+      {% endif %}
+    </form>
+  {% endif %}
+  {% if row.can_delete %}
+    {% include "admin/country_place_delete.html" with name=row.object.name area=row.object %}
+  {% endif %}
+</div>

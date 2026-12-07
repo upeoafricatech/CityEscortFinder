@@ -1,0 +1,21 @@
+.featured-agencies { margin-bottom: 1.15rem; }
+.featured-agencies-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.featured-agencies-heading h2,.agency-page h2 { margin-block: .55rem; font-size: 1.1rem; }
+.featured-agencies-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 13rem),1fr)); gap: .65rem; }
+.featured-agency { overflow: hidden; border: 1px solid var(--border); background: var(--ink); }
+.featured-agency-link { display: block; color: var(--text); }
+.featured-agency-link:hover { color: var(--accent); }
+.featured-agency-roster { display: flex; gap: .2rem; aspect-ratio: 3 / 1.25; background: var(--secondary); }
+.featured-agency-roster > div { position: relative; display: grid; flex: 1; place-items: center; min-width: 0; }
+.featured-agency-roster img { object-fit: cover; object-position: center 28%; }
+.featured-agency-copy { padding: .55rem .65rem .65rem; }
+.featured-agency-copy h3, .featured-agency-copy p { margin: 0 0 .2rem; }
+.featured-agency-copy h3 { display: flex; justify-content: space-between; gap: .25rem; font-size: .95rem; }
+.featured-agency-copy p, .agency-page-header p { display: flex; align-items: center; gap: .3rem; }
+.featured-agency-copy :is(p, span) { color: var(--muted); font-size: .8rem; }
+.agency-page { display: grid; gap: .85rem; }
+.agency-page-header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: .65rem; padding: clamp(.9rem, 3vw, 1.55rem); border: 1px solid var(--border); background: var(--secondary); }
+.agency-page-header p { margin: .25rem 0; }
+.agency-page-header h1 { margin: 0; overflow-wrap: anywhere; }
+.agency-page-about { max-width: 68ch; margin: 0; }
+.agency-roster-total { margin-inline-start: .35rem; color: var(--muted); font-size: .9rem; }

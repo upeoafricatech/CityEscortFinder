@@ -1,0 +1,291 @@
+.owner-console:is(
+  .model-country, .model-region, .model-city, .model-area, .model-massageagency,
+  .model-membershipplan, .model-subscription, .model-membershipreceipt,
+  .model-user, .model-listingonboarding, .model-group, .model-listingservice
+) {
+  &.change-list #content > h1 { padding-right: 12rem; }
+
+  & .owner-sheet-search {
+    display: flex;
+    align-items: center;
+    height: 38px;
+    border: 1px solid var(--o-line);
+    border-radius: 4px;
+    background: var(--o-card);
+  }
+
+  & .owner-sheet-search button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 4px;
+    padding: 0;
+    background: transparent;
+    color: var(--o-title);
+    cursor: pointer;
+  }
+
+  & .owner-sheet-search svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+  }
+
+  & .owner-sheet-search input[type="search"] {
+    width: 10rem;
+    height: 34px;
+    margin: 0 .35rem 0 0;
+    border: 0;
+    padding: 0 .35rem;
+    background: var(--o-card);
+    color: var(--o-title);
+    font-size: 13px;
+  }
+
+  & .owner-sheet-tools a.owner-sheet-add:any-link {
+    border: 0;
+    background: #be185d;
+    color: #fff;
+  }
+
+  & .owner-sheet-tools a.owner-sheet-add:hover { background: #9d1249; }
+
+  & #result_list thead th { height: 2.75rem; padding-block: 0; }
+  & #result_list thead th.sorted .text { padding-right: 0; }
+  & #result_list th[aria-sort="ascending"] a::after { content: " ↑"; }
+  & #result_list th[aria-sort="descending"] a::after { content: " ↓"; }
+  & #result_list .owner-sheet-manage { text-align: right; white-space: nowrap; }
+
+  & #result_list .owner-sheet-manage :is(a.owner-sheet-edit:any-link, button.owner-sheet-delete),
+  & .owner-sheet-dialog-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    border: 0;
+    border-radius: 4px;
+    padding: 0 .8rem;
+    background: #405189;
+    color: #fff;
+    font: 600 12px var(--oc-font);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  & #result_list .owner-sheet-manage button.owner-sheet-delete,
+  & .owner-sheet-dialog-actions button[type="submit"] { background: #f06548; }
+
+  & #result_list .owner-sheet-manage button.owner-sheet-delete { margin-inline-start: .25rem; }
+  & .owner-sheet-manage :is(a, button):hover { filter: brightness(.9); }
+
+  & #owner-sheet-delete {
+    width: min(24rem, calc(100vw - 2rem));
+    border: 0;
+    border-radius: 4px;
+    padding: 1.15rem 1.2rem;
+    background: var(--o-card);
+    color: var(--o-title);
+    box-shadow: var(--oc-shadow);
+  }
+
+  & #owner-sheet-delete::backdrop { background: rgba(22, 16, 24, .45); }
+  & #owner-sheet-delete h2 { margin: 0 0 .5rem; color: inherit; font-size: 16px; }
+  & #owner-sheet-delete p { margin: 0 0 1rem; color: inherit; font-size: 13px; }
+  & .owner-sheet-dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; }
+  & .owner-sheet-dialog-actions button[type="button"] { background: var(--o-head); color: var(--o-title); }
+
+  &.change-form #content > :is(h1, h2) { padding-right: 0; }
+
+  & .owner-sheet-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(16rem, .72fr);
+    align-items: start;
+    gap: 1.15rem;
+  }
+
+  & .owner-sheet-editor.is-single { grid-template-columns: minmax(0, 1fr); }
+  & #content form .owner-sheet-editor fieldset.module { min-width: 0; }
+  & #content form .owner-sheet-editor .form-row:not(tr) { border-bottom: 0; }
+
+  & #content form .owner-sheet-editor .aligned .flex-container:not(.checkbox-row) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: .28rem;
+  }
+
+  & #content form .owner-sheet-editor .aligned .flex-container:not(.checkbox-row) > label {
+    width: auto;
+    max-width: none;
+    flex: none;
+    padding: 0;
+    font-weight: 600;
+  }
+
+  & #content form .owner-sheet-editor .aligned :is(.help, .helptext, .readonly) {
+    margin-left: 0;
+    padding: 0;
+    font-size: 13px;
+  }
+
+  & .owner-sheet-editor .select2-container { max-width: 100%; }
+
+  & .owner-sheet-editor .select2-container .select2-selection--single {
+    height: 38px;
+    border-color: var(--oc-line);
+    border-radius: 4px;
+    background: var(--oc-card);
+  }
+
+  & .owner-sheet-editor .select2-container .select2-selection__rendered {
+    color: var(--oc-ink);
+    line-height: 36px;
+  }
+
+  & .owner-sheet-editor .select2-container .select2-selection__arrow { height: 36px; }
+
+  & .owner-sheet-editor .select2-container:is(.select2-container--focus, .select2-container--open) .select2-selection--single {
+    border-color: var(--oc-link);
+  }
+
+  & #content form .owner-sheet-editor .aligned .checkbox-row {
+    flex-direction: row;
+    align-items: center;
+    min-height: 38px;
+  }
+
+  & #content form .owner-sheet-editor .checkbox-row input[type="checkbox"] {
+    display: inline-flex;
+    align-items: center;
+    appearance: none;
+    width: 32px;
+    height: 18px;
+    border: 1px solid var(--oc-help);
+    border-radius: 10px;
+    padding: 2px;
+    background: var(--oc-head);
+    color: var(--oc-help);
+    cursor: pointer;
+  }
+
+  & .owner-sheet-editor .checkbox-row input[type="checkbox"]::before {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  & #content form .owner-sheet-editor .checkbox-row input[type="checkbox"]:checked {
+    justify-content: end;
+    border-color: #405189;
+    background: #405189;
+    color: #fff;
+  }
+
+  & #content form .owner-sheet-editor .checkbox-row input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--oc-link);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 980px) {
+    & .owner-sheet-editor { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @media (max-width: 640px) {
+    &.change-list #content > h1 { padding-right: 0; }
+    &.change-list .owner-sheet-tools { position: static; justify-content: flex-end; margin-bottom: .75rem; }
+  }
+}
+
+.owner-console.model-listingservice {
+  & .service-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+    margin-bottom: .75rem;
+  }
+
+  & .service-search {
+    position: relative;
+    flex: 1 1 13rem;
+    min-width: 0;
+    max-width: 28rem;
+  }
+
+  & .service-filters :is(input[type="search"], select, .service-apply) {
+    box-sizing: border-box;
+    min-height: 44px;
+    margin: 0;
+    border: 1px solid var(--o-line);
+    border-radius: 4px;
+    padding: 0 .75rem;
+    background: var(--o-card);
+    color: var(--o-title);
+    font: 400 13px var(--oc-font);
+  }
+
+  & .service-search input[type="search"] {
+    width: 100%;
+    padding-inline-start: 2.9rem;
+    font-size: 12px;
+  }
+
+  & .service-search input::placeholder { color: var(--o-title); opacity: .8; }
+
+  & .service-search button {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    border: 0;
+    border-radius: 4px;
+    padding: 0;
+    background: transparent;
+    color: var(--o-link);
+    cursor: pointer;
+  }
+
+  & .service-filters .service-apply { font-weight: 500; cursor: pointer; }
+  & .service-filters button:is(:hover, :active) { background: var(--o-head); }
+  & #content :is(.service-filters, .owner-sheet-results, form) :focus-visible {
+    outline: 2px solid var(--oc-link);
+    outline-offset: 2px;
+  }
+
+  & .service-status {
+    display: inline-flex;
+    gap: .4rem;
+    align-items: center;
+    border-radius: 4px;
+    padding: .16rem .5rem;
+    background: var(--o-head);
+    color: var(--o-title);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  & .service-status::before {
+    content: "";
+    width: .4rem;
+    height: .4rem;
+    border-radius: 50%;
+    background: var(--oc-help);
+  }
+
+  & .service-status.is-active::before { background: var(--oc-save); }
+  &.change-form #listingservice_form { max-width: 36rem; }
+  & #listingservice_form .submit-row { justify-content: flex-start; }
+
+  @media (max-width: 640px) {
+    & .service-search { flex-basis: 100%; max-width: none; }
+    & #content #result_list .owner-sheet-manage :is(a.owner-sheet-edit:any-link, button.owner-sheet-delete),
+    & #listingservice_form .submit-row input[name="_save"] { min-height: 44px; }
+  }
+}

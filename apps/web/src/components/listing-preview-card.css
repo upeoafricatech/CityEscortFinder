@@ -13,3 +13,9 @@
 .listing-preview-copy p { display: flex; gap: .35rem; align-items: start; margin: 0; color: var(--muted); font-size: .81rem; }
 .listing-preview-copy svg { flex: none; margin-top: .1rem; }
 .listing-preview-copy .listing-preview-verified { color: var(--accent); font-weight: 700; }
+
+.listing-preview-contact { display:flex; align-items:center; flex-wrap:wrap; gap:.35rem; margin-top:.25rem; font-size:.79rem; }
+.listing-preview-contact > span { margin-inline-start:.2rem; font-variant-numeric:tabular-nums; }
+.listing-preview-contact a { display:grid; place-items:center; width:2rem; height:2rem; border:1px solid var(--border); border-radius:.4rem; }
+.listing-preview-contact a[href^="https://wa.me/"] { background:#25d366; color:#102b1b; border-color:transparent; }
+.listing-preview-contact a:hover { border-color:currentColor; }

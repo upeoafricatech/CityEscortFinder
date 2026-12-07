@@ -10,8 +10,17 @@ from django.views.decorators.http import require_safe
 from drf_spectacular.views import SpectacularAPIView
 from rest_framework.permissions import AllowAny
 
-from apps.announcements.views import AnnouncementList
-from apps.locations.agencies import MassageAgencyList
+from apps.announcements.views import (
+    AnnouncementList,
+    DashboardInbox,
+    MarkDashboardNoticeRead,
+)
+from apps.locations.agencies import (
+    FeaturedAgencies,
+    MassageAgencyDetail,
+    MassageAgencyList,
+)
+from apps.locations.agency_workspace import AgencyWorkspace
 from apps.locations.views import LocationAddition, LocationCatalog, LocationList
 from apps.profiles.photos import OwnerPhotoDetail, OwnerPhotoList, public_photo_file
 from apps.profiles.services import ListingServiceCatalog
@@ -22,14 +31,25 @@ from apps.profiles.videos import (
     public_video_file,
 )
 from apps.profiles.views import (
+    ClaimMembershipBonus,
     FeaturedProfileList,
     ProfileDetail,
+    ProfileDetailBySlug,
     ProfileDraft,
     ProfileList,
     ProfileReport,
     ProfileSubmit,
+    SubmitProfileReview,
 )
-from apps.subscriptions.views import PricingList, PricingPreviewList
+from apps.subscriptions.checkout import MyTillCheckout
+from apps.subscriptions.daraja_callback import daraja_sandbox_callback
+from apps.subscriptions.views import (
+    MyBillingPreferences,
+    MyMembershipReceiptPDF,
+    MyMembershipReceipts,
+    PricingList,
+    PricingPreviewList,
+)
 
 
 @require_safe
@@ -76,9 +96,29 @@ urlpatterns = [
         name="owner-video-delete",
     ),
     path("api/v1/announcements/", AnnouncementList.as_view(), name="announcements"),
+    path("api/v1/notifications/", DashboardInbox.as_view(), name="dashboard-notifications"),
+    path("api/v1/notifications/<str:kind>/<int:pk>/read/", MarkDashboardNoticeRead.as_view(), name="read-dashboard-notification"),
     path("api/v1/pricing/", PricingList.as_view(), name="pricing"),
+    path("api/v1/billing/daraja/sandbox/callback/<uuid:payment_id>/", daraja_sandbox_callback, name="daraja-sandbox-callback"),
+    path("api/v1/billing/me/mpesa-till/", MyTillCheckout.as_view(), name="my-mpesa-till"),
+    path("api/v1/billing/me/preferences/", MyBillingPreferences.as_view(), name="my-billing-preferences"),
+    path("api/v1/billing/me/receipts/", MyMembershipReceipts.as_view(), name="my-membership-receipts"),
+    path("api/v1/billing/me/receipts/<int:pk>/pdf/", MyMembershipReceiptPDF.as_view(), name="my-membership-receipt-pdf"),
     path(
         "api/v1/massage-agencies/", MassageAgencyList.as_view(), name="massage-agencies"
+    ),
+    path(
+        "api/v1/massage-agencies/featured/",
+        FeaturedAgencies.as_view(),
+        name="featured-agencies",
+    ),
+    path(
+        "api/v1/massage-agencies/<int:pk>/",
+        MassageAgencyDetail.as_view(),
+        name="agency-detail",
+    ),
+    path(
+        "api/v1/agency-workspace/", AgencyWorkspace.as_view(), name="agency-workspace"
     ),
     path("api/v1/locations/", LocationList.as_view(), name="locations"),
     path(
@@ -90,6 +130,7 @@ urlpatterns = [
         name="location-addition",
     ),
     path("api/v1/profile/me/", ProfileDraft.as_view(), name="profile-draft"),
+    path("api/v1/profile/me/membership-bonus/", ClaimMembershipBonus.as_view(), name="claim-membership-bonus"),
     path("api/v1/profile/me/submit/", ProfileSubmit.as_view(), name="profile-submit"),
     path("api/v1/profiles/", ProfileList.as_view(), name="profiles"),
     path(
@@ -99,9 +140,19 @@ urlpatterns = [
     ),
     path("api/v1/profiles/<uuid:pk>/", ProfileDetail.as_view(), name="profile-detail"),
     path(
+        "api/v1/profiles/by-slug/<str:slug>/",
+        ProfileDetailBySlug.as_view(),
+        name="profile-detail-by-slug",
+    ),
+    path(
         "api/v1/profiles/<uuid:pk>/report/",
         ProfileReport.as_view(),
         name="profile-report",
+    ),
+    path(
+        "api/v1/profiles/<uuid:pk>/reviews/",
+        SubmitProfileReview.as_view(),
+        name="profile-review-submit",
     ),
     path(
         "api/v1/schema/",

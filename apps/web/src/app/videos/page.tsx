@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Video } from "lucide-react";
 import { publicRead } from "@/lib/public-api";
+import { publicProfileHref } from "@/lib/profile-links";
 
 export const metadata: Metadata = { title: "Escort Videos", alternates: { canonical: "/videos" } };
 
 type VideoPage = {
   next: string | null;
   previous: string | null;
-  results: { id: string; title: string; profile_id: string; display_name: string; city: string }[];
+  results: { id: string; title: string; profile_id: string; profile_slug?: string | null; display_name: string; city: string }[];
 };
 
 export default async function Videos({ searchParams }: {
@@ -29,12 +30,12 @@ export default async function Videos({ searchParams }: {
         {list.results.map((clip) => <article className="panel stack video-card" key={clip.id}>
           <video controls playsInline preload="none" src={`/api/v1/videos/${clip.id}/file/`} aria-label={clip.title} />
           <h2>{clip.title}</h2>
-          <Link href={`/discover/${clip.profile_id}`} className="text-link">{clip.display_name}</Link>
+          <Link href={publicProfileHref({ id: clip.profile_id, slug: clip.profile_slug })} className="text-link">{clip.display_name}</Link>
           <p>{clip.city}</p>
         </article>)}
       </div> : <section className="empty-state">
         <h2>{!list && current > 1 ? "Page unavailable" : !list ? "Videos temporarily unavailable" : "No public videos yet"}</h2>
-        <Link href={current > 1 ? "/videos" : "/discover"} className="text-link">{current > 1 ? "Back to videos" : "Browse escorts"}</Link>
+        <Link href={current > 1 ? "/videos" : "/escorts"} className="text-link">{current > 1 ? "Back to videos" : "Browse escorts"}</Link>
       </section>}
       {(list?.previous || list?.next) && <nav className="pagination" aria-label="Video pages">
         {list.previous && <Link className="button button-secondary" href={`/videos?page=${current - 1}`}>Previous page</Link>}

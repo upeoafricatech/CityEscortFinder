@@ -1,0 +1,15 @@
+{% extends "admin/owner_sheet_change_list.html" %}
+{% load static %}
+
+{% block responsive %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'owner/subscriptions.css' %}?v=4">
+{% endblock %}
+
+{% block search %}
+  <nav class="subscription-states" aria-label="Subscription status">
+    {% for choice in subscription_states %}
+      <a href="{{ choice.query_string }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.display }}</a>
+    {% endfor %}
+  </nav>
+{% endblock %}

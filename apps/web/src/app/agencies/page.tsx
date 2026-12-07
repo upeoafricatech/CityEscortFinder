@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Building2, ExternalLink, MapPin } from "lucide-react";
-import type { City } from "@/lib/api";
+import type { PublicAgency } from "@/lib/api";
 import { publicRead } from "@/lib/public-api";
 
 export const metadata: Metadata = {
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 type AgencyPage = {
   next: string | null;
   previous: string | null;
-  results: { id: number; name: string; description: string; website: string; city: City }[];
+  results: PublicAgency[];
 };
 
 export default async function Agencies({ searchParams }: {
@@ -31,7 +31,7 @@ export default async function Agencies({ searchParams }: {
     </header>
     {list?.results.length ? <div className="editorial-grid">
       {list.results.map(({ id, name, description, website, city }) => <article key={id} className="panel stack">
-        <h2>{name}</h2>
+        <h2><Link href={`/agencies/${id}`}>{name}</Link></h2>
         <p className="editorial-location"><MapPin size={16} aria-hidden />{city.name}, {city.country}</p>
         {description && <p>{description}</p>}
         {website && <a className="text-link" href={website}>Visit agency website <ExternalLink size={15} aria-hidden /></a>}

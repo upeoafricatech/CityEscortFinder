@@ -1,0 +1,3 @@
+<button class="country-icon country-icon-delete" type="button" aria-label="{{ action_label|default:'Delete' }} {{ name }}" title="{{ action_label|default:'Delete' }} {{ name }}"
+        data-place-delete-kind="{{ kind }}" data-place-name="{{ name }}"
+        data-place-location="{{ location.pk }}" data-place-area="{{ area.pk }}">{% include "admin/country_action_icon.html" with icon="delete" %}</button>

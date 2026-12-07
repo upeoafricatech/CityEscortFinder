@@ -1,0 +1,127 @@
+{% extends "admin/change_list.html" %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const search = document.querySelector(".listing-search");
+      if (search) {
+        const toggle = search.querySelector("button");
+        const field = search.querySelector("input");
+        toggle.addEventListener("click", () => {
+          if (!search.classList.contains("is-open")) {
+            search.classList.add("is-open");
+            field.focus();
+            return;
+          }
+          if (field.value.trim()) search.requestSubmit();
+          else search.classList.remove("is-open");
+        });
+        field.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") search.classList.remove("is-open");
+        });
+      }
+      const dialog = document.getElementById("listing-delete");
+      if (!dialog) return;
+      const submit = document.getElementById("listing-delete-submit");
+      const name = document.getElementById("listing-delete-name");
+      document.querySelectorAll("[data-delete-listing]").forEach((button) => {
+        button.addEventListener("click", () => {
+          submit.formAction = button.dataset.deleteListing;
+          name.textContent = button.dataset.deleteTitle;
+          dialog.showModal();
+        });
+      });
+      document.getElementById("listing-delete-cancel").addEventListener("click", () => dialog.close());
+    });
+  </script>
+{% endblock %}
+
+{% block search %}{% endblock %}
+{% block filters %}{% endblock %}
+{% block object-tools %}
+  <div class="listing-tools">
+    <form class="listing-search{% if cl.query %} is-open{% endif %}" method="get" role="search">
+      <button type="button" aria-label="{{ search_label }}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16.5 20 20.5"/></svg>
+      </button>
+      <input type="search" name="q" value="{{ cl.query }}" aria-label="{{ search_label }}" placeholder="Search">
+    </form>
+    {% if create_url %}
+      <a class="listing-create" href="{{ create_url }}">{{ create_label }}</a>
+    {% endif %}
+  </div>
+{% endblock %}
+
+{% block result_list %}
+  <div class="listing-sheet">
+    <table class="listing-table">
+      <thead>
+        <tr class="listing-columns">
+          {% for column in columns %}<th>{{ column }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in rows %}
+          {% if queue == "photo" or queue == "video" %}
+            <tr>
+              <td class="listing-preview-cell">
+                {% if queue == "photo" %}
+                  <a href="{% url 'admin:profiles_profilephoto_change' item.pk %}" aria-label="Review photo for {{ item.profile }}"><img src="{% url 'admin:profile-photo-preview' item.pk %}" alt=""></a>
+                {% else %}
+                  <video controls preload="none" aria-label="Preview video for {{ item.profile }}" src="{% url 'admin:profile-video-preview' item.pk %}"></video>
+                {% endif %}
+              </td>
+              <td>
+                <strong>{{ item.profile }}</strong>
+                <span>{{ item.title|default:item.get_kind_display }}</span>
+              </td>
+              <td>{{ item.get_status_display }}</td>
+              <td>{{ item.created_at|date:"d M Y" }}</td>
+              <td class="listing-manage">
+                {% if can_review and queue == "photo" %}
+                  <button type="submit" class="is-approve" form="changelist-form" formmethod="post" formaction="{% url 'admin:profile-photo-review' item.pk %}" name="status" value="approved" {% if item.status == "approved" %}disabled{% endif %}>Approve</button>
+                  <button type="submit" class="is-reject" form="changelist-form" formmethod="post" formaction="{% url 'admin:profile-photo-review' item.pk %}" name="status" value="rejected" {% if item.status == "rejected" %}disabled{% endif %}>Reject</button>
+                {% elif can_review %}
+                  <button type="submit" class="is-approve" form="changelist-form" formmethod="post" formaction="{% url 'admin:profile-video-review' item.pk %}" name="status" value="approved" {% if item.status == "approved" %}disabled{% endif %}>Approve</button>
+                  <button type="submit" class="is-reject" form="changelist-form" formmethod="post" formaction="{% url 'admin:profile-video-review' item.pk %}" name="status" value="rejected" {% if item.status == "rejected" %}disabled{% endif %}>Reject</button>
+                {% endif %}
+              </td>
+            </tr>
+          {% elif queue == "service" %}
+            <tr>
+              <td><a href="{% url 'admin:profiles_listingservice_change' item.pk %}">{{ item.name }}</a></td>
+              <td>{% if item.active %}Active{% else %}Inactive{% endif %}</td>
+              <td class="listing-manage">
+                <a class="is-edit" href="{% url 'admin:profiles_listingservice_change' item.pk %}">Edit</a>
+                {% if can_delete %}
+                  <button type="button" class="is-delete" data-delete-listing="{% url 'admin:profiles_listingservice_delete' item.pk %}" data-delete-title="{{ item.name }}">Delete</button>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr>
+              <td>{{ item.profile|default:"Removed listing" }}</td>
+              <td>{{ item.get_reason_display }}</td>
+              <td>{{ item.created_at|date:"d M Y, H:i" }}</td>
+            </tr>
+          {% endif %}
+        {% empty %}
+          <tr><td class="listing-empty" colspan="{{ columns|length }}">{{ empty }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if can_delete %}
+    <dialog id="listing-delete" class="listing-dialog">
+      <h2>Delete this service?</h2>
+      <p><strong id="listing-delete-name"></strong> will be removed. Are you sure? This cannot be undone.</p>
+      <div class="listing-dialog-actions">
+        <button type="button" id="listing-delete-cancel">Cancel</button>
+        <button type="submit" id="listing-delete-submit" form="changelist-form" formmethod="post" name="_sheet_delete" value="1">Delete</button>
+      </div>
+    </dialog>
+  {% endif %}
+{% endblock %}
+
+{% block pagination %}{% if cl.result_count %}{{ block.super }}{% endif %}{% endblock %}

@@ -1,0 +1,37 @@
+.onboarding-plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .8rem; }
+.onboarding-plan-card { display: grid; grid-template-rows: auto auto 1fr auto auto; gap: .75rem; align-content: start; padding: clamp(.9rem, 1.45vw, 1.3rem); border: 1px solid var(--border); border-radius: .9rem; background: var(--surface); }
+.onboarding-plan-card:only-child { max-width: 30rem; }
+.onboarding-plan-card:is([data-selected="true"], [data-featured="true"]) {
+  --tier-muted: #f1ddeb;
+  --tier-rule: #8e698b;
+  border-color: var(--tier-rule);
+  color: #fff;
+  background: #351740;
+}
+.onboarding-plan-card[data-selected="true"] { border-color: #aa3d70; box-shadow: 0 0 0 1px #aa3d70; background: #642049; }
+.onboarding-plan-card:is([data-selected="true"], [data-featured="true"]) :is(p, .onboarding-plan-price strong, .onboarding-plan-choice, li svg, h2 svg, h3 svg) { color: var(--tier-muted); }
+.onboarding-plan-card:is([data-selected="true"], [data-featured="true"]) .onboarding-plan-choice { border-color: var(--tier-rule); }
+.onboarding-plan-card:is([data-selected="true"], [data-featured="true"]) :focus-visible { outline-color: #fff; }
+.onboarding-plan-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .4rem; }
+.onboarding-plan-heading :is(h2, h3) { display: flex; align-items: center; gap: .5rem; font-size: 1.12rem; }
+.onboarding-plan-heading :is(h2, h3) svg { color: var(--accent); flex: none; }
+.onboarding-plan-heading > span { padding: .18rem .48rem; border-radius: .35rem; color: #30152e; background: #f5b8dc; font-size: .7rem; font-weight: 780; }
+.onboarding-plan-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .35rem; font-variant-numeric: tabular-nums; }
+.onboarding-plan-price strong { color: var(--text); font-size: clamp(1.32rem, 1rem + .8vw, 1.8rem); white-space: nowrap; letter-spacing: -.035em; }
+.onboarding-plan-choice { display: flex; align-items: center; gap: .5rem; min-height: 2.7rem; padding: .45rem .6rem; border: 1px solid var(--border); border-radius: .45rem; cursor: pointer; }
+.onboarding-plan-choice:has(:checked) { border-color: var(--accent); color: var(--accent); }
+.onboarding-plan-choice input { width: 1rem; height: 1rem; accent-color: var(--brand-primary); }
+.onboarding-plan-card > ul { display: grid; gap: .45rem; list-style: none; margin: 0; padding: .75rem 0 0; border-top: 1px solid var(--tier-rule, var(--border)); font-size: .8rem; }
+.onboarding-plan-card > ul li { display: flex; align-items: start; gap: .42rem; }
+.onboarding-plan-card > ul li svg { flex: none; color: var(--accent); margin-top: .15rem; }
+.onboarding-plan-card .membership-perks { font-size: .8rem; }
+@supports (grid-template-rows: subgrid) {
+  .onboarding-plan-card { grid-row: span 6; grid-template-rows: subgrid; }
+  .onboarding-plan-heading { grid-row: 1; }
+  .onboarding-plan-price { grid-row: 2; }
+  .onboarding-plan-card > p:not(.onboarding-plan-price) { grid-row: 3; }
+  .onboarding-plan-choice { grid-row: 4; }
+  .onboarding-plan-card > ul { grid-row: 5; }
+  .onboarding-plan-card .membership-perks { grid-row: 6; }
+}
+.onboarding-plan-choice:is(a) { justify-content: space-between; font-weight: 650; }

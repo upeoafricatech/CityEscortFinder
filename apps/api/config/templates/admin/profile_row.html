@@ -1,0 +1,9 @@
+<div class="profile-name">
+  <button type="button" class="profile-toggle" data-profile-id="{{ profile_id }}" aria-expanded="false" aria-controls="profile-detail-{{ profile_id }}" aria-label="Show {{ name }}">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>
+  </button>
+  <a href="{{ change_url }}">{{ name }}</a>
+  {% if new_account %}<span class="profile-media-badge profile-new-badge">New!</span>{% endif %}
+  <span class="profile-media-badge" data-pending-media{% if new_account or not pending_media %} hidden{% endif %}>Media pending</span>
+</div>
+<template class="profile-detail-template">{{ summary }}</template>

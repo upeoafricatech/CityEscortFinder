@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Building2, Check, Images, MapPin, Pencil, Phone, Plus, ShieldCheck, UserRound } from "lucide-react";
-import { ApiError, errorMessage, genders, request, write, type Area, type City, type Draft, type Gender, type LocationCatalog, type MembershipPlan, type OnboardingSetup, type Session } from "@/lib/api";
-import { membershipAmount, membershipBenefits, membershipHref, membershipMarkets, type MembershipSelection } from "@/lib/membership";
+import { ArrowLeft, ArrowRight, Building2, Check, Images, MapPin, Pencil, Phone, Plus, ShieldCheck, UserRound, X } from "lucide-react";
+import { ApiError, errorMessage, genders, languageLevels, listingGenderChoices, request, write, type Area, type City, type Draft, type Gender, type LocationCatalog, type MembershipPlan, type OnboardingSetup, type Session, type SpokenLanguage } from "@/lib/api";
+import { membershipAmount, membershipHref, membershipMarkets, type MembershipSelection } from "@/lib/membership";
 import { MembershipOptions } from "./membership-options";
-import { MembershipPerks, MembershipTierIcon } from "./membership-perks";
+import { MembershipPlanCard } from "./membership-plan-card";
 import { LocationPicker } from "./location-picker";
 import { ListingServices } from "./listing-services";
 import { OnboardingMedia } from "./onboarding-media";
@@ -27,8 +27,6 @@ const sectionIcons = [null, UserRound, MapPin, Pencil, Images, null, Phone];
 const orientations = ["Straight", "Gay", "Lesbian", "Bisexual", "Pansexual", "Asexual", "Another orientation", "Prefer not to say"];
 const locationLabels = { city: "city or town", location: "location", neighbourhood: "neighbourhood", nearby: "nearby neighbourhood" };
 const locationExamples = { city: "e.g. Mombasa", location: "e.g. Bamburi", neighbourhood: "e.g. Kiembeni", nearby: "e.g. Vescon" };
-const callingCodes = { KE: "+254", TZ: "+255", UG: "+256", ZA: "+27" };
-const genderChoices: Gender[] = ["woman", "man", "couple", "gay", "transgender"];
 type Option = { value: string; label: string };
 type LocationLevel = keyof typeof locationLabels;
 const profileDefaults = {
@@ -37,7 +35,9 @@ const profileDefaults = {
   publication_preferences_confirmed: false,
   paused: true,
   contact_phone: "", share_contact: false, declared_age: null as number | null, orientation: "", share_demographics: false,
+  contact_email: "", share_viber: false,
   services: [] as Draft["services"], meeting_preferences: ["incall", "outcall"] as Draft["meeting_preferences"],
+  languages: [] as Draft["languages"],
   video_uploads_enabled: false, age_verified_at: null as Draft["age_verified_at"], identity_verified_at: null as Draft["identity_verified_at"],
   nearby_areas: [] as Draft["nearby_areas"], additional_cities: [] as Draft["additional_cities"],
 };
@@ -71,7 +71,7 @@ export function Onboarding(props: Props) {
           </header>
           <section className="wrap onboarding-empty">
             <h1>Set up your listing</h1>
-            {state === "guest" ? <><p>Sign in to start or resume your private draft.</p><div className="hero-actions">
+            {state === "guest" ? <><p className="onboarding-guide">Sign in to start or resume your private draft.</p><div className="hero-actions">
               <Link className="button button-primary" href={props.initialSelection ? membershipHref("/auth/login", props.initialSelection) : "/auth/login"}>Sign in</Link>
               <Link className="button button-secondary" href={props.initialSelection ? membershipHref("/auth/register", props.initialSelection) : "/auth/register"}>Create an account</Link>
             </div></> : <p role="status">{state === "error" ? "Your draft couldn’t load. Refresh to try again." : "Loading your draft…"}</p>}
@@ -90,7 +90,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
   const [draft, setDraft] = useState(() => {
     if (editStep !== null) return { ...setup, step: editStep };
     if (edit === "listing" && setup.step === 5) return { ...setup, step: 1 };
-    const initialPlan = setup.step === 0 && plans.find((plan) => plan.slug === initialSelection?.plan);
+    const initialPlan = !setup.listing_kind_locked && setup.step === 0 && plans.find((plan) => plan.slug === initialSelection?.plan);
     return initialPlan ? { ...setup, kind: initialPlan.audience } : setup;
   });
   const [furthestStep, setFurthestStep] = useState(Math.max(steps.indexOf(setup.step), editStep === null ? 0 : steps.indexOf(editStep)));
@@ -101,8 +101,8 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
       ? profile.meeting_preferences : profileDefaults.meeting_preferences,
   }));
   const [publicationChoices, setPublicationChoices] = useState(() => profile?.publication_preferences_confirmed
-    ? { consent: profile.publication_consent, showAge: profile.show_age, shareContact: profile.share_contact, visible: !profile.paused }
-    : { consent: true, showAge: true, shareContact: true, visible: true });
+    ? { consent: profile.publication_consent, shareContact: profile.share_contact, shareViber: profile.share_viber ?? false }
+    : { consent: true, shareContact: true, shareViber: false });
   const [selection, setSelection] = useState(setup.selected_plan ?? initialSelection);
   const [emailNotice, setEmailNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -115,31 +115,49 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
   const blocked = busy || addingBusy || mediaBusy || servicesBusy;
   const [locationNotice, setLocationNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const catalogRefresh = useRef<AbortController | null>(null);
   const agency = draft.kind === "organisation";
-  const city = catalog?.cities.find(({ id }) => id === (agency ? draft.agency_city : personal.city));
+  const savedCity = catalog?.cities.find(({ id }) => id === (agency ? draft.agency_city : personal.city));
   const phone = agency ? draft.agency_contact_phone || "" : personal.contact_phone;
-  const [country, setCountry] = useState(setup.country ?? city?.country ?? Object.keys(callingCodes).find((code) =>
-    phone.startsWith(callingCodes[code as keyof typeof callingCodes])) ?? initialSelection?.country ?? "");
+  const [country, setCountry] = useState(() => {
+    const matchingCountries = initialCatalog?.countries.filter(({ calling_code }) =>
+      calling_code && phone.startsWith(calling_code)) ?? [];
+    const inferredCountry = matchingCountries.length === 1 ? matchingCountries[0].code : undefined;
+    return setup.country ?? savedCity?.country ?? inferredCountry ?? initialSelection?.country ?? "";
+  });
+  const previousCountries = useRef<Partial<Record<OnboardingSetup["kind"], string>>>({});
   const [openPicker, setOpenPicker] = useState("");
-  const orderedCountries = Object.keys(callingCodes).flatMap((code) => catalog?.countries.find((item) => item.code === code) ?? []);
-  const countryOptions = orderedCountries.map(({ code, name }) => ({ value: code, label: name }));
-  const prefix = callingCodes[country as keyof typeof callingCodes];
-  const digits = phone.replace(/[ ()-]/g, "");
-  const phoneMatches = !!prefix && digits.startsWith(prefix) && /^[1-9][0-9]{8}$/.test(digits.slice(prefix.length));
   const countryInfo = catalog?.countries.find((item) => item.code === country);
+  const countryOptions = catalog?.countries.map(({ code, name }) => ({ value: code, label: name })) ?? [];
+  const prefix = countryInfo?.calling_code;
+  const digits = phone.replace(/[ ().-]/g, "");
+  const phoneMatches = Boolean(countryInfo) && (digits.startsWith("+")
+    ? /^\+[1-9][0-9]{6,14}$/.test(digits) && (!prefix || digits.startsWith(prefix))
+    : Boolean(prefix) && /^[0-9]{6,17}$/.test(digits));
+  const showPrefix = prefix && (!digits.startsWith("+") || digits.startsWith(prefix));
+  const phoneInput = showPrefix && phone.trimStart().startsWith(prefix) ? phone.trimStart().slice(prefix.length).trimStart() : phone;
+  const city = savedCity?.country === country ? savedCity : undefined;
   const cities = catalog?.cities.filter((item) => item.country === country) ?? [];
+  const cityNameCounts = new Map<string, number>();
+  for (const item of cities) cityNameCounts.set(item.name, (cityNameCounts.get(item.name) ?? 0) + 1);
+  const cityOptions = cities.map(({ id, name, region }) => ({
+    value: id, label: (cityNameCounts.get(name) ?? 0) > 1 ? `${name} · ${region}` : name,
+  }));
   const SectionIcon = draft.step === 4 && agency ? ShieldCheck : sectionIcons[draft.step];
-  const cityLocations = catalog?.areas.filter((item) => item.city === city?.id && !item.parent) ?? [];
-  const savedArea = catalog?.areas.find((item) => item.id === (agency ? draft.agency_area : personal.area));
+  const cityAreas = city ? catalog?.areas.filter((item) => item.city === city.id) ?? [] : [];
+  const cityLocations = cityAreas.filter((item) => !item.parent);
+  const savedArea = cityAreas.find((item) => item.id === (agency ? draft.agency_area : personal.area));
   const selectedLocation = savedArea?.parent ?? savedArea?.id ?? "";
   const selectedNeighbourhood = savedArea?.parent ? savedArea.id : "";
-  const neighbourhoods = catalog?.areas.filter((item) => item.city === city?.id && item.parent === selectedLocation) ?? [];
-  const nearbyOptions = catalog?.areas.filter((item) => item.city === city?.id && item.id !== selectedNeighbourhood
-    && (item.parent === selectedLocation || personal.nearby_areas.includes(item.id))) ?? [];
+  const neighbourhoods = cityAreas.filter((item) => item.parent === selectedLocation);
+  const nearbyOptions = cityAreas.filter((item) => item.id !== selectedNeighbourhood
+    && (item.parent === selectedLocation || personal.nearby_areas.includes(item.id)));
+  const nearbyIds = personal.nearby_areas.filter((id) => id !== savedArea?.id && nearbyOptions.some((area) => area.id === id));
   const stepIndex = steps.indexOf(draft.step);
   const [comparisonMarket, setComparisonMarket] = useState<string | null>(null);
   const market = comparisonMarket ?? city?.country ?? country;
-  const marketName = membershipMarkets.find(({ code }) => code === market)?.name;
+  const marketName = catalog?.countries.find(({ code }) => code === market)?.name
+    ?? membershipMarkets.find(({ code }) => code === market)?.name;
   const comparing = Boolean(city && market !== city.country);
   const rates = plans.flatMap((plan) => plan.audience === draft.kind ? plan.rates
     .filter((rate) => rate.country === market)
@@ -159,8 +177,50 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
     heading.current?.focus();
   }, [draft.step]);
 
+  useEffect(() => {
+    if (draft.step !== 2 && draft.step !== 6) return;
+    function refreshCatalog() {
+      catalogRefresh.current?.abort();
+      const controller = new AbortController();
+      catalogRefresh.current = controller;
+      request<LocationCatalog>("location-catalog/", { signal: controller.signal }).then((latest) => {
+        if (!controller.signal.aborted) setCatalog(latest);
+      }).catch(() => {
+        // The last successful catalogue remains available while the connection recovers.
+      });
+    }
+    function onVisibilityChange() {
+      if (!document.hidden) refreshCatalog();
+    }
+    refreshCatalog();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      catalogRefresh.current?.abort();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [draft.step]);
+
   function update<K extends keyof OnboardingSetup>(field: K, value: OnboardingSetup[K]) {
     setDraft((current) => ({ ...current, [field]: value }));
+  }
+
+  function changeKind(kind: OnboardingSetup["kind"]) {
+    if (draft.kind === kind || draft.listing_kind_locked) return;
+    previousCountries.current[draft.kind] = country;
+    const cityId = kind === "individual" ? personal.city : draft.agency_city;
+    const cityCountry = catalog?.cities.find(({ id }) => id === cityId)?.country;
+    setCountry(previousCountries.current[kind] ?? cityCountry ?? initialSelection?.country ?? "");
+    update("kind", kind);
+    setFurthestStep(0);
+    setMessage("");
+  }
+
+  function goBack(step: number) {
+    update("step", step);
+    setAdding(null);
+    setOpenPicker("");
+    setLocationNotice("");
+    setMessage("");
   }
 
   function choosePublication(choice: keyof typeof publicationChoices, checked: boolean) {
@@ -196,7 +256,8 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
     changeCity("");
     if (agency) update("agency_contact_phone", "");
     else {
-      setPersonal((current) => ({ ...current, contact_phone: "", share_contact: false }));
+      setPersonal((current) => ({ ...current, contact_phone: "", share_contact: false, share_viber: false }));
+      choosePublication("shareViber", false);
       if (personal.publication_preferences_confirmed) choosePublication("shareContact", false);
     }
     setLocationNotice("");
@@ -209,6 +270,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
   }
 
   async function addLocation(level: LocationLevel, name: string) {
+    catalogRefresh.current?.abort();
     setAddingBusy(true);
     try {
       const result = await write<{ city: City; area: Area | null }>("location-catalog/add/", {
@@ -230,10 +292,11 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
       });
       if (result.area) {
         const id = result.area.id;
-        if (level === "nearby") setPersonal((current) => current.nearby_areas.includes(id)
-          || current.nearby_areas.length >= 3 || id === selectedNeighbourhood ? current
-          : { ...current, nearby_areas: [...current.nearby_areas, id] });
-        else changeArea(id, result.area.parent);
+        if (level === "nearby") {
+          if (!nearbyIds.includes(id) && nearbyIds.length < 3 && id !== selectedNeighbourhood) {
+            setPersonal((current) => ({ ...current, nearby_areas: [...nearbyIds, id] }));
+          }
+        } else changeArea(id, result.area.parent);
       } else {
         changeCity(result.city.id, result.city.country);
       }
@@ -269,7 +332,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
       const edit = draft.step;
       if (!agency && ((edit >= 1 && edit <= 3) || edit === 6 || (edit === 4 && confirmPublication))) {
         const patch = edit === 6 ? {
-          ...(prefix && (phoneMatches || !phone) ? { contact_phone: phone, phone_country: country } : {}),
+          ...(countryInfo && (phoneMatches || !phone) ? { contact_phone: phone, phone_country: country } : {}),
           ...(!personal.city ? { city: null, share_contact: false } : {}),
         } : [
           {}, {
@@ -277,13 +340,24 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
             declared_age: personal.declared_age, orientation: personal.orientation,
             ...(personal.orientation !== profile?.orientation ? { share_demographics: false } : {}),
           },
-          { city: personal.city, area: personal.area, nearby_areas: personal.nearby_areas },
-          { introduction: personal.introduction, services: personal.services, meeting_preferences: personal.meeting_preferences },
+          catalog ? {
+            city: city?.id ?? null,
+            area: savedArea?.id ?? null,
+            nearby_areas: nearbyIds,
+          } : {},
+          {
+            introduction: personal.introduction, services: personal.services, meeting_preferences: personal.meeting_preferences,
+            languages: (personal.languages ?? []).filter(({ name }) => name.trim()),
+            nationality: personal.nationality ?? "", body_type: personal.body_type ?? "",
+            bust_size: personal.bust_size ?? "", share_appearance: personal.share_appearance ?? false,
+            ethnicity: personal.ethnicity ?? "", share_demographics: personal.share_demographics,
+          },
           {
             publication_consent: publicationChoices.consent,
-            show_age: publicationChoices.showAge,
-            paused: !publicationChoices.visible,
+            ...(publicationChoices.consent && !personal.publication_consent ? { paused: false } : {}),
             share_contact: Boolean(personal.contact_phone && publicationChoices.shareContact),
+            share_viber: Boolean(personal.contact_phone && publicationChoices.shareContact && publicationChoices.shareViber),
+            contact_email: personal.contact_email ?? "",
           },
         ][edit];
         const saved = await write<Draft>("profile/me/", patch, "PUT");
@@ -291,10 +365,13 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
       }
       const saved = await write<OnboardingSetup>("auth/onboarding/", {
         kind: draft.kind, step: target,
-        ...(edit === 6 && country ? { country } : {}),
+        ...(edit === 6 && countryInfo ? { country } : {}),
         ...(agency ? {
-          agency_name: draft.agency_name, agency_city: draft.agency_city, agency_area: draft.agency_area,
+          agency_name: draft.agency_name,
+          ...(edit === 2 && catalog ? { agency_city: city?.id ?? null, agency_area: savedArea?.id ?? null } : {}),
+          ...(edit === 6 && countryInfo && !draft.agency_city ? { agency_city: null, agency_area: null } : {}),
           ...(edit === 6 && (phoneMatches || !phone) ? { agency_contact_phone: phone } : {}),
+          ...(edit === 4 && target === 5 ? { submit_agency: true } : {}),
           agency_description: draft.agency_description, agency_website: draft.agency_website,
           agency_consent: draft.agency_consent,
         } : {}),
@@ -322,8 +399,14 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
   }
 
   function validateStep(step: number) {
+    if (step === 4 && agency && (!confirmed || !draft.agency_consent)) {
+      setMessage(!confirmed ? "Confirm your email before submitting the agency." : "Give publication consent before submitting the agency.");
+      return false;
+    }
     if (step === 6 && !phoneMatches) {
-      setMessage(prefix ? `Enter a WhatsApp number starting with ${prefix}, followed by nine digits without the leading zero.` : "Select your country first.");
+      setMessage(!countryInfo ? "Select your country first." : prefix
+        ? `Enter a complete WhatsApp number for this country (${prefix}).`
+        : "Enter your WhatsApp number in international format, beginning with +.");
       return false;
     }
     if (step === 3 && !agency && (!personal.services.length || !personal.meeting_preferences.length)) {
@@ -376,7 +459,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
     <>
       <header className="onboarding-top">
         <Link className="onboarding-brand" href="/"><MapPin size={20} aria-hidden /> {brandName}</Link>
-        <button form="listing-onboarding" type="button" className="button button-secondary" disabled={blocked} onClick={() => void save(draft.step, true)}>Save and exit</button>
+        <button form="listing-onboarding" type="button" className="button button-secondary" disabled={blocked} onClick={() => void save(draft.step, true, false, draft.step === 4)}>Save and exit</button>
       </header>
       <div className="onboarding-layout" data-plan-step={draft.step === 5 || undefined}>
         <nav className="onboarding-timeline" aria-label="Onboarding progress">
@@ -386,8 +469,8 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
               <li key={step} data-complete={index < stepIndex || undefined} aria-current={step === draft.step ? "step" : undefined}>
                 {index <= furthestStep && step !== draft.step ? (
                   <button type="button" disabled={blocked || (!agency && draft.step === 4 && index > stepIndex)} onClick={() => {
-                    if (index > stepIndex && !validateStep(draft.step)) return;
-                    void save(step);
+                    if (index < stepIndex) goBack(step);
+                    else if (validateStep(draft.step)) void save(step);
                   }}>
                     <span className="onboarding-marker" aria-hidden>{index < stepIndex ? <Check size={15} /> : index + 1}</span><span className="onboarding-step-label">{stepLabels[step]}</span>
                   </button>
@@ -409,32 +492,38 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
             </header>
             <fieldset className="onboarding-fields" disabled={busy || addingBusy}>
               {draft.step === 0 && <>
-                <legend>Who are you setting up a listing for?</legend>
+                <legend className="onboarding-guide">Who are you setting up a listing for?</legend>
                 <div className="onboarding-choices">
                   {([["individual", "Myself", UserRound], ["organisation", "My agency or studio", Building2]] as const).map(([value, label, Icon]) =>
                     <label className="onboarding-choice" key={value}>
-                      <input type="radio" name="kind" checked={draft.kind === value} onChange={() => {
-                        if (draft.kind === value) return;
-                        const previousCity = value === "individual" ? personal.city : draft.agency_city;
-                        update("kind", value);
-                        setFurthestStep(0);
-                        setCountry(catalog?.cities.find((item) => item.id === previousCity)?.country ?? initialSelection?.country ?? "");
-                        setSelection(null);
-                      }} />
+                      <input type="radio" name="kind" checked={draft.kind === value} disabled={draft.listing_kind_locked && draft.kind !== value} onChange={() => changeKind(value)} />
                       <Icon size={23} aria-hidden /> {label}
                     </label>
                   )}
                 </div>
+                {draft.listing_kind_locked && <p className="onboarding-guide">Your listing already has a type. You can continue editing its details.</p>}
               </>}
               {draft.step === 6 && <>
-                {picker("country", "Country", "Select a country", countryOptions, country, switchCountry, !catalog)}
-                {prefix && <div className="onboarding-reveal">
-                  <label><span>WhatsApp number <RequiredMark /></span><input required type="tel" autoComplete="tel" placeholder={`e.g. ${prefix} 712 345 678`} maxLength={24} value={phone} onChange={(event) => {
-                    if (agency) update("agency_contact_phone", event.target.value);
-                    else setPersonal((current) => ({ ...current, contact_phone: event.target.value }));
-                    setMessage("");
-                  }} /></label>
-                  <p>This number can be used for calls and WhatsApp.</p>
+                {picker("country", "Country", "Select a country", countryOptions, country, switchCountry, !catalog, true)}
+                {countryInfo && <div className="onboarding-reveal">
+                  <label>
+                    <span>WhatsApp number <RequiredMark /></span>
+                    <span className="onboarding-phone">
+                      {showPrefix && <span className="onboarding-phone-prefix" aria-hidden="true">{prefix}</span>}
+                      <input required type="tel" autoComplete={showPrefix ? "tel-national" : "tel"} aria-describedby="onboarding-phone-help"
+                        placeholder={prefix ? "Phone number" : "Include the international calling code"} maxLength={24} value={phoneInput} onChange={(event) => {
+                          if (agency) update("agency_contact_phone", event.target.value);
+                          else {
+                            setPersonal((current) => ({ ...current, contact_phone: event.target.value }));
+                            choosePublication("shareViber", false);
+                          }
+                          setMessage("");
+                        }} />
+                    </span>
+                  </label>
+                  <p id="onboarding-phone-help" className="onboarding-guide">{prefix && <span className="sr-only">Calling code {prefix}. </span>}
+                    {prefix ? "Enter your local number or paste the full international number." : "Enter your full international number, including the calling code."}
+                  </p>
                 </div>}
               </>}
               {draft.step === 1 && (agency ? <>
@@ -442,16 +531,16 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
               </> : <div className="onboarding-form-grid">
                 <label><span>Display name <RequiredMark /></span><input required placeholder="Enter your display name" maxLength={60} value={personal.display_name} onChange={(event) => setPersonal({ ...personal, display_name: event.target.value })} /></label>
                 <label><span>Age <RequiredMark /></span><input required type="number" inputMode="numeric" min={18} max={120} placeholder="Enter your age" value={personal.declared_age ?? ""} onChange={(event) => setPersonal({ ...personal, declared_age: event.target.value === "" ? null : event.target.valueAsNumber })} /></label>
-                {picker("gender", "Gender", "Select gender", genderChoices.map((value) => ({ value, label: genders[value] })), personal.gender, (value) => setPersonal((current) => ({ ...current, gender: value as Gender })), false, false, personal.gender ? genders[personal.gender] : undefined)}
+                {picker("gender", "Gender", "Select gender", listingGenderChoices.map((value) => ({ value, label: genders[value] })), personal.gender, (value) => setPersonal((current) => ({ ...current, gender: value as Gender })), false, false, personal.gender ? genders[personal.gender] : undefined)}
                 <div className="onboarding-full-field">
                   {picker("orientation", "Sexual orientation", "Select sexual orientation", [...orientations, ...(personal.orientation && !orientations.includes(personal.orientation) ? [personal.orientation] : [])].map((value) => ({ value, label: value })), personal.orientation, (value) => setPersonal((current) => ({ ...current, orientation: value })))}
                 </div>
               </div>)}
               {draft.step === 2 && <>
                 {!catalog && <p role="status">Locations couldn’t load. Save your draft and try again later.</p>}
-                {countryInfo ? <p>{countryInfo.name}</p> : <button type="button" className="plain-button" onClick={() => void save(6)}>Select your country</button>}
+                {countryInfo ? <p>{countryInfo.name}</p> : <button type="button" className="plain-button" onClick={() => goBack(6)}>Select your country</button>}
                 {countryInfo && <div className="onboarding-location-field onboarding-reveal">
-                  {picker("city", "City or town", cities.length ? "Search for a city or town" : "No cities or towns listed yet", cities.map(({ id, name }) => ({ value: id, label: name })), city?.id ?? "", (value) => { changeCity(value); setLocationNotice(""); }, !cities.length || !!adding, true)}
+                  {picker("city", "City or town", cities.length ? "Search for a city or town" : "No cities or towns listed yet", cityOptions, city?.id ?? "", (value) => { changeCity(value); setLocationNotice(""); }, !cities.length || !!adding, true)}
                   {confirmed && locationEditor("city")}
                 </div>}
                 {city && <div key={city.id} className="onboarding-location-field onboarding-reveal">
@@ -464,21 +553,21 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                 </div>}
                 {!agency && selectedNeighbourhood && (confirmed || nearbyOptions.length > 0) && <div className="onboarding-location-field onboarding-reveal">
                   <details className="onboarding-nearby">
-                    <summary>Nearby neighbourhoods (optional)<span>{personal.nearby_areas.length} of 3</span></summary>
+                    <summary>Nearby neighbourhoods (optional)<span>{nearbyIds.length} of 3</span></summary>
                     <div className="onboarding-nearby-options">
                       {nearbyOptions.map(({ id, name }) => {
-                        const checked = personal.nearby_areas.includes(id);
-                        return <label key={id} className="checkbox-label"><input type="checkbox" checked={checked} disabled={!checked && personal.nearby_areas.length >= 3}
-                          onChange={() => setPersonal((current) => ({ ...current, nearby_areas: checked ? current.nearby_areas.filter((item) => item !== id) : [...current.nearby_areas, id] }))} /><span>{name}</span></label>;
+                        const checked = nearbyIds.includes(id);
+                        return <label key={id} className="checkbox-label"><input type="checkbox" checked={checked} disabled={!checked && nearbyIds.length >= 3}
+                          onChange={() => setPersonal((current) => ({ ...current, nearby_areas: checked ? nearbyIds.filter((item) => item !== id) : [...nearbyIds, id] }))} /><span>{name}</span></label>;
                       })}
-                      {confirmed && personal.nearby_areas.length < 3 && locationEditor("nearby")}
+                      {confirmed && nearbyIds.length < 3 && locationEditor("nearby")}
                     </div>
                   </details>
                 </div>}
                 {countryInfo && !countryInfo.enabled && (
-                  <p role="status">You can save a draft for {countryInfo.name} before listings open.</p>
+                  <p className="onboarding-guide" role="status">You can save a draft for {countryInfo.name} before listings open.</p>
                 )}
-                {!confirmed && countryInfo && <p>Missing a place? Confirm your email to add it to the directory.</p>}
+                {!confirmed && countryInfo && <p className="onboarding-guide">Missing a place? Confirm your email to add it to the directory.</p>}
                 {locationNotice && <p className="onboarding-location-notice" role="status">{locationNotice}</p>}
               </>}
               {draft.step === 3 && (agency ? <>
@@ -487,12 +576,54 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
               </> : <>
                 <div className="onboarding-about-field">
                   <textarea aria-label="Introduction (optional)" aria-describedby="about-introduction-hint" placeholder="Tell visitors about yourself, or leave it blank for an automatic introduction." maxLength={500} rows={4} value={personal.introduction} onChange={(event) => setPersonal({ ...personal, introduction: event.target.value })} />
-                  <p id="about-introduction-hint">Leave it blank and we’ll write a description from your details. You can edit it later.</p>
+                  <p id="about-introduction-hint" className="onboarding-guide">Leave it blank and we’ll write a description from your details. You can edit it later.</p>
                   {!personal.introduction.trim() && personal.generated_introduction && <details>
                     <summary>Preview automatic introduction</summary>
                     <p>{personal.generated_introduction}</p>
                   </details>}
                 </div>
+                <details className="onboarding-nearby onboarding-optional-details">
+                  <summary>Languages and profile details <span>Optional</span></summary>
+                  <div className="onboarding-optional-content">
+                    <section aria-labelledby="onboarding-languages">
+                      <h2 id="onboarding-languages">Languages spoken</h2>
+                      <p className="onboarding-guide">Added languages appear on your published profile after review.</p>
+                      {(personal.languages ?? []).map(({ name, level }, index) => (
+                        <div className="onboarding-language-row" key={index}>
+                          <label>Language {index + 1}<input value={name} maxLength={40} onChange={(event) => {
+                            const name = event.target.value;
+                            setPersonal((current) => ({ ...current, languages: current.languages.map((language, i) => i === index ? { ...language, name } : language) }));
+                          }} /></label>
+                          <label>Proficiency<select value={level} onChange={(event) => {
+                            const level = event.target.value as SpokenLanguage["level"];
+                            setPersonal((current) => ({ ...current, languages: current.languages.map((language, i) => i === index ? { ...language, level } : language) }));
+                          }}>{Object.entries(languageLevels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                          <button type="button" className="button button-secondary" aria-label={`Remove language ${index + 1}`}
+                            onClick={() => setPersonal((current) => ({ ...current, languages: current.languages.filter((_, i) => i !== index) }))}>
+                            <X size={17} aria-hidden />
+                          </button>
+                        </div>
+                      ))}
+                      <button type="button" className="button button-secondary" disabled={(personal.languages?.length ?? 0) >= 8}
+                        onClick={() => setPersonal((current) => ({ ...current, languages: [...(current.languages ?? []), { name: "", level: "conversational" }] }))}>
+                        <Plus size={16} aria-hidden /> Add language
+                      </button>
+                    </section>
+                    <section aria-labelledby="onboarding-appearance">
+                      <h2 id="onboarding-appearance">Personal details</h2>
+                      <div className="onboarding-form-grid">
+                        <label>Nationality<input value={personal.nationality ?? ""} maxLength={60} onChange={(event) => setPersonal({ ...personal, nationality: event.target.value })} /></label>
+                        <label>Body type<input value={personal.body_type ?? ""} maxLength={60} onChange={(event) => setPersonal({ ...personal, body_type: event.target.value })} /></label>
+                        <label>Bust size<input value={personal.bust_size ?? ""} maxLength={40} onChange={(event) => setPersonal({ ...personal, bust_size: event.target.value })} /></label>
+                      </div>
+                      <label className="checkbox-label"><input type="checkbox" checked={personal.share_appearance ?? false}
+                        onChange={(event) => setPersonal({ ...personal, share_appearance: event.target.checked })} /> Show these details on my public profile</label>
+                      <label>Ethnicity<input value={personal.ethnicity ?? ""} maxLength={60} onChange={(event) => setPersonal({ ...personal, ethnicity: event.target.value })} /></label>
+                      <label className="checkbox-label"><input type="checkbox" checked={personal.share_demographics}
+                        onChange={(event) => setPersonal({ ...personal, share_demographics: event.target.checked })} /> Show my ethnicity and orientation on my public profile</label>
+                    </section>
+                  </div>
+                </details>
                 <ListingServices selected={personal.services} meeting={personal.meeting_preferences} confirmed={confirmed} onBusy={setServicesBusy}
                   onSelection={(services) => setPersonal((current) => ({ ...current, services }))}
                   onMeeting={(meeting_preferences) => setPersonal((current) => ({ ...current, meeting_preferences }))} />
@@ -502,26 +633,41 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                   <OnboardingMedia details={personal} confirmed={confirmed} onBusyChange={setMediaBusy} />
                   <h2 className="onboarding-subheading">Publication</h2>
                 </>}
-                <div className="onboarding-note"><ShieldCheck size={22} aria-hidden /><p>Your draft stays private. Publication requires the applicable verification, content review, your consent and an active membership.</p></div>
-                {!agency && <p>Review your choices before selecting Confirm and continue.</p>}
+                {agency && <section className="onboarding-agency-preview" aria-label="Agency listing preview">
+                  <Building2 size={20} aria-hidden />
+                  <div>
+                    <h2>{draft.agency_name || "Agency listing"}</h2>
+                    {city && <p>{[savedArea?.name, city.name, countryInfo?.name].filter(Boolean).join(", ")}</p>}
+                    {draft.agency_description && <p>{draft.agency_description}</p>}
+                    {draft.agency_website && <p>{draft.agency_website}</p>}
+                  </div>
+                </section>}
+                <div className="onboarding-note"><ShieldCheck size={22} aria-hidden /><p className="onboarding-guide">
+                  {agency ? "Your agency can go live after review, active membership and an open market. The roster includes 10 places. Escorts accept their own invitations in the agency workspace." : "Your draft stays private. Your listing can go live after review once your membership is active and your market is open."}
+                </p></div>
                 <label className="checkbox-label">
                   <input type="checkbox" checked={agency ? draft.agency_consent : publicationChoices.consent} onChange={(event) => {
                     if (agency) update("agency_consent", event.target.checked);
                     else choosePublication("consent", event.target.checked);
                   }} /> <span>I agree to publish this listing once it is eligible.</span>
                 </label>
-                {!agency && <label className="checkbox-label">
-                  <input type="checkbox" checked={publicationChoices.showAge} onChange={(event) => choosePublication("showAge", event.target.checked)} /> <span>Show my age after it has been verified.</span>
-                </label>}
                 {!agency && personal.contact_phone && <label className="checkbox-label">
                   <input type="checkbox" checked={publicationChoices.shareContact} onChange={(event) => choosePublication("shareContact", event.target.checked)} />
                   <span>Show my number for calls and WhatsApp on my public listing.</span>
                 </label>}
-                {!agency && <label className="checkbox-label">
-                  <input type="checkbox" checked={publicationChoices.visible} onChange={(event) => choosePublication("visible", event.target.checked)} /> <span>Allow visibility when eligible.</span>
+                {!agency && personal.contact_phone && publicationChoices.shareContact && <label className="checkbox-label">
+                  <input type="checkbox" checked={publicationChoices.shareViber} onChange={(event) => choosePublication("shareViber", event.target.checked)} />
+                  <span>Show Viber for this number. Requires a Viber Business account.</span>
                 </label>}
+                {!agency && <div>
+                  <label htmlFor="onboarding-contact-email">Public contact email (optional)</label>
+                  <input id="onboarding-contact-email" type="email" maxLength={254} value={personal.contact_email ?? ""}
+                    aria-describedby="onboarding-contact-email-help"
+                    onChange={(event) => setPersonal((current) => ({ ...current, contact_email: event.target.value }))} />
+                  <p id="onboarding-contact-email-help" className="onboarding-guide">Enter an address you want visitors to see on your listing.</p>
+                </div>}
                 {!confirmed && <div className="stack">
-                  <p>Confirm your email before submitting a profile for review.</p>
+                  <p className="onboarding-guide">Confirm your email before submitting a profile for review.</p>
                   <button type="button" className="button button-secondary" onClick={async () => {
                     try { await write("auth/verify/resend/"); setEmailNotice("Confirmation email requested."); }
                     catch (error) { setEmailNotice(errorMessage(error)); }
@@ -530,33 +676,24 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                 </div>}
               </>}
               {draft.step === 5 && <>
-                <p>{city ? `Choose a placement and how long it runs. Your listing is set up for ${countryInfo?.name ?? city.country}.` : "Add a location to choose a plan for your listing."}</p>
+                <p className="onboarding-guide">{city ? `Choose a placement and how long it runs. Your listing is set up for ${countryInfo?.name ?? city.country}.` : "Add a location to choose a plan for your listing."}</p>
+                {agency && <Link href="/dashboard/agency" className="text-link">Open agency workspace</Link>}
                 <MembershipOptions market={market} onMarket={(code) => { setComparisonMarket(code === city?.country ? null : code); setComparisonDuration(null); }}
                   durations={durations} duration={duration} onDuration={selectDuration} />
                 {comparing && <p role="status">You’re viewing {marketName} pricing. Switch back to {countryInfo?.name ?? city?.country} to choose a plan for this listing.</p>}
-                {preview && rates.length > 0 && <p>Local preview rates. Online payments are in development.</p>}
+                {preview && rates.length > 0 && <p className="onboarding-guide">Local preview rates. Online payments are in development.</p>}
                 {durations.length > 0 ? (
                   <div className="onboarding-plan-grid">
                     {rates.filter(({ rate }) => rate.duration_days === duration).map(({ plan, rate }) => {
                       const selected = payableSelection?.plan === plan.slug;
                       return (
-                        <article className="onboarding-plan-card" data-plan={plan.slug} data-selected={selected} data-featured={plan.slug === "vip" && plan.featured} key={plan.slug}>
-                          <div className="onboarding-plan-heading">
-                            <h2><MembershipTierIcon plan={plan.slug} /> {plan.name}</h2>
-                            {plan.slug === "vip" && plan.featured && <span>Most popular</span>}
-                          </div>
-                          <p className="onboarding-plan-price"><strong>{membershipAmount(rate)}</strong> <span>/ {rate.duration_days} days</span></p>
-                          <p>{plan.summary}</p>
+                        <MembershipPlanCard key={plan.slug} plan={plan} rate={rate} preview={preview} selected={selected}>
                           {!comparing && city && <label className="onboarding-plan-choice">
                             <input type="radio" name="plan" aria-label={`${plan.name} ${membershipAmount(rate)}`} checked={selected}
                               onChange={() => setSelection({ plan: plan.slug, country: rate.country, days: rate.duration_days })} />
                             <span>{selected ? "Selected" : `Select ${plan.name}`}</span>
                           </label>}
-                          <ul aria-label={`Included with ${plan.name}`}>
-                            {membershipBenefits(plan.slug, agency).map((benefit) => <li key={benefit}><Check size={15} aria-hidden />{benefit}</li>)}
-                          </ul>
-                          <MembershipPerks plan={plan.slug} preview={preview} />
-                        </article>
+                        </MembershipPlanCard>
                       );
                     })}
                   </div>
@@ -565,10 +702,10 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
             </fieldset>
             {message && <p role="alert" className="field-error">{message}</p>}
             <footer className="onboarding-actions">
-              {stepIndex > 0 && <button type="button" className="button button-secondary" disabled={blocked} onClick={() => void save(steps[stepIndex - 1])}><ArrowLeft size={16} aria-hidden /> Back</button>}
+              {stepIndex > 0 && <button type="button" className="button button-secondary" disabled={blocked} onClick={() => goBack(steps[stepIndex - 1])}><ArrowLeft size={16} aria-hidden /> Back</button>}
               {draft.step === 5 && <button type="button" className="button button-secondary onboarding-save-draft" disabled={blocked} onClick={() => void save(5, true)}>Save as draft</button>}
               <button className="button button-primary" disabled={blocked || !!adding || (draft.step === 5 && !payableSelection)}>
-                {busy ? "Saving…" : draft.step === 5 ? "Pay now" : draft.step === 4 && !agency ? "Confirm and continue" : "Continue"} <ArrowRight size={16} aria-hidden />
+                {busy ? "Saving…" : draft.step === 5 ? "Pay now" : draft.step === 4 ? agency ? "Submit for review" : "Confirm and continue" : "Continue"} <ArrowRight size={16} aria-hidden />
               </button>
             </footer>
           </form>
@@ -633,7 +770,7 @@ function LocationEditor({ level, open, busy, onToggle, onAdd }: {
               void add();
             }} />
         </label>
-        <p id={`add-${level}-hint`}>This name is shared in the directory. Use a public place name.</p>
+        <p id={`add-${level}-hint`} className="onboarding-guide">This name is shared in the directory. Use a public place name.</p>
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="onboarding-location-actions">
           <button type="button" className="button button-primary" disabled={busy || name.trim().length < 2} onClick={() => void add()}>{busy ? "Adding…" : `Add ${label}`}</button>

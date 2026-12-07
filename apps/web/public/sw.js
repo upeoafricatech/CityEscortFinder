@@ -1,8 +1,8 @@
-const SHELL = "directory-static-v1";
+const SHELL = "directory-static-v3";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(SHELL).then((cache) => cache.add(OFFLINE)));
+  event.waitUntil(caches.open(SHELL).then((cache) => cache.add(new Request(OFFLINE, { cache: "reload" }))));
 });
 
 self.addEventListener("activate", (event) => {
@@ -21,7 +21,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || request.mode !== "navigate" || url.origin !== self.location.origin ||
-      /^\/(api|auth|onboarding|dashboard|checkout|admin|health)(\/|$)/.test(url.pathname)) return;
+      /^\/(api|admin|health)(\/|$)/.test(url.pathname)) return;
 
   event.respondWith(fetch(request).catch(async () => {
     const cache = await caches.open(SHELL);

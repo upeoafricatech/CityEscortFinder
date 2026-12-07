@@ -21,7 +21,8 @@ from django.views.decorators.http import require_http_methods
 
 from apps.accounts.models import OwnerBootstrap
 
-STAFF_SESSION = "owner_console_user"
+LEGACY_STAFF_SESSION = "owner_console_user"
+STAFF_SESSION = "owner_console_user_v2"
 
 
 class OwnerExceptionReporterFilter(SafeExceptionReporterFilter):
@@ -63,8 +64,8 @@ def pending_owner(user):
 class OwnerAuthenticationForm(AuthenticationForm):
     username = forms.EmailField(label="Work email", max_length=254)
     error_messages = {
-        "invalid_login": "Sign-in failed. Check your work email and password.",
-        "inactive": "Sign-in failed. Check your work email and password.",
+        "invalid_login": "Wrong email or password.",
+        "inactive": "Wrong email or password.",
     }
 
     def clean_username(self):

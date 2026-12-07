@@ -1,18 +1,44 @@
+import Image from "next/image";
 import Link from "next/link";
-import { Search } from "lucide-react";
-import { ListingPreviewCard } from "@/components/listing-preview-card";
+import { BadgeCheck, MapPin, Play, Search } from "lucide-react";
+import { CallIcon } from "@/components/call-icon";
+import { TierBadge } from "@/components/tier-icons";
 import type { ProfilePage, PublicProfile } from "@/lib/api";
+import { publicProfileHref } from "@/lib/profile-links";
+
+const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 
 export function ProfileCards({ profiles }: { profiles: PublicProfile[] }) {
   return (
     <div className="directory-cards">
-      {profiles.map((profile) => (
-        <article key={profile.id}>
-          <ListingPreviewCard name={profile.display_name} age={profile.age} tier={profile.directory_tier} verified
-            href={`/discover/${profile.id}`} photo={profile.card_photo_id ? `/api/v1/photos/${profile.card_photo_id}/file/` : undefined}
-            place={[profile.area?.name, profile.area?.parent_name, profile.city.name, profile.city.country].filter(Boolean).join(", ")} />
-        </article>
-      ))}
+      {profiles.map((profile) => {
+        const href = publicProfileHref(profile);
+        const name = profile.display_name;
+        const badgeTier = profile.badge_tier ?? profile.directory_tier;
+        const country = countryNames.of(profile.city.country) ?? profile.city.country;
+        const place = [profile.area?.name, profile.area?.parent_name, profile.city.name, country].filter(Boolean).join(", ");
+
+        return <article className="public-directory-card" key={profile.id}>
+          <Link className="public-directory-card-media" href={profile.has_video ? `${href}#profile-videos` : href}
+            aria-label={profile.has_video ? `Watch videos from ${name}` : `View ${name}’s profile`}>
+            {profile.card_photo_id ? <Image src={`/api/v1/photos/${profile.card_photo_id}/file/`} alt="" fill unoptimized
+              sizes="(max-width: 640px) 50vw, (max-width: 960px) 33vw, 260px" /> :
+              <span className="public-directory-card-initial" aria-hidden>{Array.from(name.trim())[0]?.toUpperCase()}</span>}
+            {profile.has_video && <span className="public-directory-card-play"><Play fill="currentColor" aria-hidden /></span>}
+            {badgeTier && <span className="public-directory-card-badges"><TierBadge tier={badgeTier} /></span>}
+          </Link>
+          <div className="public-directory-card-info">
+            <h3>
+              <Link href={href}>{name}</Link>{"\u00a0"}
+              <BadgeCheck className="public-directory-card-check" size={16} role="img" aria-label="Verified listing" />
+            </h3>
+            <p><MapPin size={15} aria-hidden />{place}</p>
+            {profile.contact_phone && <a className="public-directory-card-call" href={`tel:${profile.contact_phone}`}>
+              <CallIcon size={17} />{profile.contact_phone}
+            </a>}
+          </div>
+        </article>;
+      })}
     </div>
   );
 }
@@ -29,7 +55,7 @@ export function EmptyDirectory({ profiles, filtered, missingPage, unavailable }:
     <div className="directory-empty">
       <span className="filter-symbol"><Search size={21} aria-hidden /></span>
       <div><h3>{heading}</h3><p>{description}</p></div>
-      {filtered || missingPage ? <Link className="button button-secondary" href="/discover">Clear filters</Link> : null}
+      {filtered || missingPage ? <Link className="button button-secondary" href="/escorts">Clear filters</Link> : null}
     </div>
   );
 }

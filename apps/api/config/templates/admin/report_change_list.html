@@ -1,0 +1,61 @@
+{% extends "admin/change_list.html" %}
+{% load static admin_urls %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'owner/reports.css' %}?v=2">
+{% endblock %}
+{% block object-tools %}{% endblock %}
+{% block filters %}{% endblock %}
+{% block search %}
+  <form class="report-filters" method="get" role="search" aria-label="Filter reports">
+    <div class="report-search">
+      <button type="submit" aria-label="Run report search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+          <circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>
+        </svg>
+      </button>
+      <input name="q" type="search" value="{{ cl.query }}" placeholder="Search" aria-label="Search by listing or report details">
+    </div>
+    <select name="status__exact" aria-label="Status">
+      <option value="">All statuses</option>
+      {% for value, label in report_statuses %}
+        <option value="{{ value }}"{% if value == selected_status %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="reason__exact" aria-label="Reason">
+      <option value="">All reasons</option>
+      {% for value, label in report_reasons %}
+        <option value="{{ value }}"{% if value == selected_reason %} selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    {% if selected_profile %}<input type="hidden" name="profile__id__exact" value="{{ selected_profile }}">{% endif %}
+    <button class="report-button" type="submit">Apply filters</button>
+    {% if cl.query or selected_status or selected_reason or selected_profile %}<a class="report-link" href="{% url 'admin:profiles_contentreport_changelist' %}">Clear filters</a>{% endif %}
+  </form>
+{% endblock %}
+
+{% block result_list %}
+  <div class="results">
+    <table id="result_list" class="report-table">
+      <thead><tr>
+        <th scope="col">Listing</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col">Received</th><th scope="col">Actions</th>
+      </tr></thead>
+      <tbody>
+        {% for report in cl.result_list %}
+          {% url cl.opts|admin_urlname:'change' report.pk as report_url %}
+          <tr>
+            <th scope="row"><a href="{% add_preserved_filters report_url %}">{{ report.profile|default:"Removed listing" }} <span class="report-reference">#{{ report.pk }}</span></a></th>
+            <td>{{ report.get_reason_display }}{% if report.needs_priority %}<span class="report-priority">Priority</span>{% endif %}</td>
+            <td>{% include "admin/report_status.html" %}</td>
+            <td><time datetime="{{ report.created_at|date:'c' }}">{{ report.created_at|date:"d M Y, H:i" }}</time></td>
+            <td>{% if report.profile_id %}{% include "admin/report_escort_action.html" %}{% else %}<span class="report-reference">—</span>{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="report-empty">{% if cl.query or selected_status or selected_reason or selected_profile %}No reports match these filters.{% else %}No reports have been submitted.{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}
+{% block pagination %}{% if cl.result_count %}{{ block.super }}{% endif %}{% endblock %}

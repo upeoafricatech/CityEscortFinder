@@ -18,6 +18,7 @@ input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid 
 .access-password button { position: absolute; right: .4rem; top: .28rem; height: calc(100% - .56rem); padding: 0 .65rem; border: 0; border-radius: .4rem; color: #f7c0df; background: #36233d; font: inherit; font-size: .8rem; cursor: pointer; }
 .access-primary { min-height: 3rem; margin-top: .8rem; border: 0; border-radius: .55rem; background: #bd175b; color: white; font: inherit; font-weight: 760; cursor: pointer; }
 .access-primary:hover { background: #a70c4e; }
+.access-note { margin: .7rem 0 1.2rem; padding: .6rem .75rem; border-radius: .45rem; background: #2a1832; color: #f7e7f2; }
 .access-alternate { margin: 1.1rem 0 0; }
 .access-alternate a { color: #ffc0df; text-underline-offset: .22em; }
 .errorlist { margin: .1rem 0; padding: .55rem .7rem; border: 1px solid #b65979; border-radius: .4rem; background: #3a1a2d; color: #ffe2ed; font-size: .85rem; list-style: none; }

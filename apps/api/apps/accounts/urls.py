@@ -16,6 +16,7 @@ urlpatterns = [
     path("onboarding/", onboarding.OnboardingDetail.as_view(), name="onboarding"),
     path("login/", views.Login.as_view(), name="login"),
     path("logout/", views.Logout.as_view(), name="logout"),
+    path("delete-account/", views.DeleteAccount.as_view(), name="delete-account"),
     path("verify/", views.VerifyEmail.as_view(), name="verify"),
     path(
         "verify/resend/", views.SendVerification.as_view(), name="resend-verification"

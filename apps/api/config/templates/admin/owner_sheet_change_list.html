@@ -1,0 +1,38 @@
+{% extends "admin/change_list.html" %}
+{% load static owner_sheet %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/record-sheets.css' %}?v=2">{% endblock %}
+{% block extrahead %}{{ block.super }}<script src="{% static 'owner/record-sheets.js' %}" defer></script>{% endblock %}
+
+{% block search %}{% endblock %}
+{% block filters %}{% endblock %}
+{% block object-tools %}
+  <div class="object-tools owner-sheet-tools">
+    <form class="owner-sheet-search" method="get" role="search">
+      <button type="button" aria-label="Search {{ title|lower }}" aria-expanded="{{ cl.query|yesno:'true,false' }}" aria-controls="owner-sheet-query">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16.5 4 4"/></svg>
+      </button>
+      <input id="owner-sheet-query" type="search" name="q" value="{{ cl.query }}" aria-label="Search {{ title|lower }}" placeholder="Search"{% if not cl.query %} hidden{% endif %}>
+      {% for key, value in cl.params.items %}
+        {% if key != 'q' and key != 'p' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
+      {% endfor %}
+    </form>
+    {% if has_add_permission %}<a class="owner-sheet-add" href="{{ add_url }}">New {{ record_name }}</a>{% endif %}
+  </div>
+{% endblock %}
+
+{% block result_list %}
+  {% owner_sheet_results cl %}
+  {% if show_delete %}
+    <dialog id="owner-sheet-delete" aria-labelledby="owner-sheet-delete-title" aria-describedby="owner-sheet-delete-description">
+      <h2 id="owner-sheet-delete-title">Delete this {{ record_name }}?</h2>
+      <p id="owner-sheet-delete-description"><strong id="owner-sheet-delete-name"></strong>. This cannot be undone.</p>
+      <div class="owner-sheet-dialog-actions">
+        <button type="button" id="owner-sheet-cancel" autofocus>Cancel</button>
+        <button type="submit" id="owner-sheet-confirm" name="_sheet_delete" value="1" form="changelist-form">Delete</button>
+      </div>
+    </dialog>
+  {% endif %}
+{% endblock %}
+
+{% block pagination %}{% if cl.result_count %}{{ block.super }}{% endif %}{% endblock %}

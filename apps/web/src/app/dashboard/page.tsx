@@ -3,6 +3,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { AccountDashboard } from "@/components/account-dashboard";
+import { DashboardNotices } from "@/components/dashboard-notices";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { brand } from "@/lib/brand";
 import { readMembershipCatalog } from "@/lib/membership-catalog";
@@ -18,11 +19,12 @@ export default async function Dashboard() {
       <header className="dashboard-bar">
         <Link className="dashboard-brand" href="/dashboard"><span><MapPin size={21} aria-hidden /></span>{brand.name}</Link>
         <div className="dashboard-bar-actions">
-          <Link href="/" className="dashboard-directory">View directory <ArrowUpRight size={16} aria-hidden /></Link>
+          <Link href="/" className="dashboard-directory" aria-label="View directory"><span>View directory</span> <ArrowUpRight size={16} aria-hidden /></Link>
+          <DashboardNotices enabled={preferences.has("sessionid")} />
           <ThemeSwitch defaultLight={theme === "light"} />
         </div>
       </header>
-      <AccountDashboard plans={plans ?? []} />
+      <AccountDashboard plans={plans ?? []} hasSessionCookie={preferences.has("sessionid")} />
     </section>
   );
 }

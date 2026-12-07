@@ -15,7 +15,7 @@ export default function Guides() {
       <section className="panel stack">
         <h2>Find people in a local area</h2>
         <p>Choose a country and city or town. Pick a neighbourhood to see any smaller areas inside it. Select More filters to search by age range or profile name.</p>
-        <Link href="/discover" className="text-link">Search the directory</Link>
+        <Link href="/escorts" className="text-link">Search the directory</Link>
       </section>
       <section className="panel stack">
         <h2>Prepare your listing</h2>

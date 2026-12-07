@@ -13,7 +13,10 @@ const config: NextConfig = {
   devIndicators: false,
   skipTrailingSlashRedirect: true,
   async redirects() {
-    return [{ source: "/massage-agencies", destination: "/agencies", permanent: true }];
+    return [
+      { source: "/discover/:path*", destination: "/escorts/:path*", permanent: true },
+      { source: "/massage-agencies", destination: "/agencies", permanent: true },
+    ];
   },
   async rewrites() {
     if (process.env.USE_EXTERNAL_PROXY === "1") return [];

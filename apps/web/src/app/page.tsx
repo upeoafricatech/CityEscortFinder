@@ -3,10 +3,11 @@ import { Shuffle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Fragment } from "react";
+import { FeaturedAgencyCards } from "@/components/featured-agencies";
 import { ProfileCards } from "@/components/directory-results";
 import { LocationFilter } from "@/components/location-filter";
 import { tierOptions } from "@/components/tier-icons";
-import type { DirectoryTier, LocationCatalog, ProfilePage } from "@/lib/api";
+import type { AgencyRosterPage, DirectoryTier, LocationCatalog, ProfilePage } from "@/lib/api";
 import { brand } from "@/lib/brand";
 import { defaultFilters, readDirectoryFilters, townLink } from "@/lib/directory";
 import { publicRead } from "@/lib/public-api";
@@ -46,9 +47,10 @@ export default async function Home({ searchParams }: {
   const nextShuffle = (shuffle + randomInt(1, maxShuffleSeed) - 1) % maxShuffleSeed + 1;
   const query = new URLSearchParams({ page: String(page), tier: tier || "all" });
   if (shuffle) query.set("shuffle", String(shuffle));
-  const [catalog, listings] = await Promise.all([
+  const [catalog, listings, agencies] = await Promise.all([
     publicRead<LocationCatalog>("location-catalog/").catch(() => null),
     publicRead<ProfilePage>(`profiles/featured/?${query}`).catch(() => undefined),
+    page === 1 && !tier ? publicRead<AgencyRosterPage[]>("massage-agencies/featured/").catch(() => null) : null,
   ]);
   const shown = listings?.results.length ?? 0;
   const offset = (page - 1) * listingPageSize;
@@ -72,7 +74,7 @@ export default async function Home({ searchParams }: {
           {brand.name} helps you find verified escorts near you. Browse {markets.length ? markets.map(({ country, cities }, index) => (
             <Fragment key={country.code}>
               {index > 0 && (index === markets.length - 1 ? ", and " : ", ")}
-              <Link href={`/discover?country=${country.code}`}>{country.name}</Link>
+              <Link href={`/escorts?country=${country.code}`}>{country.name}</Link>
               {cities.length > 0 && <>, including {cities.map((city, cityIndex) => (
                 <Fragment key={city.id}>
                   {cityIndex > 0 && (cityIndex === cities.length - 1 ? " and " : ", ")}<Link href={townLink(city)}>{city.name}</Link>
@@ -89,6 +91,7 @@ export default async function Home({ searchParams }: {
       </aside>
 
       <section className="home-content" id="featured-listings" aria-label="Escort listings">
+        <FeaturedAgencyCards agencies={agencies ?? []} />
         <div className="home-listing-toolbar">
           {listings && (
             <p className="home-listing-count">

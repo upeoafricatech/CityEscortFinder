@@ -1,0 +1,32 @@
+{% load admin_urls %}
+<div class="results owner-sheet-results">
+  <table id="result_list">
+    <thead>
+      <tr>
+        {% for header in headers %}
+          <th scope="col"{{ header.class_attrib }}{% if header.sort_priority == 1 %} aria-sort="{{ header.ascending|yesno:'ascending,descending' }}"{% endif %}>
+            <div class="text">
+              {% if header.sortable %}<a href="{{ header.url_primary }}">{{ header.text|capfirst }}</a>{% else %}<span>{{ header.text|capfirst }}</span>{% endif %}
+            </div>
+          </th>
+        {% endfor %}
+        {% if show_manage %}<th scope="col" class="owner-sheet-manage"><div class="text"><span>Manage</span></div></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for cells, actions in rows %}
+        <tr>
+          {% for cell in cells %}{{ cell }}{% endfor %}
+          {% if show_manage %}
+            <td class="owner-sheet-manage">
+              {% if actions.edit_url %}<a class="owner-sheet-edit" href="{% add_preserved_filters actions.edit_url %}">Edit</a>{% endif %}
+              {% if actions.delete_url %}<button class="owner-sheet-delete" type="button" data-delete-url="{{ actions.delete_url }}" data-record-name="{{ actions.name }}">Delete</button>{% endif %}
+            </td>
+          {% endif %}
+        </tr>
+      {% empty %}
+        <tr><td{% if show_manage %} colspan="{{ headers|length|add:1 }}"{% else %} colspan="{{ headers|length }}"{% endif %}>No {{ title|lower }} found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

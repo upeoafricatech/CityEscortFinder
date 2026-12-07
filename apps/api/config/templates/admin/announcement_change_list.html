@@ -1,0 +1,82 @@
+{% extends "admin/change_list.html" %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const dialog = document.getElementById("announcement-delete");
+      const submit = document.getElementById("announcement-delete-submit");
+      const name = document.getElementById("announcement-delete-name");
+      document.querySelectorAll("[data-delete-announcement]").forEach((button) => {
+        button.addEventListener("click", () => {
+          submit.formAction = button.dataset.deleteAnnouncement;
+          name.textContent = button.dataset.deleteTitle;
+          dialog.showModal();
+        });
+      });
+      document.getElementById("announcement-delete-cancel").addEventListener("click", () => dialog.close());
+      const search = document.querySelector(".announcement-search");
+      if (!search) return;
+      const toggle = search.querySelector("button");
+      const field = search.querySelector("input");
+      toggle.addEventListener("click", () => {
+        if (!search.classList.contains("is-open")) {
+          search.classList.add("is-open");
+          field.focus();
+          return;
+        }
+        if (field.value.trim()) search.requestSubmit();
+        else search.classList.remove("is-open");
+      });
+      field.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") search.classList.remove("is-open");
+      });
+      if (field.value) search.classList.add("is-open");
+    });
+  </script>
+{% endblock %}
+
+{% block search %}{% endblock %}
+{% block object-tools %}
+  <div class="announcement-tools">
+    <form class="announcement-search{% if cl.query %} is-open{% endif %}" method="get" role="search">
+      <button type="button" aria-label="Search announcements">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16.5 20 20.5"/></svg>
+      </button>
+      <input type="search" name="q" value="{{ cl.query }}" aria-label="Search announcements" placeholder="Search">
+    </form>
+    <a class="announcement-create" href="{% url 'admin:announcements_announcement_add' %}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10v4l11 3.2V6.8L5 10z"/><path d="M16 9.2a3.6 3.6 0 0 1 0 5.6"/></svg>
+      New announcement
+    </a>
+  </div>
+{% endblock %}
+{% block filters %}{% endblock %}
+{% block pagination %}{% endblock %}
+
+{% block result_list %}
+  <div class="announcement-sheet">
+    <table class="announcement-table">
+      <thead>
+        <tr class="announcement-columns">
+          <th>Title</th>
+          <th>Message</th>
+          <th>Shown on</th>
+          <th>Added</th>
+          <th>Manage</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% include "admin/announcement_table.html" with rows=announcements %}
+      </tbody>
+    </table>
+  </div>
+  <dialog id="announcement-delete" class="announcement-dialog">
+    <h2>Delete this announcement?</h2>
+    <p><strong id="announcement-delete-name"></strong> will be removed. Are you sure? This cannot be undone.</p>
+    <div class="announcement-dialog-actions">
+      <button type="button" id="announcement-delete-cancel">Cancel</button>
+      <button type="submit" id="announcement-delete-submit" form="changelist-form" formmethod="post">Delete</button>
+    </div>
+  </dialog>
+{% endblock %}

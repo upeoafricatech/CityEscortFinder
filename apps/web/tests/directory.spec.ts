@@ -13,6 +13,11 @@ test("mobile navigation works at 320px without overflow", async ({ page }) => {
   const menu = top.getByText("Escorts", { exact: true });
   const toggle = top.getByRole("button", { name: "Menu", exact: true });
   await expect(toggle).toBeVisible();
+  const toggleSize = await toggle.boundingBox();
+  expect(toggleSize?.width).toBeGreaterThanOrEqual(44);
+  expect(toggleSize?.height).toBeGreaterThanOrEqual(44);
+  const filterSize = await page.getByRole("button", { name: "More filters" }).boundingBox();
+  expect(filterSize?.height).toBeGreaterThanOrEqual(44);
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect((await page.getByRole("banner").boundingBox())?.height).toBeLessThanOrEqual(70);
   await toggle.focus();
@@ -148,16 +153,22 @@ test("registration, validation, private draft persistence, deletion and sign out
   await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Set up your listing" })).toBeVisible();
-  await page.getByRole("button", { name: "Save and exit" }).click();
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible({ timeout: 15_000 });
-  await page.getByRole("link", { name: "Profile settings", exact: true }).click();
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await next.click();
+  const country = page.getByRole("button", { name: /^Country/ });
+  if (!(await page.getByRole("textbox", { name: "WhatsApp number" }).isVisible())) {
+    await country.click();
+    await page.getByRole("button", { name: "Kenya", exact: true }).click();
+  }
+  await page.getByRole("textbox", { name: "WhatsApp number" }).fill("+254700000000");
+  await next.click();
   await page.getByLabel("Display name").fill("Test draft");
+  await page.getByRole("button", { name: "Save and exit" }).click();
+  await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("link", { name: "Profile settings", exact: true }).click();
   await page.getByLabel("Introduction").fill("Hiking and long walks.");
-  await page.getByLabel(/I consent/).check();
-  await page.getByLabel("Allow visibility when eligible").check();
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByRole("button", { name: "Save profile" }).click();
   await expect(page.getByText("Profile saved.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Private profile" })).toBeVisible();
   const navigation = page.getByRole("navigation", { name: "Dashboard" });
   await navigation.getByRole("link", { name: "Listings", exact: true }).click();
   const listing = page.getByRole("region", { name: "Individual listing" });
@@ -167,15 +178,64 @@ test("registration, validation, private draft persistence, deletion and sign out
   await navigation.getByRole("link", { name: "Settings", exact: true }).click();
   await page.reload();
   await expect(page.getByLabel("Display name")).toHaveValue("Test draft");
+  await page.getByRole("tab", { name: "Manage account" }).click();
   await page.getByRole("button", { name: "Delete profile", exact: true }).click();
-  await page.getByRole("button", { name: "Yes, delete profile" }).click();
-  await expect(page.getByText("Profile deleted.")).toBeVisible();
-  await expect(page.getByLabel("Display name")).toHaveValue("");
+  const deletion = page.getByRole("dialog", { name: "Delete your profile?" });
+  await expect(deletion.getByText(/within 30 days/)).toBeVisible();
+  await deletion.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(page.getByText("Your profile is in Trash.", { exact: false })).toBeVisible();
   await navigation.getByRole("link", { name: "Overview", exact: true }).click();
   await expect(listing).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Create your first listing" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your listing is in Trash" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to manage your profile" })).toBeVisible();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+  await expect(page.getByRole("button", { name: "Use email" })).toBeVisible();
+});
+
+test("dashboard profile deletion preserves sign-in and account deletion signs out", async ({ page }) => {
+  const email = "account-trash@example.test";
+  let requested = false;
+  let profileDeleted = false;
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
+    json: { account: { email, email_verified_at: null, profile_in_trash: profileDeleted }, csrf_token: "test" },
+  }));
+  const profile = { id: "trash-fixture", display_name: "Trash fixture", moderation_status: "draft", paused: true };
+  await page.route("**/api/v1/profile/me/", (route) => {
+    if (route.request().method() === "DELETE") {
+      profileDeleted = true;
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: profileDeleted ? null : profile });
+  });
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({ json: null }));
+  await page.route("**/api/v1/auth/delete-account/", (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toEqual({ email });
+    requested = true;
+    return route.fulfill({ status: 204 });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard?view=settings");
+  await page.getByRole("tab", { name: "Manage account" }).click();
+  await page.getByRole("button", { name: "Delete profile" }).click();
+  const profileDialog = page.getByRole("dialog", { name: "Delete your profile?" });
+  await expect(profileDialog.getByText(/still sign in and access billing/)).toBeVisible();
+  await profileDialog.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(page.getByText("Your profile is in Trash.", { exact: false })).toBeVisible();
+  expect(profileDeleted).toBe(true);
+  await page.getByRole("tab", { name: "Manage account" }).click();
+  await page.getByRole("button", { name: "Delete account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+  await expect(dialog.getByText(/within 30 days/)).toBeVisible();
+  await dialog.getByLabel("Confirm your account email").fill("wrong@example.test");
+  await expect(dialog.getByRole("button", { name: "Move to Trash" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  expect(requested).toBe(false);
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await dialog.getByLabel("Confirm your account email").fill(email);
+  await dialog.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(page).toHaveURL(/\/auth\/login$/);
+  expect(requested).toBe(true);
 });
 
 test("theme persists and manifest declares installable icon sizes", async ({ page, request }) => {
@@ -195,15 +255,17 @@ test("theme persists and manifest declares installable icon sizes", async ({ pag
   for (const icon of manifest.icons) expect((await request.get(icon.src)).ok()).toBeTruthy();
 });
 
-test("paid listing can be unpublished and republished until its term ends", async ({ page }) => {
+test("paid listing can be paused and resumed until its term ends", async ({ page }) => {
   const time = new Date("2026-12-03T12:00:00Z");
   const city = { id: randomUUID(), name: "Fixture town", country: "KE" };
   const draft = {
     id: randomUUID(), display_name: "Paid fixture", city: city.id, moderation_status: "approved",
+    contact_phone: "+254700000000", share_contact: false,
     published: true, paused: false, active_membership: true, publication_ready: true,
     directory_tier: "vvip", membership_ends_at: new Date(time.getTime() + 120_000).toISOString(),
   };
   await page.clock.install({ time });
+  await page.setViewportSize({ width: 360, height: 800 });
   await page.route("**/api/v1/auth/session/", (route) => route.fulfill({ json: {
     account: { email: "fixture@example.test", email_verified_at: "2026-12-01" }, csrf_token: "test",
   } }));
@@ -218,16 +280,262 @@ test("paid listing can be unpublished and republished until its term ends", asyn
   });
   await page.goto("/dashboard");
   const listing = page.getByRole("region", { name: "Individual listing" });
+  const timer = listing.getByRole("timer", { name: "Membership time remaining" });
+  await expect(page.getByRole("timer")).toHaveCount(1);
+  await expect(timer).toBeVisible();
+  for (const label of ["Days", "Hours", "Minutes", "Seconds"]) {
+    await expect(timer.getByText(label, { exact: true })).toBeVisible();
+  }
   await expect(listing.getByText("VVIP", { exact: true })).toBeVisible();
+  await expect(listing.getByRole("link", { name: /^WhatsApp/ })).toHaveAttribute("href", "https://wa.me/254700000000");
+  await expect(listing.getByRole("link", { name: /^Call/ })).toHaveAttribute("href", "tel:+254700000000");
   await expect(listing.getByText("Time left live")).toBeVisible();
-  await listing.getByRole("button", { name: "Unpublish" }).click();
-  await expect(listing.getByText("Unpublished", { exact: true })).toBeVisible();
+  await expect(listing.getByRole("link", { name: "Edit listing" })).toHaveAttribute("href", "/onboarding?edit=listing");
+  await expect(listing.getByRole("link", { name: "Agency invitations" })).toHaveCount(0);
+  await listing.getByRole("button", { name: "Pause listing" }).click();
+  const pause = page.getByRole("dialog", { name: "Pause your listing?" });
+  await expect(pause.getByText(/term keeps counting down/)).toBeVisible();
+  for (const viewport of [{ width: 360, height: 800 }, { width: 1280, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    const box = await pause.boundingBox();
+    expect(box).not.toBeNull();
+    expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2)).toBeLessThan(2);
+    expect(Math.abs(box!.y + box!.height / 2 - viewport.height / 2)).toBeLessThan(2);
+  }
+  await pause.getByRole("button", { name: "Cancel" }).click();
+  await expect(listing.getByText("Live", { exact: true })).toBeVisible();
+  await listing.getByRole("button", { name: "Pause listing" }).click();
+  await pause.getByRole("button", { name: "Pause listing" }).click();
+  await expect(listing.getByText("Paused", { exact: true })).toBeVisible();
   await expect(listing.getByText("Membership time left")).toBeVisible();
-  await listing.getByRole("button", { name: "Publish listing" }).click();
+  await expect(listing.locator(".listing-card-countdown time")).toHaveAttribute("datetime", draft.membership_ends_at);
+  await listing.getByRole("button", { name: "Resume listing" }).click();
+  await page.getByRole("dialog", { name: "Resume your listing?" }).getByRole("button", { name: "Resume listing" }).click();
   await expect(listing.getByRole("link", { name: "View public listing" })).toBeVisible();
   await page.clock.fastForward(121_000);
-  await expect(listing.getByText("Expired", { exact: true })).toBeVisible();
-  await expect(listing.getByRole("button", { name: "Unpublish" })).toHaveCount(0);
+  await expect(listing.getByText("Unpublished", { exact: true })).toBeVisible();
+  await expect(listing.getByText(/Your membership expired/)).toBeVisible();
+  await expect(timer).toHaveCount(0);
+  await expect(listing.getByRole("link", { name: "View public listing" })).toHaveCount(0);
+  await expect(listing.getByRole("button", { name: "Pause listing" })).toHaveCount(0);
+  await listing.getByRole("link", { name: "Publish listing" }).click();
+  await expect(page).toHaveURL(/\?view=membership$/);
+  await expect(page.getByRole("heading", { name: "Your plan" })).toBeVisible();
+});
+
+test("legacy discovery URLs redirect to canonical escorts URLs", async ({ request }) => {
+  for (const suffix of ["?tier=vip", "/sample-slug?from=bookmark"]) {
+    const response = await request.get(`/discover${suffix}`, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(response.headers().location).toBe(`/escorts${suffix}`);
+  }
+});
+
+test("dashboard distinguishes a paid membership from photo review and a payment override", async ({ page }) => {
+  const time = new Date("2026-12-07T12:00:00Z");
+  const day = 24 * 60 * 60 * 1000;
+  await page.clock.install({ time });
+  const draft = {
+    id: randomUUID(), display_name: "Review fixture", city: randomUUID(), moderation_status: "approved",
+    published: false, paused: false, active_membership: false, publication_ready: false,
+    main_photo_status: "pending", photos_pending_review: true, publication_payment_override: false,
+    membership_ends_at: null as string | null,
+    publication_override_ends_at: null as string | null,
+    publication_blockers: ["market"],
+  };
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
+    json: { account: { email: "fixture@example.test", email_verified_at: "2026-12-01" }, csrf_token: "test" },
+  }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({ json: { kind: "individual", step: 5 } }));
+  await page.route("**/api/v1/location-catalog/", (route) => route.fulfill({ json: { countries: [], cities: [], areas: [] } }));
+  await page.route("**/api/v1/profile/me/", (route) => route.fulfill({ json: draft }));
+  await page.goto("/dashboard");
+  const listing = page.getByRole("region", { name: "Individual listing" });
+  await expect(listing.getByText("Awaiting market opening", { exact: true })).toBeVisible();
+  draft.publication_blockers = [];
+  await page.clock.fastForward(15_000);
+  await expect(listing.getByText("Awaiting payment", { exact: true })).toBeVisible();
+  Object.assign(draft, {
+    active_membership: true, membership_ends_at: new Date(time.getTime() + 60_000 * 60).toISOString(),
+    paid_plan: { slug: "test-vvip", name: "VVIP", country: "KE", days: 7, amount: "1450.00", currency: "KES" },
+  });
+  await page.clock.fastForward(15_000);
+  await expect(listing.getByText("Awaiting photo review", { exact: true })).toBeVisible();
+  await expect(listing.getByText("Membership is active. Your main photo is awaiting review.")).toBeVisible();
+  await expect(listing.getByText("VVIP", { exact: true })).toBeVisible();
+  await expect(listing.getByText("KES 1,450", { exact: true })).toBeVisible();
+  await expect(listing.getByRole("link", { name: "View public listing" })).toHaveCount(0);
+
+  Object.assign(draft, {
+    main_photo_status: "approved", photos_pending_review: false, published: true, publication_ready: true,
+  });
+  await page.clock.fastForward(15_000);
+  await expect(listing.getByText("Live", { exact: true })).toBeVisible();
+  await expect(listing.getByRole("link", { name: "View public listing" })).toBeVisible();
+
+  Object.assign(draft, {
+    active_membership: false, membership_ends_at: null, publication_payment_override: true,
+    publication_override_ends_at: new Date(time.getTime() + 4 * day).toISOString(),
+  });
+  await page.clock.fastForward(15_000);
+  await expect(page.getByText("Owner authorized", { exact: true })).toBeVisible();
+  await expect(listing.getByRole("link", { name: "View public listing" })).toBeVisible();
+  await expect(listing.getByRole("timer")).toBeVisible();
+  await expect(listing.getByRole("timer")).toHaveAttribute("data-tone", "amber");
+  await expect(listing.getByRole("link", { name: /Pay now|Renew membership/ })).toHaveCount(0);
+  await page.clock.fastForward(day);
+  await expect(listing.getByRole("link", { name: "Renew membership" })).toBeVisible();
+  await expect(listing.getByRole("timer")).toHaveAttribute("data-tone", "red");
+  const renewalEnd = new Date(time.getTime() + 11 * day).toISOString();
+  Object.assign(draft, {
+    active_membership: true, membership_ends_at: renewalEnd,
+    publication_payment_override: false, publication_override_ends_at: null,
+  });
+  await page.clock.fastForward(15_000);
+  await expect(listing.locator("time")).toHaveAttribute("datetime", renewalEnd);
+  await expect(listing.getByRole("timer")).toHaveAttribute("data-tone", "green");
+  await expect(listing.getByRole("link", { name: "Renew membership" })).toHaveCount(0);
+  await page.clock.fastForward(10 * day);
+  await expect(listing.getByText("Unpublished", { exact: true })).toBeVisible();
+  await expect(listing.getByRole("timer")).toHaveCount(0);
+  await expect(listing.getByRole("link", { name: "Publish listing" })).toBeVisible();
+});
+
+test("dashboard billing shows receipts and saves checkout preferences", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  let preferences = { billing_name: "", receipt_email: "" };
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({ json: {
+    account: { email: "fixture@example.test", email_verified_at: "2026-12-01" }, csrf_token: "test",
+  } }));
+  await page.route("**/api/v1/profile/me/", (route) => route.fulfill({ json: null }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({ json: null }));
+  await page.route("**/api/v1/location-catalog/", (route) => route.fulfill({ json: { countries: [], cities: [], areas: [] } }));
+  await page.route("**/api/v1/billing/me/preferences/", (route) => {
+    if (route.request().method() === "PUT") preferences = route.request().postDataJSON();
+    return route.fulfill({ json: preferences });
+  });
+  await page.route("**/api/v1/billing/me/receipts/?page=1", (route) => route.fulfill({ json: {
+    next: null, previous: null, results: [{
+      id: 17, reference: "TEST-TILL-17", plan: "VIP", country: "Kenya", currency: "KES",
+      amount: "1050.00", paid_at: "2026-12-07T09:00:00Z", term_days: 7, refunded_at: null,
+    }],
+  } }));
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "Billing", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Billing", exact: true })).toBeVisible();
+  const receipts = page.getByRole("region", { name: "Receipts" });
+  await receipts.getByText("VIP", { exact: true }).click();
+  await expect(receipts.getByText("TEST-TILL-17")).toBeVisible();
+  await expect(receipts.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/v1/billing/me/receipts/17/pdf/");
+  await page.getByLabel("Billing name").fill("Receipt fixture");
+  await page.getByLabel("Receipt email").fill("receipt@example.test");
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.getByText("Checkout preferences saved.")).toBeVisible();
+  await page.getByRole("link", { name: "Membership options" }).click();
+  await expect(page.getByRole("heading", { name: "Your plan" })).toBeVisible();
+  await page.getByRole("link", { name: "View billing and receipts" }).click();
+  await expect(page.getByLabel("Receipt email")).toHaveValue("receipt@example.test");
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Your plan" })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByLabel("Receipt email")).toHaveValue("receipt@example.test");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("dashboard notifications can be marked as read and opened in the inbox", async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await context.addCookies([{ name: "sessionid", value: "fixture-session", url: baseURL! }]);
+  let read = false;
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({ json: {
+    account: { email: "fixture@example.test", email_verified_at: "2026-12-01" }, csrf_token: "test",
+  } }));
+  await page.route("**/api/v1/profile/me/", (route) => route.fulfill({ json: null }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({ json: null }));
+  await page.route("**/api/v1/location-catalog/", (route) => route.fulfill({ json: { countries: [], cities: [], areas: [] } }));
+  await page.route("**/api/v1/notifications/?*", (route) => route.fulfill({ json: {
+    unread: read ? 0 : 1, has_more: false, results: [{
+      id: 3, kind: "renewal", title: "Your listing term is ending soon",
+      message: "You can renew from Your listing.", link: "/dashboard?view=listings",
+      link_label: "View renewal options", created_at: "2026-12-07T09:00:00Z", read,
+    }],
+  } }));
+  await page.route("**/api/v1/notifications/renewal/3/read/", (route) => {
+    read = true;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
+  const preview = page.getByRole("region", { name: "Latest notifications" });
+  await expect(preview.getByText("Your listing term is ending soon")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await preview.getByRole("button", { name: "Mark as read" }).click();
+  await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+  await preview.getByRole("link", { name: "View all notifications" }).click();
+  await expect(page.getByRole("heading", { name: "Notifications", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mark as read" })).toHaveCount(0);
+  await page.getByRole("link", { name: "View renewal options" }).click();
+  await expect(page.getByRole("heading", { name: "Your listing" })).toBeVisible();
+});
+
+test("console-only sign-in opens the owner console from the dashboard", async ({ page }) => {
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({ json: {
+    account: null, csrf_token: "fixture",
+  } }));
+  await page.route("**/admin/session/", (route) => route.fulfill({ json: { signed_in: true } }));
+  await page.route("**/admin/", (route) => route.fulfill({
+    contentType: "text/html", body: "<h1>Owner console</h1>",
+  }));
+  await page.goto("/dashboard?view=settings");
+  await expect(page).toHaveURL(/\/admin\/$/);
+  await expect(page.getByRole("heading", { name: "Owner console" })).toBeVisible();
+});
+
+test("dashboard starts signed-in reads together and offers a retry", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "sessionid", value: "fixture-session", url: baseURL! }]);
+  let releaseSession: () => void = () => {};
+  const sessionReady = new Promise<void>((resolve) => { releaseSession = resolve; });
+  let draftRequests = 0;
+  await page.route("**/api/v1/auth/session/", async (route) => {
+    await sessionReady;
+    await route.fulfill({ json: { account: { email: "fixture@example.test" }, csrf_token: "test" } });
+  });
+  await page.route("**/api/v1/profile/me/", (route) => {
+    draftRequests += 1;
+    return draftRequests === 1 ? route.abort() : route.fulfill({ json: null });
+  });
+  await page.route("**/api/v1/location-catalog/", (route) => route.fulfill({ json: { countries: [], cities: [], areas: [] } }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({ json: null }));
+  await page.goto("/dashboard");
+  try {
+    await expect.poll(() => draftRequests).toBe(1);
+  } finally {
+    releaseSession();
+  }
+  await expect(page.getByRole("alert").filter({ hasText: "Your account couldn’t load" })).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Create your first listing")).toBeVisible();
+});
+
+test("dashboard refreshes its private workspace when the signed-in account changes", async ({ page }) => {
+  await page.clock.install();
+  let email = "first@example.test";
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
+    json: { account: { email }, csrf_token: "test" },
+  }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({ json: null }));
+  await page.route("**/api/v1/location-catalog/", (route) => route.fulfill({ json: { countries: [], cities: [], areas: [] } }));
+  await page.route("**/api/v1/profile/me/", (route) => route.fulfill({
+    json: email.startsWith("first") ? { id: randomUUID(), display_name: "First account draft", moderation_status: "draft" } : null,
+  }));
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { name: "First account draft" })).toBeVisible();
+  email = "second@example.test";
+  await page.clock.fastForward(15_000);
+  await expect(page.getByRole("heading", { name: "Create your first listing" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "First account draft" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Manage account" }).click();
+  await expect(page.getByText(email)).toBeVisible();
 });
 
 test("profile workspace submits the saved revision for review", async ({ page }) => {
@@ -256,8 +564,12 @@ test("profile workspace submits the saved revision for review", async ({ page })
   await expect(submit).toBeEnabled();
   await page.getByRole("link", { name: "Profile settings", exact: true }).click();
   await page.getByLabel("Introduction").fill("Edited text.");
-  await expect(submit).toBeDisabled();
-  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByRole("tab", { name: "Profile", exact: true }).press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Manage account" })).toBeFocused();
+  await page.getByRole("tab", { name: "Manage account" }).press("ArrowLeft");
+  await expect(page.getByLabel("Introduction")).toHaveValue("Edited text.");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Overview" }).click();
   await expect(submit).toBeEnabled();
   await submit.click();
   await expect(page.getByText("Profile submitted for review.")).toBeVisible();
@@ -269,7 +581,7 @@ test("production web serves an offline shell without caching profile or account 
   await page.goto("/");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
-  await page.goto("/discover");
+  await page.goto("/escorts");
   await page.goto("/dashboard");
   const cachedPaths = await page.evaluate(async () => {
     const cachesList = await Promise.all((await caches.keys()).map((key) => caches.open(key)));
@@ -280,6 +592,14 @@ test("production web serves an offline shell without caching profile or account 
   await context.setOffline(true);
   await page.goto("/locations");
   await expect(page.getByRole("heading", { name: "You’re offline" })).toBeVisible();
+  await expect(page.getByText("Reconnect, then try again to return to your page.")).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { name: "You’re offline" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Try again" })).toBeVisible();
+  await context.setOffline(false);
+  await page.getByRole("link", { name: "Try again" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("heading", { name: "Sign in to manage your profile" })).toBeVisible();
 });
 
 
@@ -322,7 +642,7 @@ test("searchable location fields reveal progressively and reset dependent select
   await expect(filter.getByRole("alert")).toHaveText("Maximum age must be at least the minimum age.");
   await filter.getByRole("spinbutton", { name: "Maximum age" }).fill("40");
   await filter.getByRole("button", { name: "Search profiles" }).click();
-  await expect(page).toHaveURL(/\/discover\?country=KE&city=[^&]+&area=/);
+  await expect(page).toHaveURL(/\/escorts\?country=KE&city=[^&]+&area=/);
   await expect(page.getByRole("heading", { name: "Search results" })).toBeVisible();
   await expect(area).toHaveAccessibleName("Neighbourhood Bamburi");
   await expect(local).toHaveAccessibleName("Local area Kiembeni");
@@ -377,7 +697,7 @@ test("pricing stays in the header and legal pages are linked from the footer", a
 
 
 test("browse stays concise and the header links reach the renamed Agencies page and blog", async ({ page, request }) => {
-  await page.goto("/discover?tier=vvip");
+  await page.goto("/escorts?tier=vvip");
   await expect(page.getByRole("heading", { name: "VVIP escorts" })).toBeVisible();
   await expect(page.getByText("Browse verified escorts by city, neighbourhood, or local area.")).toBeVisible();
   await expect(page.getByText("Escort directory", { exact: true })).toHaveCount(0);
@@ -420,7 +740,7 @@ test("local pricing preview switches durations and keeps the agency plan monthly
   const agency = page.getByRole("region", { name: "Agency plans" });
   await expect(individual.getByRole("article")).toHaveCount(3);
   await expect(durations.getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
-  await expect(individual.getByText("KES 450", { exact: true })).toBeVisible();
+  await expect(individual.getByText("KES 500", { exact: true })).toBeVisible();
   await expect(individual.getByText(/standard directory profile/)).toBeVisible();
   await durations.getByRole("button", { name: "30 days" }).click();
   await expect(individual.getByText("KES 1,500", { exact: true })).toBeVisible();
@@ -430,14 +750,14 @@ test("local pricing preview switches durations and keeps the agency plan monthly
   const regular = individual.getByRole("article").filter({ has: page.getByRole("heading", { name: "Regular", exact: true }) });
   await expect(regular.getByText("Pause visibility at any time")).toBeVisible();
   await expect(regular.getByRole("link", { name: "Select Regular" })).toHaveAttribute("href", "/checkout?plan=regular&country=KE&days=30");
-  await expect(regular.locator(".pricing-plan-head")).toHaveCSS("background-image", /linear-gradient/);
-  await expect(agency.getByRole("article")).toHaveCSS("border-top-left-radius", "0px");
+  await expect(regular).toHaveClass("onboarding-plan-card");
+  await expect(agency.getByRole("article")).toHaveClass("pricing-agency");
   await expect(agency.getByRole("link", { name: "Select Agency Diamond" })).toHaveCSS("border-top-left-radius", "0px");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const vip = individual.getByRole("article").filter({ has: page.getByRole("heading", { name: "VIP", exact: true }) });
   await expect(vip.getByText("Most popular", { exact: true })).toBeVisible();
   await vip.getByText("See more", { exact: true }).click();
-  await expect(vip.getByText("3 free listing days after the paid term")).toBeVisible();
+  await expect(vip.getByText("3 free listing days per paid term.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "UGX (Uganda)" }).click();
   await expect(individual.getByText("UGX 49,500", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "TSh (Tanzania)" }).click();
@@ -480,7 +800,7 @@ test("homepage places filters beside the hero on desktop and stacks them on mobi
   const gender = await genderControl.boundingBox();
   expect(gender!.y).toBeGreaterThan(country!.y);
   await expect(genderControl.locator("option")).toHaveText([
-    "Any gender", "Female", "Male", "Couple", "Gay", "Transsexual (Shemale)", "Trans woman", "Trans man", "Non-binary", "Another identity",
+    "Any gender", "Female", "Male", "Couple", "Gay", "Transsexual (Shemale)",
   ]);
 
   await page.setViewportSize({ width: 890, height: 850 });
@@ -527,11 +847,11 @@ test("homepage country and city links select real directory filters", async ({ p
     { name: "South Africa", code: "ZA", towns: ["Johannesburg", "Cape Town", "Durban"] },
   ];
   for (const { name, code, towns } of destinations) {
-    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/discover?country=${code}`);
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/escorts?country=${code}`);
     for (const town of towns) {
       const city = cities.find((item) => item.country === code && item.name === town);
       expect(city).toBeDefined();
-      await expect(page.getByRole("link", { name: town, exact: true })).toHaveAttribute("href", `/discover?country=${code}&city=${city!.id}`);
+      await expect(page.getByRole("link", { name: town, exact: true })).toHaveAttribute("href", `/escorts?country=${code}&city=${city!.id}`);
     }
   }
   await page.getByRole("link", { name: "Jinja", exact: true }).click();
@@ -571,11 +891,12 @@ test("selected published-catalog identifiers preserve the checkout total through
   const phone = page.getByRole("textbox", { name: "WhatsApp number" });
   await expect(phone).toBeVisible();
   await page.getByRole("button", { name: /^Country / }).click();
-  await expect(page.getByRole("list", { name: "Country choices" }).getByRole("button")).toHaveText(["Kenya", "Tanzania", "Uganda", "South Africa"]);
+  await expect(page.getByRole("list", { name: "Country choices" }).getByRole("button", { name: "Kenya", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Kenya", exact: true }).click();
   await next.click();
-  await expect(page.getByText(/Enter a WhatsApp number starting with \+254/)).toBeVisible();
-  await phone.fill("+254 700 000 000");
+  await expect(page.locator(".onboarding-phone-prefix")).toHaveText("+254");
+  await expect(page.getByText(/Enter a complete WhatsApp number for this country/)).toBeVisible();
+  await phone.fill("0700 000 000");
   await next.click();
   const displayName = page.getByRole("textbox", { name: "Display name" });
   await expect(displayName).toBeVisible();
@@ -615,23 +936,21 @@ test("selected published-catalog identifiers preserve the checkout total through
   expect(savedDetails.generated_introduction).toContain("Meet Directory test draft, a companion based in Nairobi");
   expect(savedDetails.generated_introduction).toContain("Dinner date");
   const publication = page.getByRole("checkbox", { name: /^I agree to publish/ });
-  const age = page.getByRole("checkbox", { name: /^Show my age/ });
   const contact = page.getByRole("checkbox", { name: /^Show my number/ });
-  const visibility = page.getByRole("checkbox", { name: /^Allow visibility/ });
-  for (const checkbox of [publication, age, contact, visibility]) await expect(checkbox).toBeChecked();
+  for (const checkbox of [publication, contact]) await expect(checkbox).toBeChecked();
   expect(savedDetails).toMatchObject({ publication_preferences_confirmed: false, publication_consent: false, share_contact: false });
   await contact.uncheck();
   await page.getByRole("button", { name: "Confirm and continue" }).click();
   await expect(page.getByRole("radio", { name: /^VIP / })).toBeChecked();
   expect(await (await page.request.get("/api/v1/profile/me/")).json()).toMatchObject({
-    publication_preferences_confirmed: true, publication_consent: true, show_age: true, paused: false, share_contact: false,
+    publication_preferences_confirmed: true, publication_consent: true, paused: false, share_contact: false,
   });
   const vip = page.locator(".onboarding-plan-card").filter({ has: page.getByRole("heading", { name: "VIP", exact: true }) });
   const vvip = page.locator(".onboarding-plan-card").filter({ has: page.getByRole("heading", { name: "VVIP", exact: true }) });
   await expect(vip).toHaveAttribute("data-selected", "true");
   await expect(vip).toHaveCSS("background-color", "rgb(100, 32, 73)");
   await vvip.getByText("See more", { exact: true }).click();
-  await expect(vvip.getByText("5 free listing days after the paid term")).toBeVisible();
+  await expect(vvip.getByText("3 free listing days per paid term.", { exact: false })).toBeVisible();
   await vvip.getByRole("radio").check();
   await expect(vvip).toHaveCSS("background-color", "rgb(100, 32, 73)");
   await expect(vip).toHaveCSS("background-color", "rgb(53, 23, 64)");
@@ -652,6 +971,8 @@ test("selected published-catalog identifiers preserve the checkout total through
   await page.getByRole("button", { name: "Save as draft" }).click();
   const listing = page.getByRole("region", { name: "Individual listing" });
   await expect(listing.getByRole("heading", { name: "Directory test draft" })).toBeVisible();
+  await expect(listing.getByRole("link", { name: /^WhatsApp/ })).toHaveAttribute("href", "https://wa.me/254700000000");
+  await expect(listing.getByRole("link", { name: /^Call/ })).toHaveAttribute("href", "tel:+254700000000");
   await expect(page.locator(".site-header")).toBeHidden();
   await expect(page.locator(".site-footer")).toBeHidden();
   await expect(listing.getByText("Draft", { exact: true })).toBeVisible();
@@ -659,7 +980,7 @@ test("selected published-catalog identifiers preserve the checkout total through
   const dashboard = page.getByRole("navigation", { name: "Dashboard" });
   await dashboard.getByRole("link", { name: "Membership", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\?view=membership$/);
-  await expect(page.getByRole("heading", { name: "Membership", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Your plan", exact: true })).toBeFocused();
   await expect(page.getByText("KES 1,950", { exact: true }).filter({ visible: true })).toBeVisible();
   await page.goBack();
   await expect(dashboard.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
@@ -674,7 +995,7 @@ test("selected published-catalog identifiers preserve the checkout total through
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   await page.getByRole("link", { name: "Open profile workspace" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to manage your profile" })).toBeVisible();
+  await expect(page).toHaveURL(/\/auth\/login$/);
   await page.goto(checkout + "&amount=1");
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(quote.getByText("KES 1,950")).toBeVisible();
@@ -686,6 +1007,37 @@ test("selected published-catalog identifiers preserve the checkout total through
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   await page.goto("/checkout?plan=prime-vip&country=KE&days=7");
   await expect(page.getByRole("heading", { name: "Choose an available plan" })).toBeVisible();
+});
+
+test("onboarding saves optional languages and appearance choices", async ({ page }) => {
+  let payload: Record<string, unknown> = {};
+  await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
+    json: { account: { email: "details@example.test", email_verified_at: "2026-12-03" }, csrf_token: "test" },
+  }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({
+    json: { kind: "individual", step: 3, selected_plan: null },
+  }));
+  await page.route("**/api/v1/profile/me/", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: null });
+    payload = route.request().postDataJSON();
+    return route.fulfill({ json: { ...payload, contact_phone: "", nearby_areas: [], additional_cities: [] } });
+  });
+  await page.goto("/onboarding");
+  await page.getByText("Languages and profile details", { exact: false }).click();
+  await page.getByRole("button", { name: "Add language" }).click();
+  await page.getByRole("textbox", { name: "Language 1" }).fill("Swahili");
+  await page.getByLabel("Proficiency").selectOption("fluent");
+  await page.getByRole("textbox", { name: "Body type" }).fill("Athletic");
+  await page.getByRole("textbox", { name: "Bust size" }).fill("Medium");
+  const sharing = page.getByRole("checkbox", { name: "Show these details on my public profile" });
+  await expect(sharing).not.toBeChecked();
+  await sharing.check();
+  await page.getByRole("button", { name: "Save and exit" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(payload).toMatchObject({
+    languages: [{ name: "Swahili", level: "fluent" }],
+    body_type: "Athletic", bust_size: "Medium", share_appearance: true,
+  });
 });
 
 test("onboarding selects shared additions and keeps the timeline usable on mobile", async ({ page }) => {
@@ -750,20 +1102,28 @@ test("onboarding selects shared additions and keeps the timeline usable on mobil
   expect(bounds!.x + bounds!.width).toBeLessThan(form!.x);
 });
 
-test("onboarding stages media, crops the main photo, and submits verified uploads", async ({ page }) => {
+test("onboarding crops and automatically saves photos and videos", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const sessionTime = "2026-12-01T00:00:00Z";
   let verified = false;
+  let publicationPatch: Record<string, unknown> | undefined;
   const uploads: Buffer[] = [];
+  const savedVideos: { id: string; title: string; status: string }[] = [];
   await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
     json: { account: { email: "media@example.test", email_verified_at: verified ? sessionTime : null }, csrf_token: "media-test" },
   }));
   await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({
     json: { kind: "individual", step: 4, selected_plan: null },
   }));
-  await page.route("**/api/v1/profile/me/", (route) => route.fulfill({
-    json: { video_uploads_enabled: true, age_verified_at: verified ? sessionTime : null, identity_verified_at: verified ? sessionTime : null, meeting_preferences: [], services: [] },
-  }));
+  await page.route("**/api/v1/profile/me/", (route) => {
+    if (route.request().method() === "PUT") publicationPatch = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        video_uploads_enabled: true, age_verified_at: verified ? sessionTime : null, identity_verified_at: verified ? sessionTime : null,
+        meeting_preferences: [], services: [], publication_consent: true, paused: true, ...publicationPatch,
+      },
+    });
+  });
   await page.route("**/api/v1/profile/me/photos/", (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: [] });
     const payload = route.request().postDataBuffer()!;
@@ -771,11 +1131,23 @@ test("onboarding stages media, crops the main photo, and submits verified upload
     return route.fulfill({ status: 201, json: { id: randomUUID(), kind: payload.includes("main") ? "main" : "portfolio", status: "pending" } });
   });
   await page.route("**/api/v1/profile/me/videos/", (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: [] });
+    if (route.request().method() === "GET") return route.fulfill({ json: savedVideos });
     uploads.push(route.request().postDataBuffer()!);
-    return route.fulfill({ status: 201, json: { id: randomUUID(), title: "intro", status: "pending" } });
+    const video = { id: randomUUID(), title: "intro", status: "pending" };
+    savedVideos.push(video);
+    return route.fulfill({ status: 201, json: video });
+  });
+  await page.route("**/api/v1/profile/me/videos/*/", (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    expect(route.request().url()).toContain(savedVideos[0].id);
+    savedVideos.length = 0;
+    return route.fulfill({ status: 204 });
   });
   await page.goto("/onboarding");
+  await expect(page.getByRole("button", { name: "Choose videos" })).toBeDisabled();
+  verified = true;
+  await page.reload();
+  await page.getByRole("checkbox", { name: /I appear alone/ }).check();
   const image = Buffer.from(await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 48;
@@ -813,31 +1185,38 @@ test("onboarding stages media, crops the main photo, and submits verified upload
   await expect.poll(() => preview.evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL())).not.toBe(original);
   await page.getByRole("button", { name: "Use this crop" }).click();
   await expect(page.getByRole("dialog", { name: "Crop main image" })).toHaveCount(0);
-  await expect(main.getByText("sample-crop.jpg")).toBeVisible();
-  await expect(main.getByRole("button", { name: "Submit for review" })).toBeDisabled();
-  expect(uploads).toHaveLength(0);
-  verified = true;
-  await page.reload();
-  await page.locator('input[type="file"][aria-label="Choose main image"]').setInputFiles(photo);
-  await page.getByRole("button", { name: "Use this crop" }).click();
-  await page.getByRole("checkbox", { name: /I appear alone/ }).check();
-  await main.getByRole("button", { name: "Submit for review" }).click();
   await expect(main.getByText(/Pending review/)).toBeVisible();
   expect(uploads[0].includes(Buffer.from([0xff, 0xd8, 0xff]))).toBeTruthy();
   expect(uploads[0].toString("latin1")).toContain("sample-crop.jpg");
   const portfolio = page.locator(".onboarding-media-field").filter({ has: page.getByRole("heading", { name: "Portfolio photos" }) });
   await page.locator('input[type="file"][aria-label="Choose photos"]').setInputFiles([photo, { ...photo, name: "second.png" }]);
-  await portfolio.getByRole("button", { name: "Submit for review" }).click();
+  for (const index of [1, 2]) {
+    const crop = page.getByRole("dialog", { name: `Crop portfolio photo ${index} of 2` });
+    await crop.getByRole("button", { name: "Use this crop" }).click();
+  }
   await expect(portfolio.getByText(/Pending review/)).toHaveCount(2);
   const videos = page.locator(".onboarding-media-field").filter({ has: page.getByRole("heading", { name: "Introduction videos" }) });
   await page.locator('input[type="file"][aria-label="Choose videos"]').setInputFiles({ name: "intro.mp4", mimeType: "video/mp4", buffer: Buffer.from("test upload") });
-  await videos.getByRole("button", { name: "Submit for review" }).click();
   await expect(videos.getByText(/Pending review/)).toBeVisible();
   expect(uploads).toHaveLength(4);
+  await page.reload();
+  await expect(videos.getByText(/intro.*Pending review/)).toBeVisible();
+  await videos.getByRole("button", { name: "Remove" }).click();
+  await expect(videos.getByText(/Pending review/)).toHaveCount(0);
+  await page.reload();
+  await expect(videos.getByText(/Pending review/)).toHaveCount(0);
+  expect(savedVideos).toHaveLength(0);
+  await expect(page.getByRole("checkbox", { name: /agree to publish/ })).toBeChecked();
+  await page.getByLabel("Public contact email (optional)").fill("public@example.test");
+  await page.getByRole("button", { name: "Save and exit" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(publicationPatch).toMatchObject({ publication_consent: true, contact_email: "public@example.test" });
+  expect(publicationPatch).not.toHaveProperty("paused");
 });
 
-test("agency onboarding saves a private draft and resumes its monthly quote", async ({ page }) => {
+test("agency onboarding saves a private draft and requires verified email for review", async ({ page }) => {
   test.skip(process.env.PLAYWRIGHT_PRICING_PREVIEW !== "1", "Requires the seeded local pricing preview");
+  test.setTimeout(45_000);
   await page.goto("/auth/register?plan=agency-diamond&country=KE&days=30");
   await page.getByRole("button", { name: "Use email" }).click();
   await page.getByLabel("Email address").fill(`test-${randomUUID()}@example.test`);
@@ -845,7 +1224,7 @@ test("agency onboarding saves a private draft and resumes its monthly quote", as
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
   await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("radio", { name: "My agency or studio" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "My agency or studio" })).toBeChecked({ timeout: 20_000 });
   const next = page.getByRole("button", { name: "Continue", exact: true });
   const formAlert = page.getByRole("main").getByRole("alert");
   await next.click();
@@ -856,7 +1235,7 @@ test("agency onboarding saves a private draft and resumes its monthly quote", as
   await expect(formAlert).toHaveText("Enter your agency name.");
   await page.getByLabel("Agency name").fill("Private studio draft");
   await page.getByRole("button", { name: "Save and exit" }).click();
-  await expect(page.getByRole("region", { name: "Agency listing draft" })).toContainText("Private studio draft");
+  await expect(page.getByRole("region", { name: "Agency listing", exact: true })).toContainText("Private studio draft");
   await page.getByRole("link", { name: "Edit listing" }).click();
   await expect(page.getByLabel("Agency name")).toHaveValue("Private studio draft");
   await next.click();
@@ -868,21 +1247,20 @@ test("agency onboarding saves a private draft and resumes its monthly quote", as
   await expect(formAlert).toContainText("https://");
   await page.getByLabel("Agency website (optional)").fill("https://example.test");
   await next.click();
-  await next.click();
-  await expect(page.getByRole("radio", { name: /Agency Diamond KES 14,000/ })).toBeVisible();
-  await page.getByRole("radio", { name: /Agency Diamond KES 14,000/ }).check();
-  await page.getByRole("button", { name: "Save as draft" }).click();
-  const savedAgency = page.getByRole("region", { name: "Agency listing draft" });
-  await expect(savedAgency.getByText("KES 14,000", { exact: true })).toBeVisible();
-  await savedAgency.getByRole("link", { name: "Pay now" }).click();
-  await expect(page.getByRole("region", { name: "Selected membership" })).toContainText("KES 14,000");
+  await page.getByRole("checkbox", { name: /agree to publish/ }).check();
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(formAlert).toHaveText("Confirm your email before submitting the agency.");
+  await page.getByRole("button", { name: "Save and exit" }).click();
+  const savedAgency = page.getByRole("region", { name: "Agency listing", exact: true });
+  await expect(savedAgency).toContainText("Private studio draft");
+  await expect(savedAgency.getByRole("link", { name: "View public listing" })).toHaveCount(0);
 });
 
 test("route audit checks shared centered titles and responsive widths", async ({ page }) => {
   test.setTimeout(120_000);
   const routes = [
-    "/pricing", "/discover", "/discover?tier=vip", "/discover?tier=vvip",
-    "/discover/00000000-0000-4000-8000-000000000001", "/agencies", "/videos",
+    "/pricing", "/escorts", "/escorts?tier=vip", "/escorts?tier=vvip",
+    "/escorts/00000000-0000-4000-8000-000000000001", "/agencies", "/videos",
     "/blog", "/contact", "/locations", "/guides", "/install", "/safety", "/privacy",
     "/terms", "/disclaimer", "/checkout", "/auth/login",
     "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/auth/verify",

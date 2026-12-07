@@ -1,0 +1,21 @@
+<div class="profile-media-item {% if is_video %}profile-media-item--video{% else %}profile-media-item--photo{% endif %}" data-review-url="{{ review_url }}" data-status="{{ media.status }}" role="group" aria-label="{{ title }}">
+  {% if is_video %}
+    <video controls playsinline preload="none" src="{{ preview_url }}" aria-label="Play {{ title }}"></video>
+  {% else %}
+    <a class="profile-media-thumbnail" href="{{ preview_url }}" target="_blank" rel="noopener" aria-label="Open {{ title }} preview">
+      <img loading="lazy" width="72" height="72" src="{{ preview_url }}" alt="{{ title }}">
+    </a>
+  {% endif %}
+  <div class="profile-media-content">
+    <div class="profile-media-meta">
+      <strong class="profile-media-title">{{ title }}</strong>
+      <span class="profile-media-status" role="status">{{ media.get_status_display }}</span>
+    </div>
+    <div class="profile-media-actions">
+      <button type="button" data-review-status="approved"{% if is_video or media.status == "approved" %} disabled{% endif %}>Approve</button>
+      <button type="button" data-review-status="rejected"{% if media.status == "rejected" %} disabled{% endif %}>Reject</button>
+    </div>
+  </div>
+  {% if is_video %}<small data-play-hint{% if media.status == "approved" %} hidden{% endif %}>Play the video to enable approval.</small>{% endif %}
+  <span class="profile-media-error" role="alert"></span>
+</div>

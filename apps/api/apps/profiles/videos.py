@@ -148,12 +148,13 @@ class PrivateVideoSerializer(serializers.ModelSerializer):
 
 class PublicVideoSerializer(serializers.ModelSerializer):
     profile_id = serializers.UUIDField()
+    profile_slug = serializers.CharField(source="profile.slug", read_only=True)
     display_name = serializers.CharField(source="profile.display_name")
     city = serializers.CharField(source="profile.city.name")
 
     class Meta:
         model = ProfileVideo
-        fields = ["id", "title", "profile_id", "display_name", "city"]
+        fields = ["id", "title", "profile_id", "profile_slug", "display_name", "city"]
 
 
 class PublicVideoList(generics.ListAPIView):
@@ -170,6 +171,8 @@ def can_upload(owner, profile):
     now = timezone.now()
     return (
         profile
+        and profile.trashed_at is None
+        and profile.moderation_status != Profile.Moderation.RESTRICTED
         and owner.is_active
         and owner.email_verified_at
         and owner.adult_policy_acknowledged_at
@@ -186,7 +189,7 @@ class OwnerVideoList(generics.ListCreateAPIView):
     throttle_scope = "video_upload"
 
     def get_queryset(self):
-        return ProfileVideo.objects.filter(profile__owner=self.request.user).defer(
+        return ProfileVideo.objects.filter(profile__owner=self.request.user, profile__trashed_at__isnull=True).defer(
             "data"
         )
 
@@ -199,7 +202,7 @@ class OwnerVideoList(generics.ListCreateAPIView):
         profile = Profile.objects.filter(owner=request.user).first()
         if not can_upload(request.user, profile):
             raise PermissionDenied(
-                "Verify your email, age and identity before uploading."
+                "Video uploads require a listing in good standing and verified email, age and identity."
             )
         if profile.videos.count() >= MAX_VIDEOS:
             raise ValidationError({"video": "Remove a video before adding another."})
@@ -214,7 +217,7 @@ class OwnerVideoList(generics.ListCreateAPIView):
             )
             if not can_upload(owner, profile):
                 raise PermissionDenied(
-                    "Email, age and identity verification are required."
+                    "Video uploads require a listing in good standing and verified email, age and identity."
                 )
             if profile.videos.count() >= MAX_VIDEOS:
                 raise ValidationError(
@@ -233,7 +236,7 @@ class OwnerVideoDetail(generics.DestroyAPIView):
     serializer_class = PrivateVideoSerializer
 
     def get_queryset(self):
-        return ProfileVideo.objects.filter(profile__owner=self.request.user).defer(
+        return ProfileVideo.objects.filter(profile__owner=self.request.user, profile__trashed_at__isnull=True).defer(
             "data"
         )
 

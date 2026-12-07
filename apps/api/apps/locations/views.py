@@ -7,6 +7,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from .contact import calling_code_for_country
 from .models import Area, City, Country, Region
 
 
@@ -56,9 +57,9 @@ class LocationList(generics.GenericAPIView):
                 {
                     "countries": countries,
                     "cities": cities,
-                    "areas": Area.objects.filter(
-                        city__region__country__enabled=True
-                    ).select_related("parent"),
+                    "areas": Area.objects.visible()
+                    .filter(city__region__country__enabled=True)
+                    .select_related("parent"),
                 }
             ).data
         )
@@ -73,8 +74,13 @@ class RegionSerializer(serializers.ModelSerializer):
 
 
 class CatalogCountrySerializer(CountrySerializer):
+    calling_code = serializers.SerializerMethodField()
+
     class Meta(CountrySerializer.Meta):
-        fields = [*CountrySerializer.Meta.fields, "enabled"]
+        fields = [*CountrySerializer.Meta.fields, "enabled", "calling_code"]
+
+    def get_calling_code(self, country) -> str:
+        return calling_code_for_country(country.pk)
 
 
 class LocationCatalogSerializer(serializers.Serializer):
@@ -103,9 +109,9 @@ class LocationCatalog(generics.GenericAPIView):
                         pk__in=cities.values("region_id")
                     ).order_by("name", "id"),
                     "cities": cities.select_related("region"),
-                    "areas": Area.objects.filter(city__in=cities).select_related(
-                        "parent"
-                    ),
+                    "areas": Area.objects.visible()
+                    .filter(city__in=cities)
+                    .select_related("parent"),
                 }
             ).data
         )
@@ -193,7 +199,9 @@ class LocationAddition(generics.GenericAPIView):
             parent = None
             areas = Area.objects.filter(city=city).select_related("parent")
             if "parent" in data:
-                parent = areas.filter(pk=data["parent"], parent__isnull=True).first()
+                parent = areas.filter(
+                    pk=data["parent"], parent__isnull=True, approved=True
+                ).first()
                 if parent is None:
                     raise ValidationError(
                         {"parent": "Choose a neighbourhood in this city or town."}
@@ -201,6 +209,12 @@ class LocationAddition(generics.GenericAPIView):
             area = areas.filter(name__iexact=name).first()
             if area is None:
                 area = Area.objects.create(city=city, name=name, parent=parent)
+            elif not area.publicly_visible:
+                raise ValidationError(
+                    {
+                        "name": "This place is unavailable. Contact support if it should be listed."
+                    }
+                )
             elif area.parent_id != (parent.pk if parent else None):
                 raise ValidationError(
                     {

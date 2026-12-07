@@ -2,7 +2,11 @@
 {% block title %}Console sign-in{% endblock %}
 {% block content %}
   <h1>Console sign-in</h1>
-  <p>Use your email to access the management console.</p>
+  {% if signed_out %}
+    <p class="access-note" role="status">You have signed out.</p>
+  {% else %}
+    <p>Use your email to access the management console.</p>
+  {% endif %}
   <form method="post">
     {% csrf_token %}
     {{ form.non_field_errors }}

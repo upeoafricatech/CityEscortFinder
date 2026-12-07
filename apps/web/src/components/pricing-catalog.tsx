@@ -6,37 +6,15 @@ import { ArrowRight, Check, Gem } from "lucide-react";
 import type { MembershipPlan, MembershipRate } from "@/lib/api";
 import { membershipAmount, membershipBenefits, membershipHref, membershipMarkets } from "@/lib/membership";
 import { MembershipOptions } from "./membership-options";
-import { MembershipPerks, MembershipTierIcon } from "./membership-perks";
+import { MembershipPlanCard } from "./membership-plan-card";
 
-function Rate({ rate, agency = false }: { rate: MembershipRate; agency?: boolean }) {
+function PlanLink({ plan, rate, preview }: { plan: MembershipPlan; rate: MembershipRate; preview: boolean }) {
   return (
-    <p className="pricing-amount">
-      <strong>{membershipAmount(rate)}</strong>
-      <span>{agency ? "Per agency for " : "For "}{rate.duration_days} days</span>
-    </p>
-  );
-}
-
-function PlanCard({ plan, rate, preview }: { plan: MembershipPlan; rate: MembershipRate; preview: boolean }) {
-  const popular = plan.slug === "vip" && plan.featured;
-  return (
-    <article className="pricing-plan" data-plan={plan.slug} data-featured={popular}>
-      <div className="pricing-plan-head">
-        <p className="pricing-plan-label">{popular ? "Most popular" : ""}</p>
-        <h3><MembershipTierIcon plan={plan.slug} /> {plan.name}</h3>
-        <Rate rate={rate} />
-      </div>
-      <div className="pricing-plan-body">
-        <p>{plan.summary}</p>
-        <ul>
-          {membershipBenefits(plan.slug).map((benefit) => <li key={benefit}><Check size={16} aria-hidden /> {benefit}</li>)}
-        </ul>
-        <Link className="button pricing-profile-cta" href={membershipHref("/checkout", { plan: plan.slug, country: rate.country, days: rate.duration_days })}>
-          Select {plan.name} <ArrowRight size={16} aria-hidden />
-        </Link>
-        <MembershipPerks plan={plan.slug} preview={preview} />
-      </div>
-    </article>
+    <MembershipPlanCard plan={plan} rate={rate} preview={preview} heading="h3">
+      <Link className="onboarding-plan-choice" href={membershipHref("/checkout", { plan: plan.slug, country: rate.country, days: rate.duration_days })}>
+        Select {plan.name} <ArrowRight size={16} aria-hidden />
+      </Link>
+    </MembershipPlanCard>
   );
 }
 
@@ -51,7 +29,10 @@ function AgencyCard({ plan, rate }: { plan: MembershipPlan; rate: MembershipRate
         </ul>
       </div>
       <div className="pricing-agency-rate">
-        <Rate rate={rate} agency />
+        <p className="pricing-amount">
+          <strong>{membershipAmount(rate)}</strong>
+          <span>Per agency for {rate.duration_days} days</span>
+        </p>
         <Link className="button pricing-agency-cta" href={membershipHref("/checkout", { plan: plan.slug, country: rate.country, days: rate.duration_days })}>
           Select {plan.name} <ArrowRight size={16} aria-hidden />
         </Link>
@@ -83,10 +64,10 @@ export function PricingCatalog({ plans, preview }: { plans: MembershipPlan[]; pr
       {individual.length > 0 && (
         <section className="pricing-category" aria-labelledby="individual-pricing">
           <h2 id="individual-pricing" className="pricing-category-label">Individual plans</h2>
-          <div className="pricing-grid" aria-live="polite">
+          <div className="onboarding-plan-grid" aria-live="polite">
             {individual.flatMap(({ plan, available }) => {
               const rate = available.find((item) => item.duration_days === duration);
-              return rate ? [<PlanCard key={plan.slug} plan={plan} rate={rate} preview={preview} />] : [];
+              return rate ? [<PlanLink key={plan.slug} plan={plan} rate={rate} preview={preview} />] : [];
             })}
           </div>
         </section>

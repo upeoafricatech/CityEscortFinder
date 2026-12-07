@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block bodyclass %}{{ block.super }} model-profile escort-trash-page{% endblock %}
+{% block responsive %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'owner/escorts.css' %}?v=9">
+{% endblock %}
+{% block breadcrumbs %}
+  <nav class="breadcrumbs" aria-label="Breadcrumbs">
+    <a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:profiles_profile_changelist' %}">Escorts</a> › Trash
+  </nav>
+{% endblock %}
+{% block content %}
+  <p class="escort-trash-intro">Trashed profiles and accounts can be restored within 30 days. Restored listings stay private until published again.</p>
+  <div class="escort-trash-sections">
+    {% include "admin/escort_trash_table.html" with entries=profiles label="Profiles" kind="profile" %}
+    {% include "admin/escort_trash_table.html" with entries=accounts label="Accounts" kind="account" %}
+  </div>
+{% endblock %}

@@ -1,0 +1,2 @@
+{% url 'admin:profiles_profile_changelist' as escorts_url %}
+<a class="report-escort-action" href="{{ escorts_url }}?id__exact={{ report.profile_id }}#manage-{{ report.profile_id }}">Manage escort<span class="report-sr-only"> {{ report.profile }}</span></a>

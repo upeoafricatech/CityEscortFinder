@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 const steps = [
   { title: "Create your ad", text: "Open a free account. Add your display name, introduction, city and neighbourhood, then save your draft.", icon: FilePenLine },
-  { title: "Verify and submit", text: "Complete the age and identity checks, submit your ad for content review and give permission to publish it.", icon: ShieldCheck },
+  { title: "Verify and submit", text: "Confirm your email, submit your ad for content review and give permission to publish it.", icon: ShieldCheck },
   { title: "Choose a plan and pay", text: "Once self-service checkout is available, confirmed payment will activate eligible ads automatically for the duration you choose.", icon: CreditCard },
 ];
 
@@ -22,7 +22,7 @@ const questions = [
   { title: "How much does an ad cost?", answer: "Pick a duration to see each plan’s total price. Individual prices vary by plan and market. The Agency Diamond rate is shown separately and covers 30 days." },
   { title: "Where will my ad appear?", answer: "Regular covers standard directory placement in your location. VIP and VVIP have their own directories and appear ahead of standard profiles on the homepage. VVIP appears above VIP." },
   { title: "How do I pay for a plan?", answer: "Online checkout is in development. You can create your profile now and save it as a draft while checkout is being built." },
-  { title: "When does my ad go live?", answer: "Once checkout is available, a confirmed payment will activate an ad that has passed verification and review, has publication consent, is unpaused and is in an open market." },
+  { title: "When does my ad go live?", answer: "Once checkout is available, a confirmed payment will activate an ad that has passed review, has publication consent, is unpaused and is in an open market." },
   { title: "Can I edit or pause my ad?", answer: "Yes. Open your account to update your profile or pause visibility. Changes to reviewed profile details must be approved again before the updated listing can appear." },
   { title: "What happens when my plan expires?", answer: "Your ad leaves the public directory when its active membership ends. You can still access your saved profile in your account." },
   { title: "How does Agency Diamond work?", answer: "Agency Diamond is a 30-day plan for a business listing. It covers one agency or studio listing with its description, city and optional website link. Contact us about setting up your listing." },

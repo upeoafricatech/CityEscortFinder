@@ -1,0 +1,82 @@
+<section class="profile-detail-card profile-management" id="manage-{{ profile.pk }}" aria-labelledby="manage-title-{{ profile.pk }}">
+  <header class="escort-manage-header">
+    <h2 id="manage-title-{{ profile.pk }}" tabindex="-1">Manage profile</h2>
+    <p>{{ profile.display_name|default:"Untitled profile" }}</p>
+  </header>
+  <input type="hidden" name="_manage_mode" data-manage-mode disabled>
+  {% regroup actions by group as action_groups %}
+  <div class="escort-action-groups">
+    {% for group in action_groups %}
+      <section class="escort-action-group" aria-label="{{ group.grouper }}">
+        <h3>{{ group.grouper }}</h3>
+        <div class="profile-step-actions">
+          {% for action in group.list %}
+            <button type="button" class="row-hold tone-{{ action.tone }}" data-confirm
+                    aria-haspopup="dialog" aria-controls="confirm-{{ profile.pk }}-{{ action.decision }}">
+              {% include "admin/profile_action_icon.html" with tone=action.tone %}
+              <span>{{ action.label }}</span>
+            </button>
+          {% endfor %}
+        </div>
+      </section>
+    {% endfor %}
+  </div>
+  {% for action in actions %}
+      {% url 'admin:profile-hold' profile.pk action.decision as action_url %}
+      <dialog class="profile-step-confirm" id="confirm-{{ profile.pk }}-{{ action.decision }}"
+              aria-labelledby="confirm-title-{{ profile.pk }}-{{ action.decision }}"
+              aria-describedby="confirm-copy-{{ profile.pk }}-{{ action.decision }}">
+        <h3 id="confirm-title-{{ profile.pk }}-{{ action.decision }}">{{ action.label }}</h3>
+        <p class="escort-confirm-member">{{ profile.display_name|default:"Untitled profile" }}</p>
+        <p id="confirm-copy-{{ profile.pk }}-{{ action.decision }}">{{ action.confirm }}</p>
+        {% if action.blockers %}
+          <ul class="profile-publish-conditions">
+            {% for issue in action.blockers %}<li>{{ issue }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+        {% if action.manual_rates %}
+          <details data-manual-payment{% if action.payment_only %} data-payment-only open{% endif %}>
+          <summary>{% if action.payment_only %}Payment details{% else %}Record a payment already received{% endif %}</summary>
+          <fieldset class="manual-membership-fields" data-manual-membership disabled>
+            <label>
+              Membership rate
+              <select name="manual-rate" required>
+                <option value="">Choose a rate</option>
+                {% for rate in action.manual_rates %}
+                  <option value="{{ rate.pk }}">{{ rate.plan.name }} · {{ rate.duration_days }} days · {{ rate.country.currency }} {{ rate.amount }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              Payment reference
+              <input type="text" name="manual-reference" maxlength="120" required>
+            </label>
+            <label>
+              Amount received ({{ profile.city.region.country.currency }})
+              <input type="number" name="manual-amount" min="0.01" step="0.01" required>
+            </label>
+            <label>
+              Payment time ({{ action.payment_timezone }})
+              <input type="datetime-local" name="manual-paid_at" value="{{ action.payment_time }}" required>
+            </label>
+          </fieldset>
+          {% if not action.payment_only %}
+            <button type="submit" class="row-hold tone-approve" form="changelist-form" formaction="{{ action_url }}" formmethod="post" name="publication_mode" value="manual" data-publish-profile>Record payment and publish</button>
+          {% endif %}
+          </details>
+        {% endif %}
+        {% if action.decision == "publish" or action.payment_only %}<span class="profile-media-error" role="alert"></span>{% endif %}
+        <div class="profile-confirm-buttons">
+          <button type="button" class="row-hold tone-cancel" data-cancel autofocus>{% if action.can_confirm == False %}Close{% else %}Cancel{% endif %}</button>
+          {% if action.payment_only %}
+            <button type="submit" class="row-hold tone-approve" form="changelist-form" formaction="{{ action_url }}" formmethod="post" name="publication_mode" value="manual" data-publish-profile>{{ action.label }}</button>
+          {% endif %}
+          {% if action.can_confirm != False and not action.payment_only %}
+            <button type="submit" class="row-hold tone-{{ action.tone }}" form="changelist-form" formaction="{{ action_url }}" formmethod="post"{% if action.decision == "publish" %} data-publish-profile{% endif %}{% if action.allow_override %} name="publication_mode" value="override" formnovalidate{% endif %}>
+              {% if action.allow_override %}Publish without payment confirmation{% elif action.confirm_label %}{{ action.confirm_label }}{% else %}Confirm {{ action.label|lower }}{% endif %}
+            </button>
+          {% endif %}
+        </div>
+      </dialog>
+  {% endfor %}
+</section>

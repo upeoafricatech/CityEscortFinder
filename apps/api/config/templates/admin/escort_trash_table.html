@@ -1,0 +1,35 @@
+<section class="escort-trash-sheet" aria-labelledby="trash-{{ kind }}-title">
+  <h2 id="trash-{{ kind }}-title">{{ label }}</h2>
+  <div class="escort-trash-table">
+    <table>
+      <thead><tr><th scope="col">Name</th><th scope="col">Permanently deleted after</th><th scope="col">Actions</th></tr></thead>
+      <tbody>
+        {% for record in entries %}
+          <tr>
+            <th scope="row">{% if kind == "profile" %}{{ record.display_name|default:"Untitled profile" }}<small>{{ record.owner.email }}</small>{% else %}{{ record.email }}{% endif %}</th>
+            <td><time datetime="{{ record.purge_at|date:'c' }}">{{ record.purge_at|date:"j M Y, H:i T" }}</time></td>
+            <td>
+              {% if record.trashed_at > cutoff %}
+                <form method="post" action="{% url 'admin:profile-trash-restore' kind record.pk %}">
+                  {% csrf_token %}
+                  <button type="submit" class="escort-restore">Restore</button>
+                </form>
+              {% else %}
+                Awaiting deletion
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="3">No {{ label|lower }} in Trash.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if entries.has_other_pages %}
+    <nav class="escort-trash-pages" aria-label="{{ label }} pages">
+      {% if entries.has_previous %}{% if kind == "profile" %}<a href="{% querystring profiles=entries.previous_page_number %}">Previous</a>{% else %}<a href="{% querystring accounts=entries.previous_page_number %}">Previous</a>{% endif %}{% endif %}
+      <span>Page {{ entries.number }} of {{ entries.paginator.num_pages }}</span>
+      {% if entries.has_next %}{% if kind == "profile" %}<a href="{% querystring profiles=entries.next_page_number %}">Next</a>{% else %}<a href="{% querystring accounts=entries.next_page_number %}">Next</a>{% endif %}{% endif %}
+    </nav>
+  {% endif %}
+</section>

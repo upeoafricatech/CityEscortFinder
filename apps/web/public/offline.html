@@ -1,11 +1,96 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>You’re offline</title>
-<style>
-  body { background: #0b0b0f; color: #f5f5f7; font: 1rem/1.6 system-ui; margin: 12vh auto; max-width: 34rem; padding: 1.5rem; }
-  a { color: #d4af74; }
-</style>
-<main><h1>You’re offline</h1><p>Reconnect to browse the directory or access your account.</p><a href="/">Try again</a></main>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>You’re offline | CityEscortFinder</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #fff5f9;
+      --text: #241320;
+      --muted: #685361;
+      --accent: #be185d;
+      --route: #c793ab;
+      --gutter: clamp(1.5rem, 6vw, 4rem);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #1a0718;
+        --text: #f8eaf3;
+        --muted: #cbb4c4;
+        --accent: #f472b6;
+        --route: #845470;
+      }
+    }
+    body {
+      box-sizing: border-box;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      min-height: 100dvh;
+      margin: 0;
+      padding: max(1.5rem, env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right))
+        max(1.5rem, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
+      background: var(--page);
+      color: var(--text);
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+    header, main { width: min(100%, 60rem); margin-inline: auto; }
+    header { color: var(--accent); font-weight: 750; letter-spacing: -.025em; }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      align-items: center;
+      align-self: center;
+      column-gap: clamp(1rem, 5vw, 4rem);
+      padding-block: clamp(2.5rem, 8vh, 5rem);
+    }
+    h1 { margin: 0; font-size: clamp(2.55rem, 6.8vw, 5rem); line-height: 1.02; letter-spacing: -.06em; }
+    p { max-width: 31ch; margin: 1rem 0 1.5rem; color: var(--muted); font-size: clamp(1rem, 1.8vw, 1.15rem); }
+    .retry {
+      display: inline-flex;
+      align-items: center;
+      gap: .55rem;
+      min-height: 44px;
+      padding-inline: 1rem;
+      border-radius: .5rem;
+      background: #be185d;
+      color: #fff;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .retry:is(:hover, :active) { background: #9d174d; }
+    .retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    .location-mark { display: block; justify-self: end; width: min(100%, 21rem); color: var(--accent); }
+    .route { stroke: var(--route); }
+    @media (max-width: 36rem) {
+      main { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+      .location-mark { grid-row: 1; justify-self: start; width: min(46vw, 10rem); }
+    }
+  </style>
+</head>
+<body>
+  <header>CityEscortFinder</header>
+  <main>
+    <div>
+      <h1>You’re offline</h1>
+      <p>Reconnect, then try again to return to your page.</p>
+      <a class="retry" href="">
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 7v5h-5M4 12a8 8 0 0 1 14-5l2 5M6 17a8 8 0 0 0 13-1"/>
+        </svg>
+        Try again
+      </a>
+    </div>
+    <svg class="location-mark" aria-hidden="true" viewBox="0 0 240 172" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path class="route" d="M12 147h40c24 0 24-31 44-31h18m45 0h17c21 0 21-27 44-27h8" stroke-width="2.4" stroke-dasharray="3 7"/>
+      <circle class="route" cx="12" cy="147" r="5" stroke-width="2.4"/>
+      <circle class="route" cx="228" cy="89" r="5" stroke-width="2.4"/>
+      <path d="M165 56c0 26-35 56-35 56S95 82 95 56a35 35 0 0 1 70 0Z" stroke="currentColor" stroke-width="4"/>
+      <path d="M121 58a13 13 0 0 1 18 0m-14 5a7 7 0 0 1 10 0m-5 5h.01" stroke="currentColor" stroke-width="2.8"/>
+      <path d="m119 46 22 22" stroke="var(--page)" stroke-width="6"/>
+      <path d="m119 46 22 22" stroke="currentColor" stroke-width="2.8"/>
+    </svg>
+  </main>
+</body>
 </html>

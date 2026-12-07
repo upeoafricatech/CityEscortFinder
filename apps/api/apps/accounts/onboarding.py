@@ -2,10 +2,12 @@ from django.conf import settings
 from django.core.validators import URLValidator
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils.functional import cached_property
 from rest_framework import generics, serializers
 from rest_framework.response import Response
 
-from apps.locations.models import Area, City, Country
+from apps.locations.contact import normalize_whatsapp_number
+from apps.locations.models import Area, City, Country, MassageAgency
 from apps.profiles.models import Profile
 from apps.subscriptions.models import MembershipRate
 
@@ -19,6 +21,7 @@ class PlanChoice(serializers.Serializer):
 
 
 class OnboardingSerializer(serializers.ModelSerializer):
+    submit_agency = serializers.BooleanField(write_only=True, required=False)
     country = serializers.PrimaryKeyRelatedField(
         queryset=Country.objects.filter(listed_in_directory=True),
         allow_null=True,
@@ -35,18 +38,21 @@ class OnboardingSerializer(serializers.ModelSerializer):
         allow_blank=True, required=False, validators=[URLValidator(schemes=["https"])]
     )
     agency_area = serializers.PrimaryKeyRelatedField(
-        queryset=Area.objects.filter(city__listed_in_directory=True),
+        queryset=Area.objects.visible().filter(city__listed_in_directory=True),
         allow_null=True,
         required=False,
     )
     step = serializers.IntegerField(min_value=0, max_value=6, required=False)
     selection = PlanChoice(allow_null=True, required=False, write_only=True)
     selected_plan = serializers.SerializerMethodField()
+    agency_listing = serializers.SerializerMethodField()
+    listing_kind_locked = serializers.SerializerMethodField()
 
     class Meta:
         model = ListingOnboarding
         fields = (
             "kind",
+            "listing_kind_locked",
             "step",
             "country",
             "agency_contact_phone",
@@ -56,9 +62,59 @@ class OnboardingSerializer(serializers.ModelSerializer):
             "agency_city",
             "agency_area",
             "agency_consent",
+            "agency_listing",
             "selection",
             "selected_plan",
+            "submit_agency",
         )
+
+    @cached_property
+    def agency(self):
+        return MassageAgency.objects.filter(owner_id=self.instance.owner_id).first()
+
+    @cached_property
+    def individual(self):
+        return (
+            Profile.objects.filter(owner_id=self.instance.owner_id)
+            .select_related("city__region")
+            .first()
+        )
+
+    @cached_property
+    def locked_kind(self):
+        profile = self.individual
+        established = profile and (
+            profile.moderation_status != Profile.Moderation.DRAFT
+            or (
+                profile.publication_preferences_confirmed
+                and profile.city_id
+                and profile.display_name
+            )
+        )
+        if self.agency and (
+            self.instance.kind == ListingOnboarding.Kind.ORGANISATION or not established
+        ):
+            return ListingOnboarding.Kind.ORGANISATION
+        if established:
+            return ListingOnboarding.Kind.INDIVIDUAL
+        return None
+
+    def get_listing_kind_locked(self, draft) -> bool:
+        return self.locked_kind is not None
+
+    def get_agency_listing(self, draft) -> dict | None:
+        if draft.kind != ListingOnboarding.Kind.ORGANISATION:
+            return None
+        agency = self.agency
+        if not agency:
+            return None
+        if MassageAgency.published().filter(pk=agency.pk).exists():
+            status = "live"
+        elif not agency.publication_consent:
+            status = "consent_needed"
+        else:
+            status = "approved" if agency.approved else "pending"
+        return {"id": agency.pk, "status": status}
 
     def get_selected_plan(self, draft) -> dict | None:
         rate = draft.rate
@@ -72,9 +128,22 @@ class OnboardingSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         kind = attrs.get("kind", self.instance.kind)
-        city = attrs.get("agency_city", self.instance.agency_city)
+        if self.locked_kind and kind != self.locked_kind:
+            raise serializers.ValidationError(
+                {"kind": "This account already has a listing of a different type."}
+            )
+        agency = kind == ListingOnboarding.Kind.ORGANISATION
+        city = (
+            attrs.get("agency_city", self.instance.agency_city)
+            if agency
+            else (self.individual.city if self.individual else None)
+        )
+        country = city.region.country_id if city else None
+        contact_changed = "country" in attrs or "agency_contact_phone" in attrs
+        if kind != self.instance.kind and "country" not in attrs:
+            attrs["country"] = city.region.country if city else None
         locked = attrs.get("country", self.instance.country)
-        if kind == ListingOnboarding.Kind.ORGANISATION:
+        if agency:
             area = attrs.get("agency_area", self.instance.agency_area)
             if area and (not city or area.city_id != city.pk):
                 raise serializers.ValidationError(
@@ -83,35 +152,22 @@ class OnboardingSerializer(serializers.ModelSerializer):
             phone = attrs.get(
                 "agency_contact_phone", self.instance.agency_contact_phone
             )
-            if phone and ("country" in attrs or "agency_contact_phone" in attrs):
-                codes = {"KE": "+254", "TZ": "+255", "UG": "+256", "ZA": "+27"}
-                prefix = codes.get(
-                    locked.pk if locked else (city.region.country_id if city else "")
+            if phone and contact_changed:
+                contact_country = (
+                    locked.pk if locked else city.region.country_id if city else ""
                 )
-                normalized = phone.translate(str.maketrans("", "", " ()-"))
-                suffix = normalized.removeprefix(prefix) if prefix else ""
-                if (
-                    not prefix
-                    or not normalized.startswith(prefix)
-                    or len(suffix) != 9
-                    or not suffix.isascii()
-                    or not suffix.isdigit()
-                    or suffix.startswith("0")
-                ):
+                normalized = (
+                    normalize_whatsapp_number(phone, contact_country)
+                    if contact_country
+                    else None
+                )
+                if not normalized:
                     raise serializers.ValidationError(
                         {
                             "agency_contact_phone": "Enter a WhatsApp number with the selected country's calling code."
                         }
                     )
                 attrs["agency_contact_phone"] = normalized
-        if kind == ListingOnboarding.Kind.INDIVIDUAL:
-            profile = (
-                Profile.objects.filter(owner=self.instance.owner)
-                .select_related("city__region")
-                .first()
-            )
-            city = profile.city if profile else None
-        country = city.region.country_id if city else None
         if locked and country and locked.pk != country:
             raise serializers.ValidationError(
                 {
@@ -172,8 +228,102 @@ class OnboardingDetail(generics.GenericAPIView):
         owner = get_object_or_404(
             User.objects.select_for_update(), pk=request.user.pk, is_active=True
         )
+        if Profile.objects.filter(owner=owner, trashed_at__isnull=False).exists():
+            raise serializers.ValidationError({"detail": "This profile is in Trash. Contact support to request a restore."})
         draft, _ = ListingOnboarding.objects.get_or_create(owner=owner)
         serializer = self.get_serializer(draft, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
-        return Response(serializer.data)
+        submit_agency = serializer.validated_data.pop("submit_agency", False)
+        changed = {
+            key
+            for key, value in serializer.validated_data.items()
+            if key
+            in {
+                "kind",
+                "agency_consent",
+                "agency_name",
+                "agency_description",
+                "agency_website",
+                "agency_city",
+                "agency_area",
+            }
+            and getattr(draft, key) != value
+        }
+        draft = serializer.save()
+        if changed or submit_agency:
+            self.sync_agency(draft, submit_agency, changed)
+        return Response(self.get_serializer(draft).data)
+
+    def sync_agency(self, draft, submit, changed):
+        agency = (
+            MassageAgency.objects.select_for_update().filter(owner=draft.owner).first()
+        )
+        if submit and (
+            draft.kind != ListingOnboarding.Kind.ORGANISATION
+            or not draft.owner.email_verified_at
+            or not draft.owner.adult_policy_acknowledged_at
+            or not draft.agency_consent
+            or not draft.agency_city_id
+            or not draft.agency_name.strip()
+            or not draft.agency_contact_phone
+        ):
+            raise serializers.ValidationError(
+                {
+                    "submit_agency": "Complete the agency details and confirm your email and publication consent before submitting."
+                }
+            )
+        if not agency and not submit:
+            return
+        if (
+            draft.kind != ListingOnboarding.Kind.ORGANISATION
+            or not draft.agency_city_id
+            or not draft.agency_name.strip()
+        ):
+            if agency and (agency.approved or agency.publication_consent):
+                agency.approved = agency.publication_consent = False
+                agency.save(update_fields=["approved", "publication_consent"])
+            return
+        fields = {
+            "agency_name": "name",
+            "agency_description": "description",
+            "agency_website": "website",
+            "agency_city_id": "city_id",
+            "agency_area_id": "area_id",
+        }
+        content = {
+            target: getattr(draft, source)
+            for source, target in fields.items()
+            if submit or source.removesuffix("_id") in changed
+        }
+        if (
+            MassageAgency.objects.filter(
+                city_id=content.get("city_id", agency.city_id if agency else None),
+                name=content.get("name", agency.name if agency else ""),
+            )
+            .exclude(owner=draft.owner)
+            .exists()
+        ):
+            raise serializers.ValidationError(
+                {
+                    "agency_name": "An agency already uses this name in the selected city."
+                }
+            )
+        if agency is None:
+            MassageAgency.objects.create(
+                owner=draft.owner, publication_consent=True, **content
+            )
+            return
+        consent = (
+            draft.agency_consent
+            if submit or "agency_consent" in changed
+            else agency.publication_consent
+        )
+        if (
+            any(getattr(agency, field) != value for field, value in content.items())
+            or not consent
+        ):
+            agency.approved = False
+        for field, value in content.items():
+            setattr(agency, field, value)
+        agency.publication_consent = consent
+        agency.save()

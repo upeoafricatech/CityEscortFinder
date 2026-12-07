@@ -33,6 +33,10 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ink); color: var(--text); font: 1rem/1.6 "Plus Jakarta Sans Variable", system-ui, sans-serif; }
+body {
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 main { min-height: 58vh; }
 h1, h2, h3, .brand { font-family: "Manrope Variable", system-ui, sans-serif; }
 h1, h2, h3, p { margin: 0; }
@@ -65,9 +69,9 @@ body:has(.account-dashboard, .onboarding-shell) > .site-announcements { display:
 .theme-switch { display: grid; place-items: center; flex: 0 0 2.75rem; width: 2.75rem; height: 2.75rem; border: 1px solid var(--border); border-radius: .5rem; color: var(--text); background: var(--secondary); }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: .65rem 1.1rem; border: 1px solid transparent; border-radius: .5rem; font: inherit; font-size: .92rem; font-weight: 750; text-align: center; transition: background-color 150ms, border-color 150ms; }
 .button-primary { background: var(--brand-primary); color: var(--on-primary); }
-.button-primary:hover { background: color-mix(in srgb, var(--brand-primary) 89%, black); }
+.button-primary:is(:hover, :active) { background: color-mix(in srgb, var(--brand-primary) 89%, black); }
 .button-secondary { border-color: var(--border); background: var(--surface); color: var(--text); }
-.button-secondary:hover { border-color: var(--accent); }
+.button-secondary:is(:hover, :active) { border-color: var(--accent); }
 .button:disabled, .plain-button:disabled { opacity: .62; cursor: progress; }
 .text-link, .form-links a { display: inline-flex; gap: .4rem; align-items: center; color: var(--accent); font-weight: 700; }
 .text-link:hover, .form-links a:hover { text-decoration: underline; }
@@ -118,7 +122,7 @@ input[type="checkbox"] { accent-color: var(--brand-primary); width: 1.12rem; hei
 details summary { cursor: pointer; font-weight: 750; }
 .report-form { margin-top: 1rem; }
 .network-status { padding: .55rem 1rem; background: var(--secondary); border-bottom: 1px solid var(--border); text-align: center; }
-.network-status button { text-decoration: underline; color: var(--accent); }
+.network-status button { min-height: 2.75rem; padding-inline: .35rem; text-decoration: underline; color: var(--accent); }
 
 .site-footer { border-top: 1px solid var(--border); background: var(--secondary); }
 .footer-inner {

@@ -16,7 +16,6 @@ from rest_framework.response import Response
 from apps.accounts.models import User
 
 from .models import Profile, ProfilePhoto, ProfileVideo
-from .videos import can_upload
 
 MAX_BYTES = 2 * 1024 * 1024
 
@@ -62,11 +61,13 @@ def clean_photo(data, square):
                 "-vf",
                 scale,
                 "-c:v",
-                "mjpeg",
+                "libwebp",
                 "-threads",
                 "1",
-                "-q:v",
-                "3",
+                "-quality",
+                "80",
+                "-compression_level",
+                "5",
                 "-f",
                 "image2pipe",
                 "pipe:1",
@@ -109,13 +110,24 @@ class PhotoSerializer(serializers.ModelSerializer):
         fields = ["id", "kind", "status"]
 
 
+def can_save_draft_photo(owner, profile):
+    return bool(
+        profile
+        and profile.trashed_at is None
+        and profile.moderation_status != Profile.Moderation.RESTRICTED
+        and owner.is_active
+        and owner.email_verified_at
+        and owner.adult_policy_acknowledged_at
+    )
+
+
 class OwnerPhotoList(generics.ListCreateAPIView):
     serializer_class = PhotoSerializer
     parser_classes = [MultiPartParser]
     throttle_scope = "video_upload"
 
     def get_queryset(self):
-        return ProfilePhoto.objects.filter(profile__owner=self.request.user).defer(
+        return ProfilePhoto.objects.filter(profile__owner=self.request.user, profile__trashed_at__isnull=True).defer(
             "data"
         )
 
@@ -124,9 +136,9 @@ class OwnerPhotoList(generics.ListCreateAPIView):
         if not settings.VIDEO_UPLOADS_ENABLED:
             raise PermissionDenied("Photo uploads are currently unavailable.")
         profile = Profile.objects.filter(owner=request.user).first()
-        if not can_upload(request.user, profile):
+        if not can_save_draft_photo(request.user, profile):
             raise PermissionDenied(
-                "Verify your email, age and identity before uploading."
+                "Confirm your email and adult eligibility to save a photo to an available listing."
             )
         upload = PhotoUploadSerializer(data=request.data)
         upload.is_valid(raise_exception=True)
@@ -138,9 +150,9 @@ class OwnerPhotoList(generics.ListCreateAPIView):
             profile = get_object_or_404(
                 Profile.objects.select_for_update(), pk=profile.pk
             )
-            if not can_upload(owner, profile):
+            if not can_save_draft_photo(owner, profile):
                 raise PermissionDenied(
-                    "Verify your email, age and identity before uploading."
+                    "Confirm your email and adult eligibility to save a photo to an available listing."
                 )
             limit = 1 if data["kind"] == ProfilePhoto.Kind.MAIN else 10
             if profile.photos.filter(kind=data["kind"]).count() >= limit:
@@ -157,16 +169,16 @@ class OwnerPhotoDetail(generics.DestroyAPIView):
     serializer_class = PhotoSerializer
 
     def get_queryset(self):
-        return ProfilePhoto.objects.filter(profile__owner=self.request.user).defer(
+        return ProfilePhoto.objects.filter(profile__owner=self.request.user, profile__trashed_at__isnull=True).defer(
             "data"
         )
 
-    @extend_schema(responses={(200, "image/jpeg"): OpenApiTypes.BINARY})
+    @extend_schema(responses={(200, mime): OpenApiTypes.BINARY for mime in ("image/webp", "image/jpeg")})
     def get(self, request, *args, **kwargs):
         photo = get_object_or_404(
             self.get_queryset().defer(None),
             pk=kwargs["pk"],
-            status=ProfileVideo.Status.APPROVED,
+            status__in=(ProfileVideo.Status.APPROVED, ProfileVideo.Status.PENDING),
         )
         return serve_photo(request, photo)
 
@@ -175,7 +187,7 @@ def serve_photo(request, photo):
     data = bytes(photo.data)
     return HttpResponse(
         b"" if request.method == "HEAD" else data,
-        content_type="image/jpeg",
+        content_type="image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else "image/jpeg",
         headers={
             "Content-Length": str(len(data)),
             "Cache-Control": "private, no-store",

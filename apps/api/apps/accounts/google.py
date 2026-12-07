@@ -23,6 +23,7 @@ from rest_framework.response import Response
 
 from .models import User
 from .onboarding import PlanChoice
+from .roles import is_member_account
 from .views import AccountEndpoint, send_account_link, validate_signup_consent
 
 SESSION_KEY = "google_login"
@@ -292,7 +293,7 @@ def complete_sign_in(request, flow, subject, email, trusted_email=True):
                     terms_accepted_at=acknowledged,
                 )
                 created = True
-            if not user.is_active or user.is_staff or user.is_superuser:
+            if not is_member_account(user):
                 return None, "failed"
     except IntegrityError:
         return None, "restart"

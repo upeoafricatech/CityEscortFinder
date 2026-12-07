@@ -16,7 +16,7 @@ export default function Blog() {
       <BookOpen size={26} aria-hidden />
       <h2 id="blog-empty-heading">No articles yet</h2>
       <p>New articles will appear here when they’re published.</p>
-      <Link className="text-link" href="/discover">Browse the directory <ArrowRight size={16} aria-hidden /></Link>
+      <Link className="text-link" href="/escorts">Browse the directory <ArrowRight size={16} aria-hidden /></Link>
     </section>
   </section>;
 }

@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/manrope";
@@ -17,6 +17,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   openGraph: { siteName: brand.name, description: brand.description, type: "website" },
 };
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const themeCookie = (await cookies()).get("directory-theme")?.value;

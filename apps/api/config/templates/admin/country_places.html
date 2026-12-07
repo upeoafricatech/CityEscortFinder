@@ -1,0 +1,137 @@
+<section id="places-{{ places.country.pk }}" class="country-places" aria-label="Places in {{ places.country.name }}">
+  {% url 'admin:locations_country_places' places.country.pk as update_url %}
+  {% url 'admin:locations_country_changelist' as country_url %}
+  <div class="country-workspace-top">
+    <div>
+      <a class="country-back" href="{{ country_url }}{% if cl.query %}?q={{ cl.query|urlencode }}{% endif %}">← All countries</a>
+      <h2>{{ places.country.name }} <span>{{ places.country.code }}</span></h2>
+    </div>
+    <div class="country-visibility">
+      <span>{{ places.country.listed_in_directory|yesno:"Listed in location pickers,Hidden from location pickers" }}</span>
+      <span>{{ places.country.enabled|yesno:"Market enabled,Market disabled" }}</span>
+    </div>
+  </div>
+  <nav class="country-workspace-nav" aria-label="Country workspace">
+    <span aria-current="page">Places</span>
+    {% if places.settings_url %}<a href="{{ places.settings_url }}">Country settings</a>{% endif %}
+  </nav>
+  <div class="country-place-pickers">
+    <div class="country-place-picker">
+      <label for="place-region">Region</label>
+      <div class="country-picker-row">
+      <form method="get" action="{{ country_url }}#places-{{ places.country.pk }}" data-place-picker>
+        <input type="hidden" name="places" value="{{ places.country.pk }}">
+        {% if cl.query %}<input type="hidden" name="q" value="{{ cl.query }}">{% endif %}
+        <select name="region" id="place-region">
+          <option value="">All regions</option>
+          {% for region in places.regions %}
+            <option value="{{ region.pk }}"{% if region == places.region.object %} selected{% endif %}>{{ region.name }}</option>
+          {% endfor %}
+        </select>
+        <button class="country-control" type="submit" data-picker-submit>Show cities</button>
+      </form>
+        {% if places.region.edit_url %}<a class="country-icon country-icon-edit" href="{{ places.region.edit_url }}" aria-label="Edit region {{ places.region.object.name }}" title="Edit region {{ places.region.object.name }}">{% include "admin/country_action_icon.html" with icon="edit" %}</a>{% endif %}
+        {% if places.region.can_delete %}
+          {% include "admin/country_place_delete.html" with kind="region" name=places.region.object.name action_label="Delete region" %}
+        {% endif %}
+        {% if places.region_form %}
+          {% include "admin/country_place_add.html" with form=places.region_form action="region" label="Add region" icon_only=True %}
+        {% endif %}
+      </div>
+    </div>
+    <div class="country-place-picker">
+      <label for="place-city">City or town</label>
+      <div class="country-picker-row">
+      <form method="get" action="{{ country_url }}#places-{{ places.country.pk }}" data-place-picker>
+        <input type="hidden" name="places" value="{{ places.country.pk }}">
+        {% if places.region %}<input type="hidden" name="region" value="{{ places.region.object.pk }}">{% endif %}
+        {% if cl.query %}<input type="hidden" name="q" value="{{ cl.query }}">{% endif %}
+        <select name="city" id="place-city">
+          <option value="">{% if places.cities %}Choose a city or town{% else %}No cities or towns yet{% endif %}</option>
+          {% for city in places.cities %}
+            <option value="{{ city.pk }}"{% if city == places.city.object %} selected{% endif %}>{{ city.name }}{% if not places.region %} · {{ city.region.name }}{% endif %}</option>
+          {% endfor %}
+        </select>
+        <button class="country-control" type="submit" data-picker-submit>Show locations</button>
+      </form>
+        {% if places.city.edit_url %}<a class="country-icon country-icon-edit" href="{{ places.city.edit_url }}" aria-label="Edit city {{ places.city.object.name }}" title="Edit city {{ places.city.object.name }}">{% include "admin/country_action_icon.html" with icon="edit" %}</a>{% endif %}
+        {% if places.city.can_delete %}
+          {% include "admin/country_place_delete.html" with kind="city" name=places.city.object.name action_label="Delete city" %}
+        {% endif %}
+        {% if places.city_form %}
+          {% include "admin/country_place_add.html" with form=places.city_form action="city" label="Add city" icon_only=True %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if places.city %}
+    <div class="country-location-workspace">
+      <nav class="country-location-list" aria-label="Locations in {{ places.city.object.name }}">
+        <div class="country-location-list-heading">
+          <div>
+            <h2>Locations in {{ places.city.object.name }}</h2>
+            {% if not places.city.object.listed_in_directory %}<span>Unlisted city</span>{% endif %}
+          </div>
+          {% if places.location_form %}
+            {% include "admin/country_place_add.html" with form=places.location_form action="location" label="Add location" icon_only=True %}
+          {% endif %}
+        </div>
+        {% if places.groups %}
+          <form class="country-location-picker" method="get" action="{{ country_url }}#places-{{ places.country.pk }}" data-place-picker>
+            <input type="hidden" name="places" value="{{ places.country.pk }}">
+            {% include "admin/country_place_context.html" %}
+            <label for="place-location">Location</label>
+            <select name="location" id="place-location">
+              <option value="">Choose a location</option>
+              {% for group in places.groups %}
+                {% with location=group.location.object %}
+                  <option value="{{ location.pk }}"{% if location.pk == places.location_pk %} selected{% endif %}>{{ location.name }}</option>
+                {% endwith %}
+              {% endfor %}
+            </select>
+            <button class="country-control" type="submit" data-picker-submit>Show location</button>
+          </form>
+          <ul class="country-location-links">
+            {% for group in places.groups %}
+              {% with location=group.location.object %}
+                <li><a href="{{ group.url }}"{% if location.pk == places.location_pk %} aria-current="location"{% endif %}>
+                  <span>{{ location.name }}{% if not location.approved %}<small>Rejected</small>{% endif %}</span>
+                  <span class="country-location-count" aria-label="{{ group.children|length }} neighbourhood{{ group.children|length|pluralize }}">{{ group.children|length }}</span>
+                </a></li>
+              {% endwith %}
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="country-location-empty">No locations in this city yet.</p>
+        {% endif %}
+      </nav>
+
+      <section class="country-location-detail" aria-label="Selected location">
+        {% if places.selected_group %}
+          {% include "admin/country_location_detail.html" with group=places.selected_group %}
+        {% else %}
+          <p class="country-location-empty">Choose a location to manage its neighbourhoods.</p>
+        {% endif %}
+      </section>
+    </div>
+  {% else %}
+    <p class="country-workspace-empty">Choose a city or town to manage its locations.</p>
+  {% endif %}
+
+  <dialog id="country-place-delete" aria-labelledby="country-place-delete-title">
+    <h2 id="country-place-delete-title">Delete this place?</h2>
+    <p><strong data-place-delete-name></strong> will be permanently removed.</p>
+    <form method="post" action="{{ update_url }}">
+      {% csrf_token %}
+      {% include "admin/country_place_context.html" %}
+      <input type="hidden" name="location">
+      <input type="hidden" name="area">
+      <input type="hidden" name="place_kind">
+      <div class="country-place-tools">
+        <button class="country-control" type="button" data-place-delete-cancel autofocus>Cancel</button>
+        <button class="country-control country-delete" type="submit" name="action" value="delete">Delete</button>
+      </div>
+    </form>
+  </dialog>
+</section>

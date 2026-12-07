@@ -1,0 +1,136 @@
+"use client";
+
+import { ArrowLeft, ArrowRight, ChevronDown, Download, ReceiptText } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { errorMessage, request, write, type BillingPreferences, type MembershipReceipt } from "@/lib/api";
+
+type Receipts = { results: MembershipReceipt[]; next: string | null; previous: string | null };
+const receiptDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+const receiptAmount = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function amountLabel(currency: string, amount: string) {
+  return `${currency} ${receiptAmount.format(Number(amount))}`;
+}
+
+export function DashboardBilling({ accountEmail, membershipLink }: { accountEmail: string; membershipLink: ReactNode }) {
+  const [page, setPage] = useState(1);
+  const [retry, setRetry] = useState(0);
+  const [receipts, setReceipts] = useState<Receipts | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<Receipts>(`billing/me/receipts/?page=${page}`, { signal: controller.signal }).then(
+      (result) => { if (!controller.signal.aborted) setReceipts(result); },
+      () => { if (!controller.signal.aborted) setFailed(true); },
+    );
+    return () => controller.abort();
+  }, [page, retry]);
+
+  function changePage(next: number) {
+    setReceipts(null);
+    setPage(next);
+  }
+
+  return (
+    <div className="workspace-billing">
+      <header className="billing-heading">
+        <h2 className="workspace-section-title" tabIndex={-1} data-page-title="">Billing</h2>
+        {membershipLink}
+      </header>
+      <div className="billing-grid">
+        <section className="panel billing-receipts" aria-labelledby="billing-receipts-title">
+          <h3 id="billing-receipts-title"><ReceiptText size={19} aria-hidden /> Receipts</h3>
+          {failed ? (
+            <div className="billing-state">
+              <p role="alert">Your receipts couldn’t load.</p>
+              <button className="button button-secondary" onClick={() => { setFailed(false); setRetry(retry + 1); }}>Try again</button>
+            </div>
+          ) : !receipts ? <p role="status">Loading receipts…</p> : receipts.results.length ? (
+            <>
+              <ul className="billing-receipt-list">
+                {receipts.results.map((receipt) => (
+                  <li key={receipt.id}>
+                    <details>
+                      <summary>
+                        <span><strong>{receipt.plan || "Membership"}</strong><time dateTime={receipt.paid_at}>{receiptDate.format(new Date(receipt.paid_at))}</time></span>
+                        <strong>{amountLabel(receipt.currency, receipt.amount)}</strong>
+                        <ChevronDown size={16} aria-hidden />
+                      </summary>
+                      <dl>
+                        <div><dt>Reference</dt><dd>{receipt.reference}</dd></div>
+                        <div><dt>Market</dt><dd>{receipt.country}</dd></div>
+                        <div><dt>Membership term</dt><dd>{receipt.term_days} days</dd></div>
+                        {receipt.refunded_at && <div><dt>Refund</dt><dd>{amountLabel(receipt.currency, receipt.refunded_amount)} · {receiptDate.format(new Date(receipt.refunded_at))}</dd></div>}
+                      </dl>
+                      <a className="button button-secondary billing-download" href={`/api/v1/billing/me/receipts/${receipt.id}/pdf/`} download>
+                        <Download size={16} aria-hidden /> Download PDF
+                      </a>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+              {(receipts.previous || receipts.next) && <nav className="billing-pagination" aria-label="Receipt pages">
+                <button className="button button-secondary" type="button" disabled={!receipts.previous} onClick={() => changePage(page - 1)}><ArrowLeft size={15} aria-hidden /> Previous</button>
+                <button className="button button-secondary" type="button" disabled={!receipts.next} onClick={() => changePage(page + 1)}>Next <ArrowRight size={15} aria-hidden /></button>
+              </nav>}
+            </>
+          ) : <p>Your receipts will appear here after a membership payment is confirmed.</p>}
+        </section>
+        <CheckoutPreferencesForm accountEmail={accountEmail} />
+      </div>
+    </div>
+  );
+}
+
+function CheckoutPreferencesForm({ accountEmail }: { accountEmail: string }) {
+  const [preferences, setPreferences] = useState<BillingPreferences | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<BillingPreferences>("billing/me/preferences/", { signal: controller.signal }).then(
+      (result) => { if (!controller.signal.aborted) setPreferences(result); },
+      () => { if (!controller.signal.aborted) setFailed(true); },
+    );
+    return () => controller.abort();
+  }, [retry]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setSaving(true);
+    setFeedback(null);
+    try {
+      setPreferences(await write<BillingPreferences>("billing/me/preferences/", fields, "PUT"));
+      setFeedback({ text: "Checkout preferences saved." });
+    } catch (error) {
+      setFeedback({ text: errorMessage(error), error: true });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="panel billing-preferences" aria-labelledby="billing-preferences-title">
+      <h3 id="billing-preferences-title">Checkout preferences</h3>
+      {failed ? (
+        <div className="billing-state">
+          <p role="alert">Your checkout preferences couldn’t load.</p>
+          <button className="button button-secondary" onClick={() => { setFailed(false); setRetry(retry + 1); }}>Try again</button>
+        </div>
+      ) : preferences ? (
+        <form className="billing-form" onSubmit={save}>
+          <label>Billing name<input name="billing_name" autoComplete="name" maxLength={120} value={preferences.billing_name} onChange={(event) => setPreferences({ ...preferences, billing_name: event.target.value })} disabled={saving} /></label>
+          <label>Receipt email<input name="receipt_email" type="email" autoComplete="email" maxLength={254} placeholder={accountEmail} value={preferences.receipt_email} onChange={(event) => setPreferences({ ...preferences, receipt_email: event.target.value })} disabled={saving} aria-describedby="receipt-email-help" /></label>
+          <p id="receipt-email-help">Leave this blank to use your account email at checkout.</p>
+          <button className="button button-primary" disabled={saving}>{saving ? "Saving…" : "Save preferences"}</button>
+          {feedback && <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "field-error" : "success-text"}>{feedback.text}</p>}
+        </form>
+      ) : <p role="status">Loading checkout preferences…</p>}
+    </section>
+  );
+}

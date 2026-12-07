@@ -1,0 +1,64 @@
+{% extends "admin/owner_sheet_change_list.html" %}
+{% load admin_list admin_urls static %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/countries.css' %}?v=5">{% endblock %}
+{% block extrahead %}{{ block.super }}<script src="{% static 'owner/countries.js' %}" defer></script>{% endblock %}
+
+{% block content %}
+  {% if places %}
+    {% include "admin/country_places.html" %}
+  {% else %}
+  <div class="country-tools">
+    <form class="country-search" method="get" role="search" aria-label="Search countries">
+      <button type="submit" aria-label="Search countries">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+          <circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>
+        </svg>
+      </button>
+      <input name="q" type="search" value="{{ cl.query }}" placeholder="Search" aria-label="Search by country name or code">
+    </form>
+    {% if has_add_permission %}<a class="country-add" href="{% add_preserved_filters add_url %}">New country</a>{% endif %}
+  </div>
+  <div id="changelist">
+    <div class="results">
+      <table id="result_list" class="country-table">
+        <thead><tr>
+          <th scope="col">Name</th><th scope="col" class="country-list-secondary">Code</th><th scope="col" class="country-list-secondary">Currency</th>
+          <th scope="col" class="country-list-secondary">Listed</th><th scope="col">Market</th><th scope="col">Actions</th>
+        </tr></thead>
+        <tbody>
+          {% for country, actions, places_url in country_rows %}
+            <tr>
+              <th scope="row">{{ country.name }}<span class="country-list-inline">{{ country.code }} · {{ country.currency }}</span></th>
+              <td class="country-list-secondary">{{ country.code }}</td>
+              <td class="country-list-secondary">{{ country.currency }}</td>
+              <td class="country-list-secondary">{{ country.listed_in_directory|yesno:"Yes,No" }}</td>
+              <td><span class="country-status{% if country.enabled %} is-active{% endif %}">{{ country.enabled|yesno:"Enabled,Disabled" }}</span><span class="country-list-inline">{{ country.listed_in_directory|yesno:"Listed,Unlisted" }}</span></td>
+              <td><div class="country-actions">
+                <a class="country-control country-edit" href="{{ places_url }}" aria-label="Manage {{ country.name }}">Manage</a>
+                {% if actions.delete_url %}<button type="button" class="country-icon country-icon-delete" data-delete-url="{{ actions.delete_url }}" data-record-name="{{ country.name }}" aria-label="Delete {{ country.name }}" title="Delete {{ country.name }}">{% include "admin/country_action_icon.html" with icon="delete" %}</button>{% endif %}
+              </div></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6">No countries found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if cl.result_count %}{% pagination cl %}{% endif %}
+  </div>
+  {% if show_delete %}
+    <dialog id="owner-sheet-delete" aria-labelledby="owner-sheet-delete-title" aria-describedby="owner-sheet-delete-description">
+      <h2 id="owner-sheet-delete-title">Delete this country?</h2>
+      <p id="owner-sheet-delete-description"><strong id="owner-sheet-delete-name"></strong>. This cannot be undone.</p>
+      <form method="post">
+        {% csrf_token %}
+        <div class="owner-sheet-dialog-actions">
+          <button type="button" id="owner-sheet-cancel" autofocus>Cancel</button>
+          <button type="submit" id="owner-sheet-confirm" name="_sheet_delete" value="1">Delete</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+  {% endif %}
+{% endblock %}

@@ -3,6 +3,7 @@ import uuid
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils.crypto import salted_hmac
 
 
 class UserManager(BaseUserManager):
@@ -35,10 +36,23 @@ class User(AbstractUser):
         max_length=255, null=True, blank=True, unique=True
     )
     console_access_granted = models.BooleanField(default=False, editable=False)
+    trashed_at = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
+    last_activity_at = models.DateTimeField(null=True, blank=True, editable=False)
+    sessions_revoked_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
     objects = UserManager()
+
+    def _get_session_auth_hash(self, secret=None):
+        if self.sessions_revoked_at is None:
+            return super()._get_session_auth_hash(secret=secret)
+        return salted_hmac(
+            "apps.accounts.session_after_trash",
+            f"{self.password}:{self.sessions_revoked_at.isoformat()}",
+            secret=secret,
+            algorithm="sha256",
+        ).hexdigest()
 
     class Meta:
         constraints = [

@@ -1,0 +1,29 @@
+{% for item in rows %}
+  <tr>
+    <td class="announcement-title">
+      <a href="{% url 'admin:announcements_announcement_change' item.pk %}">{{ item.title }}</a>
+      {% if item.pk == latest_id %}<span class="announcement-new-mark">New</span>{% endif %}
+    </td>
+    <td>{{ item.message|truncatechars:140 }}</td>
+    <td>
+      {% if item.show_on_dashboards %}Dashboards{% endif %}
+      {% if item.show_on_dashboards and item.show_on_site %} · {% endif %}
+      {% if item.show_on_site %}Public site{% endif %}
+      {% if not item.show_on_dashboards and not item.show_on_site %}Not chosen{% endif %}
+    </td>
+    <td>{{ item.created_at|date:"d M Y" }}</td>
+    <td class="announcement-manage">
+      <a class="is-edit" href="{% url 'admin:announcements_announcement_change' item.pk %}">Edit</a>
+      {% if item.published %}
+        <button type="submit" class="is-unpublish" form="changelist-form" formmethod="post" formaction="{% url 'admin:announcement-publish' item.pk %}" name="published" value="0">Unpublish</button>
+      {% else %}
+        <button type="submit" class="is-publish" form="changelist-form" formmethod="post" formaction="{% url 'admin:announcement-publish' item.pk %}" name="published" value="1">Publish</button>
+      {% endif %}
+      <button type="button" class="is-delete" data-delete-announcement="{% url 'admin:announcements_announcement_delete' item.pk %}" data-delete-title="{{ item.title }}">Delete</button>
+    </td>
+  </tr>
+{% empty %}
+  <tr>
+    <td class="announcement-empty" colspan="5">No announcements.</td>
+  </tr>
+{% endfor %}

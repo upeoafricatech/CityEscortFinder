@@ -1,0 +1,77 @@
+{% url 'admin:locations_massageagency_manage' agency.pk as manage_url %}
+<div class="agency-detail-grid">
+  <section aria-label="{{ agency.name }} review">
+    <h2>Publication</h2>
+    <dl>
+      <div><dt>Account</dt><dd>{{ agency.owner.email|default:"Staff-managed" }}</dd></div>
+      <div><dt>Consent</dt><dd>{{ agency.publication_consent|yesno:"Given,Missing" }}</dd></div>
+      <div><dt>Review</dt><dd>{{ agency.approved|yesno:"Approved,Awaiting review" }}</dd></div>
+    </dl>
+    {% if agency.description %}<p>{{ agency.description }}</p>{% endif %}
+    {% if actions.edit_url %}
+      {% if agency.approved or agency.publication_consent %}
+        <form action="{{ manage_url }}" method="post">{% csrf_token %}
+          {% if agency.approved %}
+            <button class="agency-button" name="action" value="unapprove">Withdraw approval</button>
+          {% else %}
+            <button class="agency-button agency-approve" name="action" value="approve">Approve</button>
+          {% endif %}
+        </form>
+      {% endif %}
+      {% if user.is_superuser and agency.owner_id and agency_payment_rates %}
+        <details class="agency-capacity">
+          <summary>Record verified membership payment</summary>
+          <form action="{{ manage_url }}" method="post" class="agency-quote-form">{% csrf_token %}
+            <label>Membership rate<select name="rate" required>
+              <option value="">Choose a rate</option>
+              {% for rate in agency_payment_rates %}
+                {% if rate.country_id == agency.city.region.country_id %}
+                  <option value="{{ rate.pk }}">{{ rate.plan.name }} · {{ rate.duration_days }} days · {{ rate.country.currency }} {{ rate.amount }}</option>
+                {% endif %}
+              {% endfor %}
+            </select></label>
+            <label>Verified amount<input type="number" min=".01" step=".01" name="amount" required></label>
+            <label>Payment reference<input name="reference" maxlength="120" required></label>
+            <label>Payment time (UTC)<input type="datetime-local" name="paid_at" required></label>
+            <button class="agency-button agency-approve" name="action" value="membership">Record payment</button>
+          </form>
+        </details>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  <section aria-label="{{ agency.name }} roster">
+    <h2>Roster <span>{{ agency.current_roster|length }} / {{ limit }}</span></h2>
+    <ul class="agency-roster">
+      {% for entry in agency.current_roster %}
+        <li><span>{{ entry.profile.display_name }}</span><small>{{ entry.get_status_display }}</small></li>
+      {% empty %}
+        <li>No roster entries.</li>
+      {% endfor %}
+    </ul>
+    {% if capacity %}
+      <div class="agency-capacity">
+        <h3>Capacity request</h3>
+        <p>{{ capacity.requested_limit }} total places · {{ capacity.get_status_display }}</p>
+        {% if capacity.quoted_amount %}<p>{{ capacity.currency }} {{ capacity.quoted_amount }}{% if capacity.term %} · Until {{ capacity.term.ends_at|date:"d M Y" }}{% endif %}</p>{% endif %}
+        {% if actions.edit_url and user.is_superuser %}
+          {% if capacity.status == "requested" or capacity.status == "quoted" or capacity.status == "accepted" %}
+            <form action="{{ manage_url }}" method="post" class="agency-quote-form">{% csrf_token %}
+              <input type="hidden" name="request_id" value="{{ capacity.pk }}">
+              {% if capacity.status == "requested" %}
+                <label>Agreed price ({{ agency.city.region.country.currency }})<input type="number" min=".01" max="9999999999.99" step=".01" name="amount" required></label>
+                <button class="agency-button" name="action" value="quote">Save quote</button>
+              {% elif capacity.status == "accepted" %}
+                <label>Verified amount<input type="number" min=".01" max="9999999999.99" step=".01" name="amount" required></label>
+                <label>Currency<input name="currency" maxlength="3" value="{{ capacity.currency }}" required></label>
+                <label>Payment reference<input name="reference" maxlength="120" required></label>
+                <button class="agency-button agency-approve" name="action" value="confirm">Confirm payment</button>
+              {% endif %}
+              <button class="agency-button" name="action" value="close" formnovalidate>Close request</button>
+            </form>
+          {% endif %}
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+</div>

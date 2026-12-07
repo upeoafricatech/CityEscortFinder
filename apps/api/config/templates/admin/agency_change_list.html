@@ -1,0 +1,69 @@
+{% extends "admin/owner_sheet_change_list.html" %}
+{% load static admin_list admin_urls %}
+
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/agencies.css' %}">{% endblock %}
+{% block extrahead %}{{ block.super }}<script src="{% static 'owner/agencies.js' %}" defer></script>{% endblock %}
+
+{% block content %}
+  <div class="agency-tools">
+    <form class="agency-search" method="get" role="search" aria-label="Search agencies">
+      <button type="submit" aria-label="Search agencies">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+      </button>
+      <input type="search" name="q" value="{{ cl.query }}" placeholder="Search" aria-label="Search by name, city or owner">
+    </form>
+    {% if has_add_permission %}<a class="agency-button agency-new" href="{% add_preserved_filters add_url %}">New agency</a>{% endif %}
+  </div>
+
+  <div id="changelist">
+    <div class="results">
+      <table id="result_list" class="agency-table">
+        <thead><tr><th scope="col">Agency</th><th scope="col" class="agency-city-column">City</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+        <tbody>
+          {% for agency, actions, limit, capacity in agency_rows %}
+            <tr id="agency-{{ agency.pk }}">
+              <th scope="row">
+                <button class="agency-toggle" type="button" aria-expanded="false" aria-controls="agency-details-{{ agency.pk }}">
+                  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3 5 5-5 5"/></svg>
+                  <span>{{ agency.name }} <small class="agency-city-inline">{{ agency.city.name }}</small></span>
+                </button>
+              </th>
+              <td class="agency-city-column">{{ agency.city.name }}</td>
+              <td>
+                {% if agency.is_live %}<span class="agency-badge agency-live">Live</span>
+                {% elif not agency.publication_consent %}<span class="agency-badge">Consent needed</span>
+                {% elif agency.approved %}<span class="agency-badge">Approved · private</span>
+                {% else %}<span class="agency-badge">Awaiting review</span>{% endif %}
+              </td>
+              <td>
+                {% if actions.edit_url %}<a class="agency-button" href="{% add_preserved_filters actions.edit_url %}">Edit</a>{% endif %}
+                {% if actions.delete_url %}<button class="agency-button agency-remove" type="button" data-delete-url="{{ actions.delete_url }}" data-record-name="{{ agency.name }}">Delete</button>{% endif %}
+              </td>
+            </tr>
+            <tr class="agency-details" id="agency-details-{{ agency.pk }}" hidden>
+              <td colspan="4">
+                {% include "admin/agency_row_detail.html" %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4">No agencies found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if cl.result_count %}{% pagination cl %}{% endif %}
+  </div>
+
+  {% if show_delete %}
+    <dialog id="owner-sheet-delete" aria-labelledby="owner-sheet-delete-title">
+      <h2 id="owner-sheet-delete-title">Delete this agency?</h2>
+      <p><strong id="owner-sheet-delete-name"></strong>. This cannot be undone.</p>
+      <form method="post">{% csrf_token %}
+        <div class="owner-sheet-dialog-actions">
+          <button type="button" id="owner-sheet-cancel" autofocus>Cancel</button>
+          <button type="submit" id="owner-sheet-confirm" name="_sheet_delete" value="1">Delete</button>
+        </div>
+      </form>
+    </dialog>
+  {% endif %}
+{% endblock %}

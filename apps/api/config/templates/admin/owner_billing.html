@@ -1,0 +1,69 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block bodyclass %}{{ block.super }} owner-billing{% endblock %}
+{% block responsive %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'owner/billing.css' %}?v=4">
+{% endblock %}
+{% block breadcrumbs %}
+  <nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › Billing</div></nav>
+{% endblock %}
+{% block content %}
+  <div class="billing-workspace">
+    <nav class="billing-nav" aria-label="Payment methods">
+      <a class="billing-method" href="?method=daraja"{% if method == "daraja" %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg>
+        <span><strong>M-Pesa Express</strong><small>Kenya · Sandbox</small></span>
+        <span class="billing-dot" data-active="{{ sandbox_connected|yesno:'true,false' }}"></span>
+      </a>
+      <a class="billing-method" href="?method=till"{% if method == "till" %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h4"/></svg>
+        <span><strong>M-Pesa Business Till</strong><small>Kenya · Manual verification</small></span>
+        <span class="billing-dot" data-active="{{ mpesa_enabled|yesno:'true,false' }}"></span>
+      </a>
+      <a class="billing-method" href="?method=south-africa"{% if method == "south-africa" %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18"/></svg>
+        <span><strong>South Africa</strong><small>Provider eligibility</small></span>
+        <span class="billing-dot"></span>
+      </a>
+      <a class="billing-receipts" href="{% url 'admin:subscriptions_membershipreceipt_changelist' %}">View receipts <span aria-hidden="true">↗</span></a>
+    </nav>
+
+    <div class="billing-tool">
+    {% if method == "daraja" %}
+      {% include "admin/billing_daraja.html" %}
+    {% elif method == "till" %}
+      <section class="billing-sheet">
+        <header class="billing-heading"><h2>M-Pesa Business Till</h2><span class="billing-status" data-active="{{ mpesa_enabled|yesno:'true,false' }}">{{ mpesa_enabled|yesno:"Enabled,Disabled" }}</span></header>
+        <div class="billing-body">
+          <p>Kenya members pay in KES and submit a transaction code. Match it to your Till statement before recording the payment.</p>
+          <form method="post" class="billing-form">
+            {% csrf_token %}<input type="hidden" name="action" value="save-till">
+            {{ form.non_field_errors }}
+            <div class="billing-field">{{ form.mpesa_till.label_tag }}{{ form.mpesa_till }}{{ form.mpesa_till.errors }}</div>
+            <label class="billing-toggle">{{ form.mpesa_enabled }} {{ form.mpesa_enabled.label }}</label>
+            <button type="submit">Save settings</button>
+          </form>
+        </div>
+      </section>
+      {% include "admin/billing_till_submissions.html" %}
+    {% else %}
+      <section class="billing-sheet">
+        <header class="billing-heading"><h2>South African checkout</h2><span class="billing-status">Not available</span></header>
+        <div class="billing-body billing-review">
+          <div>
+            <h3>INET-CASH</h3>
+            <p>Its policy considers directory-only escort listings. Merchant approval, rand checkout, and payouts for this business are still unconfirmed.</p>
+            <a href="https://www.inet-cash.com/static/newic/pdf/cap_en.pdf#page=3" rel="noopener noreferrer">Read the provider policy ↗</a>
+          </div>
+          <div>
+            <h3>Restricted methods</h3>
+            <p>PayPal and IntaSend restrict escort-related businesses. ZakPay excludes the dating and escort merchant category.</p>
+          </div>
+        </div>
+      </section>
+    {% endif %}
+    </div>
+  </div>
+{% endblock %}

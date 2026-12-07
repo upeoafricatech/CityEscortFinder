@@ -1,0 +1,11 @@
+{% load admin_urls i18n %}
+{% if not is_popup %}
+  {% if cancel_url %}
+    <a class="owner-form-cancel" href="{{ cancel_url }}">{% translate "Cancel" %}</a>
+  {% elif has_view_permission or has_change_permission %}
+    {% url opts|admin_urlname:'changelist' as changelist_url %}
+    <a class="owner-form-cancel" href="{% add_preserved_filters changelist_url %}">{% translate "Cancel" %}</a>
+  {% else %}
+    <a class="owner-form-cancel" href="{% url 'admin:index' %}">{% translate "Cancel" %}</a>
+  {% endif %}
+{% endif %}

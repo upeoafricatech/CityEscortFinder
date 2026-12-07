@@ -1,0 +1,33 @@
+{% extends "admin/change_form.html" %}
+
+{% block object-tools %}{% endblock %}
+
+{% block field_sets %}
+  <div class="announcement-editor">
+    <section>
+      <h2>Preview</h2>
+      {% if media_kind == "photo" %}
+        <img class="listing-media-preview" src="{% url 'admin:profile-photo-preview' original.pk %}" alt="">
+      {% else %}
+        <video class="listing-media-preview" controls preload="none" src="{% url 'admin:profile-video-preview' original.pk %}"></video>
+      {% endif %}
+    </section>
+    <aside>
+      <h2>Review</h2>
+      <p><strong>{{ original.profile }}</strong></p>
+      <p>{{ original.title|default:original.get_kind_display }}</p>
+      <p>{{ original.get_status_display }}</p>
+      {% if has_change_permission %}<div class="listing-manage">
+        {% if media_kind == "photo" %}
+          <button type="submit" class="is-approve" formaction="{% url 'admin:profile-photo-review' original.pk %}" formmethod="post" name="status" value="approved" {% if original.status == "approved" %}disabled{% endif %}>Approve</button>
+          <button type="submit" class="is-reject" formaction="{% url 'admin:profile-photo-review' original.pk %}" formmethod="post" name="status" value="rejected" {% if original.status == "rejected" %}disabled{% endif %}>Reject</button>
+        {% else %}
+          <button type="submit" class="is-approve" formaction="{% url 'admin:profile-video-review' original.pk %}" formmethod="post" name="status" value="approved" {% if original.status == "approved" %}disabled{% endif %}>Approve</button>
+          <button type="submit" class="is-reject" formaction="{% url 'admin:profile-video-review' original.pk %}" formmethod="post" name="status" value="rejected" {% if original.status == "rejected" %}disabled{% endif %}>Reject</button>
+        {% endif %}
+      </div>{% endif %}
+    </aside>
+  </div>
+{% endblock %}
+
+{% block submit_buttons_bottom %}{% endblock %}

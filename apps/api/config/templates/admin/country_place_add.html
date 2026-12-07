@@ -1,0 +1,13 @@
+<details class="country-place-add">
+  {% if icon_only %}
+    <summary class="country-icon country-icon-add" aria-label="{{ label }}" title="{{ label }}">{% include "admin/country_action_icon.html" with icon="add" %}</summary>
+  {% else %}
+    <summary class="country-control">{{ label }}</summary>
+  {% endif %}
+  <form method="post" action="{{ update_url }}">
+    {% csrf_token %}
+    {% include "admin/country_place_context.html" %}
+    {{ form.as_div }}
+    <button type="submit" class="country-control country-save" name="action" value="{{ action }}">Save</button>
+  </form>
+</details>

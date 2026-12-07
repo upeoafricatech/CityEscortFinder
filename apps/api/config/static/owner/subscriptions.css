@@ -1,0 +1,131 @@
+.owner-console.change-list.model-subscription #main > .content { min-width: 0; width: 100%; box-sizing: border-box; }
+
+.owner-console.model-subscription .subscription-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .65rem;
+  padding: .15rem .85rem 0;
+  background: var(--o-card);
+  border: 1px solid var(--o-line);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+.owner-console.model-subscription .subscription-states a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: .45rem;
+  border-bottom: 2px solid transparent;
+  color: var(--o-title);
+}
+
+.owner-console.model-subscription .subscription-states a[aria-current="page"] {
+  border-bottom-color: #be185d;
+  font-weight: 600;
+}
+
+.owner-console.change-list.model-subscription #changelist.filtered { display: block; }
+.owner-console.change-list.model-subscription #changelist :is(.changelist-form-container, #changelist-form, .owner-sheet-results) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.owner-console.change-list.model-subscription #changelist .owner-sheet-results { overflow-x: auto; }
+.owner-console.model-subscription #result_list { width: 100%; min-width: 52rem; }
+.owner-console.model-subscription #result_list .field-subscribed_on > small { color: var(--o-muted); display: block; }
+.owner-console.model-subscription #result_list td { vertical-align: middle; }
+.owner-console.model-subscription #result_list :is(.field-owner, .field-payment) { white-space: normal; overflow-wrap: anywhere; }
+.owner-console.model-subscription #result_list :is(time, .subscription-payment) small,
+.owner-console.model-subscription .readonly .subscription-payment small {
+  display: block;
+  margin-top: .15rem;
+  color: var(--o-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.owner-console.model-subscription #result_list time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.owner-console.model-subscription .subscription-payment { font-weight: 600; font-variant-numeric: tabular-nums; }
+.owner-console.model-subscription .subscription-payment small a { color: var(--o-link); }
+
+.owner-console.model-subscription .subscription-state {
+  --state-bg: #eef0f5;
+  --state-text: #343b50;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .2rem .5rem;
+  border-radius: 4px;
+  background: var(--state-bg);
+  color: var(--state-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.owner-console.model-subscription .subscription-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.owner-console.model-subscription .subscription-state[data-state="active"] { --state-bg: #dff3eb; --state-text: #0c5f4a; }
+.owner-console.model-subscription .subscription-state[data-state="pending"] { --state-bg: #fff2cc; --state-text: #754700; }
+.owner-console.model-subscription .subscription-state[data-state="scheduled"] { --state-bg: #e4ebff; --state-text: #344d93; }
+.owner-console.model-subscription .subscription-state:is([data-state="expired"], [data-state="failed"], [data-state="suspended"]) {
+  --state-bg: #fae8eb;
+  --state-text: #962639;
+}
+html[data-theme="dark"] .owner-console.model-subscription .subscription-state { --state-bg: #353141; --state-text: #e0dcec; }
+html[data-theme="dark"] .owner-console.model-subscription .subscription-state[data-state="active"] { --state-bg: #173c35; --state-text: #9be4c6; }
+html[data-theme="dark"] .owner-console.model-subscription .subscription-state[data-state="pending"] { --state-bg: #42351d; --state-text: #ffe19a; }
+html[data-theme="dark"] .owner-console.model-subscription .subscription-state[data-state="scheduled"] { --state-bg: #293451; --state-text: #c2d0ff; }
+html[data-theme="dark"] .owner-console.model-subscription .subscription-state:is([data-state="expired"], [data-state="failed"], [data-state="suspended"]) {
+  --state-bg: #482930;
+  --state-text: #ffbdc5;
+}
+
+.owner-console.model-subscription .subscription-editor-note { color: var(--oc-help); margin: 0 0 .9rem; }
+.owner-console.model-subscription .owner-sheet-editor h2,
+.owner-console.model-subscription .owner-sheet-editor legend {
+  background: var(--oc-card);
+  color: var(--oc-title);
+  font-size: 14px;
+  font-weight: 600;
+}
+.owner-console.model-subscription .owner-sheet-editor :is(input[type="date"], input[type="time"]) {
+  display: inline-block;
+  margin: .15rem .3rem .15rem 0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.owner-console.model-subscription .owner-sheet-editor .readonly { overflow-wrap: anywhere; }
+
+.owner-console.model-subscription #content form .owner-sheet-editor .form-multiline {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .85rem;
+}
+
+.owner-console.model-subscription #content form .owner-sheet-editor .fieldBox:has(input[type="date"]) {
+  display: grid;
+  grid-template-columns: minmax(8.4rem, 3fr) minmax(5.75rem, 2fr);
+  gap: .35rem;
+}
+
+.owner-console.model-subscription #content form .owner-sheet-editor .fieldBox:has(input[type="date"]) label {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .owner-console.model-subscription .subscription-states { gap: .1rem .35rem; }
+  .owner-console.model-subscription .subscription-editor-note { max-width: 48ch; }
+}
+
+@media (max-width: 1000px) {
+  .owner-console.model-subscription #content form .owner-sheet-editor .form-multiline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

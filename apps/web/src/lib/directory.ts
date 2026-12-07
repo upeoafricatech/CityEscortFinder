@@ -36,7 +36,7 @@ export function directoryParams(filters: DirectoryFilters) {
 }
 
 export function townLink(city: City) {
-  return `/discover?country=${city.country}&city=${city.id}`;
+  return `/escorts?country=${city.country}&city=${city.id}`;
 }
 
 export function initialSelection(catalog: LocationCatalog, filters: DirectoryFilters) {

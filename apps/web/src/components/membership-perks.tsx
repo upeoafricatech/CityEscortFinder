@@ -13,14 +13,14 @@ export function MembershipTierIcon({ plan }: { plan: string }) {
   return <Icon size={21} aria-hidden />;
 }
 
-export function MembershipPerks({ plan, preview }: { plan: string; preview: boolean }) {
-  if (plan !== "vip" && plan !== "vvip") return null;
+export function MembershipPerks({ plan, preview, bonusDays }: { plan: string; preview: boolean; bonusDays: number }) {
+  if (!bonusDays && plan !== "vip" && plan !== "vvip") return null;
   return (
     <details className="membership-perks">
       <summary>See more <ChevronDown size={15} aria-hidden /></summary>
+      {bonusDays > 0 && <p>{bonusDays} free listing days per paid term. Activate them from your dashboard.</p>}
       <p className="membership-perks-label">Planned benefits</p>
       <ul>
-        <li>{plan === "vip" ? 3 : 5} free listing days after the paid term</li>
         <li>Boosted promotion on participating platforms</li>
         <li>Early access to beta features</li>
         <li>Listing performance metrics</li>

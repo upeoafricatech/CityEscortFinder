@@ -1,0 +1,180 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useId, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, Clock3, Megaphone } from "lucide-react";
+import { request, write } from "@/lib/api";
+
+type Notice = {
+  id: number;
+  kind: "announcement" | "renewal";
+  title: string;
+  message: string;
+  link: string;
+  link_label: string;
+  created_at: string;
+  read: boolean;
+};
+type Inbox = { results: Notice[]; unread: number; has_more: boolean };
+const inboxChanged = "dashboard-inbox-changed";
+const noticeDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+const pageSize = 12;
+
+function useInbox(limit: number, offset: number, enabled = true) {
+  const [inbox, setInbox] = useState<Inbox | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let controller: AbortController | undefined;
+    function refresh() {
+      if (document.hidden) return;
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
+      request<Inbox>(`notifications/?limit=${limit}&offset=${offset}`, { signal: requestController.signal }).then(
+        (data) => {
+          if (requestController.signal.aborted) return;
+          setInbox(data);
+          setFailed(false);
+        },
+        () => { if (!requestController.signal.aborted) setFailed(true); },
+      );
+    }
+    refresh();
+    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener(inboxChanged, refresh);
+    return () => {
+      controller?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener(inboxChanged, refresh);
+    };
+  }, [limit, offset, retry, enabled]);
+
+  return {
+    inbox, failed,
+    retryLoad() { setFailed(false); setRetry((value) => value + 1); },
+    reset() { setInbox(null); setFailed(false); },
+  };
+}
+
+function NoticeList({ inbox, failed, retryLoad }: Pick<ReturnType<typeof useInbox>, "inbox" | "failed" | "retryLoad">) {
+  if (!inbox && failed) return <div className="dashboard-notices-empty">
+    <p role="alert">Notifications couldn’t load.</p>
+    <button type="button" className="button button-secondary" onClick={retryLoad}>Try again</button>
+  </div>;
+  if (!inbox) return <p className="dashboard-notices-empty" role="status">Loading notifications…</p>;
+  if (!inbox.results.length) return <p className="dashboard-notices-empty">You don’t have any notifications yet.</p>;
+  return <ul className="dashboard-notice-list">{inbox.results.map((notice) => (
+    <NoticeRow key={`${notice.kind}-${notice.id}`} notice={notice} />
+  ))}</ul>;
+}
+
+function NoticeRow({ notice }: { notice: Notice }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const Icon = notice.kind === "renewal" ? Clock3 : Megaphone;
+
+  async function markRead() {
+    setPending(true);
+    setError(false);
+    try {
+      await write(`notifications/${notice.kind}/${notice.id}/read/`);
+      window.dispatchEvent(new Event(inboxChanged));
+    } catch {
+      setError(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <li data-unread={!notice.read}>
+    <span className="dashboard-notice-icon"><Icon size={17} aria-hidden /></span>
+    <div>
+      <div className="dashboard-notice-meta">
+        <time dateTime={notice.created_at}>{noticeDate.format(new Date(notice.created_at))}</time>
+        {!notice.read && <span className="dashboard-notice-unread">Unread</span>}
+      </div>
+      <strong>{notice.title}</strong>
+      <p>{notice.message}</p>
+      <div className="dashboard-notice-actions">
+        {notice.link && <Link href={notice.link} className="text-link">{notice.link_label || "Open"} <ArrowUpRight size={14} aria-hidden /></Link>}
+        {!notice.read && <button className="dashboard-notice-read" type="button" onClick={() => void markRead()} disabled={pending}>
+          <Check size={15} aria-hidden /> {pending ? "Saving…" : "Mark as read"}
+        </button>}
+      </div>
+      {error && <p className="field-error" role="alert">Couldn’t mark this notification as read. Try again.</p>}
+    </div>
+  </li>;
+}
+
+export function DashboardNotices({ enabled }: { enabled: boolean }) {
+  const data = useInbox(3, 0, enabled);
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const unread = data.inbox?.unread ?? 0;
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (!enabled) return null;
+  return (
+    <div className="dashboard-notices" ref={root}>
+      <button ref={trigger} type="button" className="theme-switch dashboard-notices-button"
+        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} aria-expanded={open} aria-controls={open ? panelId : undefined}
+        onClick={() => setOpen((value) => !value)}>
+        <Bell size={19} aria-hidden />
+        {unread > 0 && <span className="dashboard-notices-count" aria-hidden>{unread > 9 ? "9+" : unread}</span>}
+      </button>
+      {open && <div className="dashboard-notices-panel" id={panelId} role="region" aria-label="Latest notifications">
+        <p className="dashboard-notices-title">Notifications</p>
+        <NoticeList {...data} />
+        <Link className="dashboard-notices-all text-link" href="/dashboard?view=notifications" onClick={() => setOpen(false)}>
+          View all notifications <ArrowRight size={16} aria-hidden />
+        </Link>
+      </div>}
+    </div>
+  );
+}
+
+export function DashboardInboxPage() {
+  const [offset, setOffset] = useState(0);
+  const data = useInbox(pageSize, offset);
+  const lastStart = offset > 0 ? offset - pageSize : 0;
+
+  function changePage(next: number) {
+    data.reset();
+    setOffset(next);
+  }
+
+  return <section className="dashboard-inbox" aria-labelledby="dashboard-inbox-title">
+    <h2 className="workspace-section-title" id="dashboard-inbox-title" tabIndex={-1} data-page-title="">Notifications</h2>
+    <div className="panel">
+      <NoticeList {...data} />
+      {(offset > 0 || data.inbox?.has_more) && <nav className="billing-pagination" aria-label="Notification pages">
+        <button className="button button-secondary" type="button" disabled={!offset} onClick={() => changePage(lastStart)}><ArrowLeft size={16} aria-hidden /> Previous</button>
+        <button className="button button-secondary" type="button" disabled={!data.inbox?.has_more} onClick={() => changePage(offset + pageSize)}>Next <ArrowRight size={16} aria-hidden /></button>
+      </nav>}
+    </div>
+  </section>;
+}

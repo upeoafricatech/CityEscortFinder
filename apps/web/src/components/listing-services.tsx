@@ -77,7 +77,7 @@ export function ListingServices({ selected, meeting, confirmed, onSelection, onM
           <button type="button" className="button button-secondary" disabled={busy || name.trim().length < 2 || selected.length >= 50} onClick={() => void addService()}>
             <Plus size={16} aria-hidden /> {busy ? "Adding…" : "Add service"}
           </button>
-        </div> : <p>Confirm your email to suggest a service.</p>}
+        </div> : <p className="onboarding-guide">Confirm your email to suggest a service.</p>}
       </> : error ? <button type="button" className="plain-button" onClick={() => { setError(""); setReload((value) => value + 1); }}>Retry loading services</button> : <p role="status">Loading services…</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p className="field-error" role="alert">{error}</p>}
@@ -96,7 +96,7 @@ export function ListingServices({ selected, meeting, confirmed, onSelection, onM
           </label>;
         })}
       </div>
-      <p>Choose at least one meeting option.</p>
+      <p className="onboarding-guide">Choose at least one meeting option.</p>
     </section>
   </>;
 }

@@ -6,7 +6,7 @@
 {% endif %}
 {% if cl.opts.model_name == "profile" or cl.opts.model_name == "profilephoto" %}
 {% sheet_filters cl as sheet %}
-<div class="results">
+<div class="results"{% if cl.opts.model_name == "profile" %} tabindex="0" role="region" aria-label="Escorts table"{% endif %}>
 {% if sheet.active %}
 <div class="sheet-clear"><a href="{{ sheet.clear_url }}">Clear filters</a></div>
 {% endif %}
@@ -23,18 +23,26 @@
        </div>
    {% endif %}
    <div class="col-head">
-     <div class="text">{% if header.sortable %}<a href="{{ header.url_primary }}">{{ header.text|capfirst }}</a>{% else %}<span>{{ header.text|capfirst }}</span>{% endif %}</div>
      {% with key=header.class_attrib|column_key %}
+       <div class="text">
+         {% if header.sortable %}<a href="{{ header.url_primary }}">{% else %}<span>{% endif %}
+         {% if cl.opts.model_name == "profile" and key == "declared_age" %}<abbr title="Declared age">Age</abbr>{% elif cl.opts.model_name == "profile" and key == "moderation_status" %}Review{% elif cl.opts.model_name == "profile" and key == "membership" %}Plan{% else %}{{ header.text|capfirst }}{% endif %}
+         {% if header.sortable %}</a>{% else %}</span>{% endif %}
+       </div>
        {% with col=sheet.by_column|lookup:key %}
          {% if col %}
          <div class="col-filter{% if col.active %} is-on{% endif %}">
-           <button type="button" aria-expanded="false" aria-haspopup="listbox" aria-label="{% blocktranslate with name=header.text %}Filter {{ name }}{% endblocktranslate %}">
-             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16l-6.2 7.2V18l-3.6 2v-6.8L4 6z"/></svg>
+           <button type="button" aria-expanded="false" {% if cl.opts.model_name == "profile" %}aria-controls="escort-filter-{{ key }}"{% else %}aria-haspopup="listbox"{% endif %} aria-label="{% blocktranslate with name=header.text|capfirst %}Filter {{ name }}{% endblocktranslate %}">
+             {% if cl.opts.model_name == "profile" %}
+               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke-linecap="round"/></svg>
+             {% else %}
+               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16l-6.2 7.2V18l-3.6 2v-6.8L4 6z"/></svg>
+             {% endif %}
            </button>
-           <ul role="listbox" hidden>
+           <ul {% if cl.opts.model_name == "profile" %}id="escort-filter-{{ key }}"{% else %}role="listbox"{% endif %} hidden>
              {% for choice in col.choices %}
-             <li{% if choice.selected %} class="selected"{% endif %} role="option"{% if choice.selected %} aria-selected="true"{% endif %}>
-               <a href="{{ choice.query_string|iriencode }}">{{ choice.display }}</a>
+             <li{% if choice.selected %} class="selected"{% endif %}{% if cl.opts.model_name != "profile" %} role="option"{% if choice.selected %} aria-selected="true"{% endif %}{% endif %}>
+               <a href="{{ choice.query_string|iriencode }}"{% if cl.opts.model_name == "profile" and choice.selected %} aria-current="true"{% endif %}>{{ choice.display }}</a>
              </li>
              {% endfor %}
            </ul>
@@ -53,7 +61,7 @@
 {% endif %}
 <tr>{% for item in result %}{{ item }}{% endfor %}</tr>
 {% empty %}
-<tr class="empty-row"><td colspan="{{ result_headers|length }}">No {{ cl.opts.verbose_name_plural }}</td></tr>
+<tr class="empty-row"><td colspan="{{ result_headers|length }}">{% if cl.opts.model_name == "profile" %}No escorts match this view.{% else %}No {{ cl.opts.verbose_name_plural }}{% endif %}</td></tr>
 {% endfor %}
 </tbody>
 </table>

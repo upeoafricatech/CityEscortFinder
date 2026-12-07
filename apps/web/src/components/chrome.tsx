@@ -36,7 +36,7 @@ export function Footer() {
         <div className="wrap footer-inner">
           <div className="footer-brand"><BrandLink /><p>{brand.description}</p></div>
           <nav className="footer-links" aria-label="Footer navigation">
-            <Link href="/discover">Escorts</Link>
+            <Link href="/escorts">Escorts</Link>
             <Link href="/locations">Locations</Link>
             <Link href="/install">Install app</Link>
             <Link href="/pricing">Pricing</Link>

@@ -16,7 +16,7 @@ const links = [
 export function PrimaryNavigation() {
   const pathname = usePathname();
   const tier = useSearchParams().get("tier");
-  const activeEscorts = pathname.startsWith("/discover") || pathname === "/videos";
+  const activeEscorts = pathname.startsWith("/escorts") || pathname === "/videos";
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -56,11 +56,11 @@ export function PrimaryNavigation() {
           }}>
           <summary><span>Escorts</span><ChevronDown className="nav-chevron" size={15} aria-hidden /></summary>
           <div className="escorts-dropdown">
-            <Link href="/discover" aria-current={pathname === "/discover" && !tier ? "page" : undefined} onNavigate={close}>
+            <Link href="/escorts" aria-current={pathname === "/escorts" && !tier ? "page" : undefined} onNavigate={close}>
               <DirectoryIcon size={17} aria-hidden /> All escorts
             </Link>
             {Object.entries(tierOptions).map(([key, { label, icon: Icon }]) =>
-              <Link key={key} href={`/discover?tier=${key}`} aria-current={pathname === "/discover" && tier === key ? "page" : undefined} onNavigate={close}>
+              <Link key={key} href={`/escorts?tier=${key}`} aria-current={pathname === "/escorts" && tier === key ? "page" : undefined} onNavigate={close}>
                 <Icon size={16} aria-hidden data-tier-icon={key} /> {label}
               </Link>
             )}

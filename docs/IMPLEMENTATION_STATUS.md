@@ -85,7 +85,7 @@ The pricing migration applied to local PostgreSQL and the local seed created the
 
 Four focused Edge checks passed across public pricing, Google signup initialization, individual checkout and agency draft resumption. Currency comparisons retained the selected duration without changing the listing’s billing country. The checked card and the Most popular card each used a solid fill, and the three selection controls aligned at desktop width. The Next.js build and local readiness checks passed.
 
-The account dashboard centers on a private listing card with the listing name, location, review status and selected membership. **Edit listing** resumes incomplete setup and opens Basic information for a completed wizard. **Pay now** carries an available saved plan to the server-quoted checkout review. Drafts without an available plan link back to setup. Profile settings and videos are expandable, and verification and review remain separate from membership. Live payment processing remains pending.
+The account dashboard keeps the greeting on overview. Listings, membership and settings use a section heading and do not repeat the sidebar label. The listing card still shows the name, location, review status and selected membership. **Edit listing** resumes incomplete setup and opens Basic information for a completed wizard. **Pay now** carries an available saved plan to the server-quoted checkout review. Membership shows that market’s pricing cards, with upgrade and downgrade on the other tiers. The agency upgrade dialog collects the agency details and shows the amount due. Settings uses tabs for the role’s profile, account management, and a public-listing report. Live payment processing remains pending.
 
 Verified 42 Django tests, migration consistency, lint, TypeScript and the local Next.js production build. Four Edge checks covered draft persistence and deletion, submitting a saved revision, editing completed onboarding, and opening the saved individual and agency checkout totals. The dashboard was inspected at desktop and mobile widths in light and dark themes.
 
@@ -105,7 +105,7 @@ The local console now supports a one-time first-owner signup from a loopback hos
 
 The bootstrap migration applied to local PostgreSQL. Verified 45 Django tests, migration consistency and an isolated Edge walkthrough that created the first owner, issued an invitation and activated the second owner. The local signup page showed the configured prefill and remained unclaimed. The local stack has no SMTP host configured. Automated tests verified the email delivery path using Django’s in-memory mail backend.
 
-The owner console uses the public plum sidebar, pink mark, blush canvas, Plus Jakarta Sans, and Manrope. The sidebar stays full height. A control at the top of the sidebar collapses it to an icon rail; hovering that rail opens the names over the page, and the same control pins it open. The header starts beside the sidebar. The overview follows the operations-dashboard stack: four stat cards, a twelve-month revenue chart beside city share, plan receipts beside neighbourhood share, and a subscription-status mix beside recent subscriptions. Overview type is Poppins at the lighter dashboard sizes. The month control is a from-to day calendar. After the first date, hovering the second date highlights the days between them, including a range that crosses months. The revenue card uses that same range and shows receipts received, without a refund series. The run-rate card switches between MRR and ARR. Header search jumps to any console page. The header’s grid opens shortcuts for profiles, receipts, subscriptions, accounts, announcements and photos. The bell lists published announcements. One theme button switches light and dark, and the profile menu shows the owner, password, site and logout. Owners publish announcements to member dashboards, the public site, or both, with an optional link. The overview follows the light and dark theme. List and form pages use that same Poppins scale: a 16px title, one table or fieldset card, and a 38px search or save control. Profiles and profile photos filter from the column header, using the values in that column, with no separate filter rail. The profile sheet scrolls inside the table. Each row shows the active membership term and the staff holds: pause, resume, suspend, and return to review.
+The owner console uses the public plum sidebar, pink mark, blush canvas, Plus Jakarta Sans, and Manrope. The sidebar stays full height. A control at the top of the sidebar collapses it to an icon rail; hovering that rail opens the names over the page, and the same control pins it open. The header starts beside the sidebar. The overview follows the operations-dashboard stack: four stat cards, a twelve-month revenue chart beside city share, plan receipts beside neighbourhood share, and a subscription-status mix beside recent subscriptions. Overview type is Poppins at the lighter dashboard sizes. The month control is a from-to day calendar. After the first date, hovering the second date highlights the days between them, including a range that crosses months. The revenue card uses that same range and shows receipts received, without a refund series. The run-rate card switches between MRR and ARR. Header search jumps to any console page. The header’s grid opens shortcuts for profiles, receipts, subscriptions, accounts, announcements and photos. The bell lists published announcements. One theme button switches light and dark, and the profile menu shows the owner, password, site and logout. Owners publish announcements to member dashboards, the public site, or both, with an optional link. The overview follows the light and dark theme. List and form pages use that same Poppins scale: a 16px title, one table or fieldset card, and a 38px search or save control. Profiles and profile photos filter from the column header, using the values in that column, with no separate filter rail. The profile sheet scrolls inside the table and lists 100 profiles before the next page. Each row shows the active membership term. A chevron on the name opens that profile under the row: photos and videos on the left, and the onboarding record on the right. Manage is only the actions. Suspend locks the profile and pauses it after a confirmation step. Reactivate approves it again and clears the pause, also after confirmation. Pause, resume, approve, and reject stay immediate. Each action has its own color and icon.
 
 ## Phase 1 · Foundation
 - [x] Initialize the empty repository and record architecture, design, and delivery requirements.
@@ -180,3 +180,378 @@ The owner console uses the public plum sidebar, pink mark, blush canvas, Plus Ja
 ## Next implementation work
 
 Build the adult age and identity verification workflow and its staff review permissions and audit trail. Decide how verified status is issued, revoked, and expired before wiring profile submission, media review, or live payments. Keep all markets disabled during this work.
+
+Draft photo previews use the authenticated owner endpoint for pending and approved photos. Public photo reads still require approved media and an eligible listing. New profile photo uploads are resized and encoded as WebP. Existing JPEG uploads remain readable. Verified both photo conversion paths with Compose FFmpeg and checked owner visibility, public isolation and media removal in Django. The full suite passed 49 tests and reported one announcements endpoint failure.
+
+Email-confirmed members who acknowledged the adult policy can save photos privately before age and identity checks finish. The photo regression covers an upload in that state, owner preview and public ineligibility. Videos retain their verification requirements.
+
+Individual directory eligibility uses the adult-policy acknowledgement recorded at signup. Age and identity verification remain available for additional features. Email confirmation, content review, eligible membership, publication consent and open-market rules still apply. Applying the main photo crop uploads it immediately when consent is checked.
+
+With the local frontend restarted, an Edge smoke test signed in with a temporary email-confirmed account, uploaded a PNG to an unverified draft, decoded the saved WebP in the dashboard, rendered the compact greeting and confirmed that sign-out ends the session and navigates to /auth/login.
+
+Onboarding groups consent into media upload, publication and public phone sharing. Verified age visibility can be managed in profile settings. The private listing card shows the saved number with call and WhatsApp links.
+
+## Local frontend verification
+
+Use the standard Compose web runtime on port 8080 for browser verification. Build it with `docker compose build web` and switch only the frontend with `docker compose up -d --no-deps --no-build web`. The optional development override runs Next.js Fast Refresh. Verify the production build after frontend changes and test the affected routes against the built frontend.
+
+The dashboard contact row places the WhatsApp and call actions before the saved number and uses WhatsApp green for the message button.
+
+Onboarding uploads photos immediately after the square crop, including each image in a portfolio selection. Eligible video selections upload immediately and remain in the listing until removed. Removing an item calls the existing owner deletion endpoint.
+
+The public gender filter and onboarding use the same five choices for new listings. Existing saved gender values remain readable. Public individual pricing and onboarding share the same plan card component. Public Agency Diamond uses its dedicated layout. The Kenyan seven-day Regular rate is KES 500. VIP and VVIP retain their seven-day Kenyan rates of KES 1,050 and KES 1,450.
+
+Published announcements appear above public navigation when Public site is selected. Dashboards places them in the member notification menu beside the theme switch, not in the page body. The person who published an announcement is left out of that menu and out of the owner-console bell. Dashboard announcements require a signed-in session. Both feeds bypass caching. The owner announcements page keeps the console sidebar and header. Announcements share one table. The latest notice carries a New mark in its row. A search icon sits beside the new-announcement action on the title row. The editor places the message and link beside where the notice appears. Publish is checked for a new notice, and the button reads Save and publish or Save draft. Delete stays on the list and confirms in a dialog that the removal cannot be undone. Photos and videos are review tables with approve and reject on the row. Services use the same sheet and editor. Introductions open the single template. Reports are a read-only table. None of those pages has a filter sidebar.
+
+## Owner console pages
+
+Places now uses a single search-and-results sheet and matching editors for Countries, Regions, Cities, Neighbourhoods, and Agencies.
+
+Membership and Accounts now use the same layout for Plans, Subscriptions, Receipts, Accounts, Onboarding, and Permissions, with country rates kept inline and recorded receipts and onboarding kept read-only.
+
+Services has a short editor, Introductions opens the singleton editor, and Reports shows the listing, reason, and time sent.
+
+Signed-in Edge checks covered all 16 pages in light and dark, including available editors and seven delete dialogs that were opened and cancelled. Agencies, Subscriptions, Receipts, Permissions, Videos, and Reports had no local records. Isolated Django tests exercised agency approval reset, status-only subscription edits, protected deletes, and private photo and video review.
+
+Django system checks and migration consistency passed for the changed apps. The local PostgreSQL database has all existing migrations applied. The repository-wide consistency check still reports the pre-existing Announcements dashboard help-text change. The full API suite passed 51 tests and reported one pricing assertion that expects KES 450 for the seven-day Regular rate, which the current seed sets to KES 500.
+
+### Media review in Profiles
+
+The expanded Profiles row now contains private photo and video previews and individual Approve and Reject buttons. The red Reject button and preview fade after rejection. Video approval becomes available when playback starts. The row stays open after a decision, and the two former media pages redirect to Profiles. Accounts with a listing profile show New! for seven days after signup. Older accounts show Media pending while any photo or video awaits review.
+
+Photo reviews use a 72-pixel thumbnail on the left and review controls on the right. Videos use the full card width with review controls below the player. Verified both layouts in Edge at desktop width and at 390 pixels with the sidebar collapsed.
+
+Verified rejection, approval, video playback, persistence after reload, dark mode, and old media links in signed-in Edge against an isolated database. Six focused Django tests passed, including CSRF protection and private media eligibility. Django system checks passed, and Accounts and Profiles require no new migrations.
+
+### Profile management
+
+The Manage button opens a compact actions panel under a collapsed Escorts row. Expanding the row with the chevron shows the same tools below media review and onboarding. Confirmations open beneath the action buttons. Saving preserves the list filters and restores the same panel layout if the escort is still in the results.
+
+Verified the end-of-row Manage button, the expanded footer, and restoration after saving in both modes in signed-in Edge against an isolated database.
+
+Verified panel placement, stable action buttons while switching confirmations, cancellation, keyboard dismissal, and reopening after an action in signed-in Edge against an isolated database. Django system and Profiles migration consistency checks passed. The API suite passed 52 tests with the known pricing assertion deselected.
+
+### Escorts and manual membership payment
+
+The owner console labels the listing sheet Escorts and uses a contact-card icon in the sidebar. Manage actions open confirmation dialogs. Pause and Resume control visibility, Suspend and Unsuspend restore the prior review and pause state, and Unpublish clears any publication override. Listing review and adult age or identity verification can also be reversed. Previously suspended profiles without saved history return to review when unsuspended.
+
+Publishing activates the member account after the listing meets the other publication requirements. The owner can use an active membership, record a verified manual payment, or explicitly authorize publication without payment confirmation. The override creates no receipt or paid membership and is recorded in the admin log. A pending or rejected main photo prevents public listing until it is approved. The member dashboard distinguishes a paid membership awaiting photo review from publication authorized without payment confirmation.
+
+## Development and launch readiness · 6 December 2026
+
+The app is in local integration and release preparation. An infrastructure rehearsal on private staging is the next release milestone. Public opening depends on production staff access, the first market's release gates, and a verified payment and moderation workflow.
+
+```mermaid
+flowchart TD
+    Visitor[Visitor] --> Browse[Public directory, agencies, places, pricing and notices]
+    Visitor --> Signup[Email or Google sign-up]
+    Signup --> Verify[Account session, email and adult-policy acceptance]
+    Verify --> Kind{Listing type}
+    Kind -->|Individual| Draft[Private draft with place, profile, services, media and consent]
+    Kind -->|Agency| Agency[Agency draft and plan selection]
+    Agency --> AgencyGate[Agency review and consent before directory publication]
+    Draft --> Dashboard[Member dashboard and edits]
+    Draft --> Review[Listing submission and private media review]
+    Draft --> Quote[Market-specific membership quote]
+    Quote --> Payment{Membership or payment authorization}
+    Payment -->|Local owner console| Manual[Record payment and receipt, or authorize unpaid publication]
+    Payment -->|Online checkout| Provider[Provider and webhook workflow pending]
+    Staff[Owner console] --> Review
+    Staff --> Manual
+    Staff --> Ops[Places, services, reports, notices, membership and accounts]
+    Review --> Gate{Shared public eligibility}
+    Manual --> Gate
+    Gate -->|Main photo pending| Waiting[Membership active, awaiting photo review]
+    Waiting -->|Staff approves main photo| Gate
+    Gate -->|Other gate unmet| Private[Private until review, consent, visibility and market checks pass]
+    Gate -->|All applicable gates pass| Live[Live listing with approved media]
+    Live --> Browse
+    Live -->|Pause, suspend, expiry or reviewed text edit| Private
+    Browse --> Reports[Listing reports]
+    Reports --> Ops
+    Stack[Next.js, Django, PostgreSQL, Redis, workers and Nginx] -.- Staff
+    Stack -.- Browse
+```
+
+| Area | Current state | Release gate |
+| --- | --- | --- |
+| Member account and listing | Sign-in, onboarding, drafts, profile editing, consent and dashboard are implemented. | Verify live SMTP and Google callback on staging. Complete the adult age and identity workflow and review evidence access, expiry and revocation. |
+| Directory and media | Shared eligibility controls individual listing reads and pending media stays private. Staff can review local uploads. Agencies have a separate approved-and-consented directory. | Validate production media storage and processing, abuse triage, removal and privacy workflows. Production video uploads are currently disabled. Exercise the agency publish workflow before offering it. |
+| Staff operations | Local owner console covers review, manual payments, listing reports, places, service catalogue, announcements and account management. | Production URL configuration excludes the local owner console. Ship and test a production staff workflow with MFA, role scopes and audit logs before opening any market. |
+| Payments | Quotes, memberships, receipts, expiry and manual payment recording exist. | Approve the first market's rates and payment policy. Exercise successful, failed and duplicate payments, reconciliation, renewal, refund and chargeback handling before offering the corresponding flows. Live provider collection and webhook processing are pending. |
+| Release and operations | Docker and CI configuration exist. Local PostgreSQL has applied the latest Profiles migration. | Resolve the Announcements migration drift and stale pricing assertion. Require a clean release revision and successful CI. Rehearse HTTPS, health checks, backup restore, rollback, monitoring, worker execution and end-to-end flows on private staging. |
+| Scope after launch | Core content pages and PWA shell exist. | Keep broader markets, agency self-service, production video, CMS, push and white-label rollout outside the first release until their own gates pass. |
+
+Stop a staging rollout if a private listing or unapproved media becomes public, staff cannot review or reverse a decision, a payment is counted twice, or sign-in or readiness fails. Rehearse reverting the application images and restoring a backup before opening traffic. Keep the first market closed until the applicable checks pass.
+
+### Paid listing and main-photo approval
+
+Verified the running local Next.js build in Edge with an isolated Django database. The owner recorded a membership payment while the main photo was pending. The member saw **Awaiting photo review**, and anonymous requests for both the listing and photo returned 404. After owner approval, the open dashboard changed to **Live** without a reload, and both public endpoints returned 200. A separate Edge regression verified the 15-second refresh and the different status for a payment override.
+
+The current verification run passed Django system checks, Profiles and Subscriptions migration consistency, TypeScript, targeted ESLint, the production-mode web build and two focused Edge tests. The full API suite passed 54 tests and failed the existing KES 450 versus KES 500 pricing assertion. The repository-wide migration check still flags Announcements. Production Compose rendered with placeholder configuration, and the local PostgreSQL database reported zero enabled markets.
+
+### Prioritized launch task list
+
+Lead with console UI and implement the corresponding Django workflow one area at a time. Agree on the visible statuses, allowed actions, permissions, confirmations and errors before wiring each area. Use isolated test records to verify populated screens and match the console, member dashboard and public views.
+
+**Now**
+
+- [x] **Reports.** Design the queue and report detail first, then wire triage, disposition and an audit trail. Verify that staff can review a report and find the outcome later in the local console.
+- [ ] **Accounts, Onboarding and Permissions.** Design the staff review screens for verification and account flags. Define staff roles and permission boundaries in parallel. Keep verification evidence scoped to authorized reviewers.
+- [ ] **Release checks, in parallel.** Resolve Announcements migration drift and align the seven-day Regular pricing test with the approved rate. Rerun the full API suite and migration checks.
+
+**Next**
+
+- [ ] **Subscriptions, Receipts and Plans.** Verify populated screens for manual payments, duplicate or unmatched references, renewal and expiry. Show paid membership, payment overrides and listing visibility separately. Verify the same state in the member dashboard.
+- [ ] **Agencies, Places and the rest of the console.** Check the agency approval flow and closed-market controls with populated records. Do a final consistency pass on Overview, Announcements, Services and Introductions. Keep media review inside Escorts.
+- [ ] **Private staging.** Verify the production staff route with MFA and scoped permissions, age and identity review, and first-market moderation and payment operations. Rehearse HTTPS, SMTP, Google sign-in, media handling, backup restore and rollback while markets are closed.
+
+**First public release**
+
+- [ ] Confirm the first market and whether it will operate on manual payments. Open it only after the staged staff, moderation, payment and recovery checks pass. Leave online collection and webhooks, production video, agency self-service and other markets for their own release checks unless their scope is explicitly brought forward.
+
+### Frontend UI and PWA audit
+
+Reviewed the public navigation and member dashboard entry against the existing plum and blush design system, installed UI skills, and local Next.js guidance. The signed-in dashboard now starts its independent profile, onboarding and location reads alongside the session check. Django still authenticates each private request. A failed initial load has a retry action.
+
+The PWA shell reserves safe-area space and uses the dynamic viewport. Updated the audited navigation and action controls with touch feedback and 44-pixel minimum targets where needed. The service worker returns the same static offline page for public and member navigations when the network fails. Only that page is cached. Same-origin browser requests, internal server reads, and unoptimized Django media delivery fit the current architecture. The daisyUI skill is installed as an optional reference and the interface continues to use the existing components and brand tokens.
+
+Local production build, ESLint, TypeScript, Django system checks and migration consistency for the audited application modules passed. Six focused Edge checks passed across the initial run and the corrected retry test, covering 320-pixel navigation, location controls, concurrent dashboard loading, retry, paid listing status, and offline dashboard navigation and recovery. Installed-PWA safe-area behavior on a physical iPhone remains unverified.
+
+The offline page uses a full-page layout with an inline location symbol and one retry link. The service worker refreshes the cached HTML on update. Edge verified the layout at 320 pixels in dark mode and on desktop in light mode, including keyboard focus and the 44-pixel retry target. The local production web build and applied-migration check passed. The browser test verified offline navigation for public and dashboard routes and recovery to the original route after reconnecting.
+
+### Owner console Reports
+
+Reports has a searchable queue with status and reason filters and a detail view with the original submission, the available decisions and a staff-only history. Open reports appear before closed ones. Open reports involving consent, suspected underage listings or exploitation appear first. Staff can start a review, resolve or dismiss it with a required note, and reopen either closed state. Each successful change records the staff account, timestamp, previous status, new status and note. Django rejects stale or invalid decisions, and report review leaves listing moderation independent.
+
+Migration `profiles.0015_content_report_review` applied to local PostgreSQL and puts existing reports in the New queue. The production staff access and moderation rehearsal remain release tasks.
+
+Signed-in Edge verified the populated queue, filters, desktop and narrow dark detail, required resolution note, decision history, reopening, and the return to the filtered queue with isolated records. Django system and Profiles migration checks passed. The API suite passed 55 tests with the known pricing assertion deselected.
+
+The Reports toolbar uses an inline search icon and accessible status and reason dropdowns. Search matches listing names and submitted details and can be combined with both filters. The Actions column and report detail link directly to the reported escort’s expanded Manage panel. Reports whose listing was removed retain their report details and history.
+
+### Owner console Services
+
+Services uses one catalogue with name search and an Active or Inactive filter. The add and edit forms have a name, a reversible Active switch, Save, and Cancel. New services default to inactive. Cancel returns to the originating list with its filters and leaves the catalogue untouched. Editable owner record forms use the same Cancel control. The singleton Introduction returns to Overview.
+
+Twelve focused Django tests passed, including service catalogue availability, owner record sheets, and console access. Django found no migration changes for Profiles.
+
+### Owner console Introductions
+
+Introductions opens the single default template in a full-width editor. Placeholder guidance sits next to the message on desktop and below it on narrow screens. Save validates and updates the template. Cancel returns to Overview without saving.
+
+Signed-in Edge verified the desktop and narrow dark layouts, placeholder validation, Save, and Cancel with an isolated template. Thirteen focused Django tests passed, including public introduction rendering. Django system and Profiles migration checks passed.
+
+### Owner console Countries
+
+Countries is the entry point for managing regions, cities, locations, and neighbourhoods. The grouped country and territory picker uses Unicode CLDR 48 data and starts with Africa. New countries are disabled and unlisted. In an expanded country, the region filters the city picker, and the selected city shows its locations using the same hierarchy as onboarding. Each location expands to its own neighbourhoods. Staff can add records at the appropriate level and return from editing to the same hierarchy. Confirmed deletion removes unlinked places, and Django blocks deletion of records in use. New neighbourhoods are approved immediately. Reject and Approve are reversible, logged admin actions. Rejected locations and neighbourhoods are excluded from public selectors, listing filters, and generated location text while existing record associations are retained.
+
+Migration `locations.0007_area_approval_and_unused_markets` applied to local PostgreSQL. It removed six unused, disabled, unlisted placeholders and retained Kenya, South Africa, Tanzania, and Uganda. All four retain their previous disabled and listed settings. The migration preserves placeholders that have been configured or are referenced.
+
+Signed-in Edge verified country search, grouped selection, Save and Cancel, inline place creation, approval and rejection, and return from a place editor. The API suite passed 58 tests with the known pricing assertion deselected. Django system checks and migration consistency for Locations, Accounts, and Profiles passed. The unrelated Announcements migration drift remains.
+
+Signed-in Edge verified the updated Mombasa flow with the seeded catalogue, including Bamburi and Nyali opening their own neighbourhoods, adding and renaming a test neighbourhood, reversing a rejection, cancelling deletion, and deleting test records. Thirteen focused owner-console tests passed, including parent scoping and protection for linked records. The hierarchy changes require no migration.
+
+The Countries list now opens a dedicated workspace with a pink header, a route to country settings, and a location list alongside the selected neighbourhoods on desktop. On narrow screens, a location picker replaces the list. Country and city listing flags and location approval determine what the public catalogue and onboarding pickers show. Market enablement remains independent. Onboarding uses the catalogue's full country list and refreshes it at the contact and location steps and when those screens regain visibility. Saved locations are checked against the refreshed catalogue before submission.
+
+Signed-in Edge verified the redesigned workspace at desktop and 390-pixel widths, including the return from country settings. An isolated Next.js and Django browser run verified that a newly listed country could complete the contact step and that a neighbourhood added in the owner workspace appeared in the open onboarding picker after refresh. Fifty-nine API tests passed with the existing pricing assertion deselected. System, migration, TypeScript, and changed-file lint checks passed.
+
+The production-mode Next.js build passed and the local web container was refreshed. Local onboarding returned HTTP 200, and the shared catalogue returned four countries, 73 cities, and 258 locations and neighbourhoods.
+
+The shared owner console now opens navigation from a hamburger drawer on narrow screens. Countries keeps region and city controls beside their pickers, groups location actions in the heading, and uses labelled, colour-coded icons for neighbourhood actions. On narrow screens, neighbourhood status sits under the name and the actions stay in one row. Signed-in Edge verified the desktop and 320-pixel layouts, mobile navigation between Countries and Services, Escape and backdrop dismissal, and the place actions without deleting any records. All 13 focused Django tests passed.
+
+Country selection derives the two-letter code and the phone prefix from the selected catalogue entry and numbering-plan data. Country settings display the prefix as a read-only value. The public country picker refreshes the catalogue when opened, and onboarding displays the selected prefix and accepts local numbers or pasted international numbers. Django normalizes both to international format for individual and agency contacts. The numbering metadata covers 243 catalogue entries. Six outlying territories without a mapped calling code accept a complete international number. New countries remain unlisted and disabled when saved.
+
+An isolated signed-in Edge flow added the United Kingdom, checked the automatically selected GB and +44 values, listed it without opening the market, and found it in the public filter and onboarding. A UK local number saved in international format. The API suite passed 65 tests with the existing pricing assertion deselected. TypeScript and changed-file lint passed.
+
+### Owner console Agencies
+
+Agencies sits below Escorts. Search and expand an agency row to review publication consent, approve or withdraw approval, inspect the roster, and handle extra-place requests. The short editor has Save and Cancel. Linked agency owners submit the publication step from onboarding and track review in the dashboard. Publication requires consent, approval, verified account checks, an active agency membership, and an open, listed market. Changes to reviewed content return the agency to review.
+
+The private agency workspace includes 10 places. Invitations reserve a place and appear in the escort's dashboard. An escort must accept before joining the roster. Public agency pages and grouped homepage cards show eligible rosters with approved media. For a higher limit, staff record the agreed amount for the active term, the agency owner accepts the quote, and staff verify the matching amount and payment reference. The higher limit expires with that term. Automatic payment collection and add-on renewals remain pending.
+
+Signed-in Edge verified Save and Cancel, deletion cancellation, onboarding submission, approval, manual base membership payment, an accepted quote that raised the cap to 14 after payment verification, the public detail page and withdrawal of approval. The expanded console row fit the 390-pixel viewport. Django verified invitation consent, the cap, payment validation, expiry, public roster visibility and the featured feed. The full suite had 66 passes and one existing pricing assertion expecting KES 450 for the KES 500 Regular rate.
+
+The local PostgreSQL database applied `locations.0008_agency_rosters_and_capacity`. Django system and affected-app migration checks, TypeScript, changed-file lint, and the production-mode Next.js build passed. The full migration consistency check still reports the unrelated Announcements field drift.
+
+### Onboarding guidance
+
+Phone, location, introduction, media, publication and plan guidance use a smaller, regular-weight type style. Field labels, action text, preview content and status feedback retain their existing hierarchy. The typography change requires no Django migration.
+
+The rebuilt local web app passed the seven-step Edge check, including agency publication, at 1280px in dark mode and 360px in light mode. Both focused onboarding browser tests, TypeScript and changed-file lint passed.
+
+### Owner console Plans
+
+The Plans sheet shows Draft, Published, or Archived at a glance. The editor groups plan settings above an inline rate table ordered by country and duration. Country options show their currency. Save applies plan and rate edits together, and Cancel exits without saving. Country-rate publication and removal are available per row.
+
+Signed-in Edge verified plan search, Save and Cancel, rate creation and editing, duplicate country-and-duration validation, publication, rate removal, and cancellation of plan deletion. The list and editor fit the 390-pixel viewport with the rate table scrolling horizontally. Twenty-four focused Django tests, Ruff, Django system checks, and the Subscriptions migration consistency check passed.
+
+### Onboarding listing-type recovery
+
+Going back in the wizard now navigates without saving the current step. Unfinished listings can switch types and return to the original type without carrying over the other type's country. The wizard and Django protect the listing type after review or publication setup.
+
+Applied `accounts.0006_restore_individual_onboarding` to local PostgreSQL. It restored one established individual listing's onboarding type and country without editing the profile, media, membership, or moderation state. Forty-seven focused Django tests passed with the existing pricing assertion deselected. The production-mode build, TypeScript, changed-file lint, and affected-app migration consistency checks passed.
+
+Signed-in Edge verified that an approved listing stayed intact after returning to Listing type. A separate unfinished wizard reached the blank agency name step, went back without saving, and restored the original individual country after switching back to Myself.
+
+### Escort confirmation dialogs
+
+Escort management dialogs show a visible Close button when publication is blocked and Cancel and Confirm when an action is available. Light and dark themes use the same action colours. The payment override remains usable with the manual payment panel open, and Django retains the publication requirements.
+
+Signed-in Edge verified both themes, approval, publication with an override, and an anonymous directory view after main-photo approval in an isolated database. Ten owner-console tests, Django checks and Profiles migration consistency passed. The four local markets remain closed.
+
+### Individual listing publication state
+
+Escorts separates content approval and rejection from Publish and Unpublish. The row no longer offers duplicate Pause and Resume actions. The Publish dialog names failed prerequisites, including which market is closed. Eligible paid listings have a direct Publish confirmation. Staff can record a verified payment or explicitly authorize publication before payment confirmation. A pending or rejected main photo keeps the listing private until a main photo is approved. Individual portfolio photos and videos remain subject to their own public-media review.
+
+The member dashboard refreshes review, payment and visibility status every 15 seconds while open and visible. It explains an approved private listing using the current blocker. Already opted-in listings become public automatically when an active membership and all publication requirements are present. Live processor confirmation and webhook integration remain pending.
+
+Edge verified the exact blockers, manual payment, override, media approval, unpublish, and direct publish using isolated records. Two dashboard browser tests covered status changes without a reload and membership expiry. The production build, TypeScript, lint, Profiles migration consistency and 68 Django tests passed with the existing pricing assertion deselected.
+
+### Local market testing
+
+At the owner’s request, Kenya, South Africa, Tanzania, and Uganda were enabled in the localhost-only Compose PostgreSQL database. The existing country defaults and production configuration were left intact. No listing became public from the market change alone. The reviewed Kenya listing already has an approved main photo and still needs an active membership or an explicit publication override.
+
+### Public individual profile design
+
+The public detail page now puts review and membership badges beside the identity, followed by a photo gallery, Call and WhatsApp actions where contact sharing is enabled, and an easier-to-scan bio and services layout. The green Reviewed listing badge reflects content moderation. VIP and VVIP colors follow the listing’s actual directory tier. Photos and videos continue to use the existing approved-media endpoints.
+
+The rebuilt local web app served the published profile with working gallery navigation and 44-pixel contact controls. The mobile layout fit a 390-pixel viewport and placed contact actions before the gallery. TypeScript, changed-file lint, Django checks and Profiles migration consistency passed.
+
+The profile detail follow-up brings the phone number, WhatsApp icon, and Share icon into the name header and puts the gallery and introduction in a single reading column. The side accent and full-width contact buttons were removed. Public profile links now use stable display-name slugs. Existing UUID links redirect, and the same publication checks apply to both lookups. Reports and roster invitations accept the new links.
+
+Local PostgreSQL applied `profiles.0016_public_profile_slugs`. The former UUID URL returned a permanent redirect to `/discover/dee-sweet`, and the new page returned HTTP 200. Sixty-nine Django tests passed with the existing pricing assertion deselected. The production-mode web build, TypeScript, lint, Django system and Profiles migration checks passed.
+
+Browser checks confirmed the compact header and full-width gallery, the icon-only 44-pixel WhatsApp control, photo switching, and no horizontal overflow at 390 pixels after the gallery sizing adjustment.
+
+### Profile presentation and optional details
+
+The public profile uses the shared WhatsApp mark, a compact identity and contact header, a centered gallery, and separate bio, languages, profile facts, contact, and services sections. The age tile uses the existing approved public age. The About step supports editing languages and proficiency, nationality, body type, bust size, and ethnicity. The appearance sharing switch defaults off. Ethnicity and orientation retain their own sharing preference. Changes to these details trigger content review before the updated listing can go public.
+
+The public profile header shows `text me`, `call me`, and an unboxed pink phone link. The WhatsApp icons and the `VERIFIED` badge use `#2CC06B` in both themes. Contact Info uses `Phone:` and `Text me:`. Verified the local page at 390px and 795px in both themes, with TypeScript, page lint, and the web build passing. The migration consistency check still reports an Announcements field change for `show_on_dashboards` that needs a migration.
+
+The public profile now uses white text on the green `VERIFIED` badge, pink VIP and gold VVIP badges for eligible plans, and a square age tile for profiles with a verified public age. The square information panels include an About summary with directory location links, a rating empty state, and labeled public profile fields. Photos with different proportions fill the same frame, and reviewed services use green circular checkmarks. Checked the page at 390px and 795px, both themes, and two gallery photos. The web build, page lint, and age, privacy, and paid-tier regression tests passed.
+
+Public profile language names use a separate pink, and Contact Info includes the advance-deposit warning with a link to the report form. Individual owners can add a public contact email and opt into Viber from the Publication step. The email and Viber actions appear on eligible, reviewed listings after owners configure them. Viber links use the shared phone number and require that number to be registered with Viber Business. The local Profiles migration applied, and the build, lint, contact privacy tests, and onboarding tests passed. Browser checks covered the active local listing and an isolated preview with both links at desktop and mobile widths. The separate Announcements migration drift remains.
+
+The public profile uses larger body text and gives the rating summary its own space before the profile facts. Reviews includes an Add review dialog, a Report Profile dialog wired to the existing private Reports queue, and a row of other eligible listings in the same country when available. A signed-in client with a verified email can submit one rating and review per listing after confirming they met in person. Staff can approve, reject, or return a review to pending in Reviews. Public stars, counts, and comments use approved reviews without exposing reviewer identities. The local Profiles migration applied, and both submission confirmations were verified with an isolated browser fixture. The directory suite passed 35 tests, with the existing Kenya pricing expectation still failing. The Announcements migration drift remains.
+
+The review actions sit side by side with compact visible buttons and 44px tap targets. The photo gallery uses square arrows centered on the sides, square thumbnail controls, and a screen-reader-only position announcement. Verified the layout at 320px, 390px, and 795px, navigated both ways in the gallery, and opened and canceled both dialogs. The web build and changed-file lint passed. The existing Announcements migration check remains outstanding.
+
+On mobile, Share sits beside the profile identity, and WhatsApp and Call sit together directly above the gallery with 44px tap targets. Checked the local profile at 320px, 390px, and 795px across light and dark themes. The web build and page lint passed.
+
+Public profile phone numbers now have a separate copy action in the header and Contact Info. The header uses a filled handset icon, and reviewed listings show a blue check beside the name alongside the existing green VERIFIED badge. The local browser confirmed the copied value matched the public phone number and checked the layout at 320px, 390px, and 795px. The web build and changed-file lint passed.
+
+Public profile reviews now accept anonymous submissions and still require moderation before appearing. The handset icon now includes ringing marks, and the Copy confirmation resets after 2.5 seconds. Public directory cards use tall portraits and show the public location, any shared phone number, and the active VIP or VVIP badge. The play overlay links to the profile video section and appears only for approved videos. The local Profiles migration applied. The browser checks covered the real directory and copy control plus isolated photo-only, VVIP video, and guest-review cases. The build, lint, and 35 directory tests passed with the known Kenya pricing test excluded.
+
+Public profiles and directory cards use the same VIP crown and VVIP gem. Active membership determines the badge for paid listings. When the owner explicitly authorizes publication without payment confirmation, the saved individual plan for the listing’s market supplies the display badge. Regular plans do not display a membership badge. Paid filters and placement still use active membership. Verified Dee Sweet’s VIP crown on the local profile and public card. The build, lint, and Profiles migration consistency check passed, and 36 directory tests passed with the known Kenya pricing test excluded.
+
+Public directory cards place the verified tick beside the listing name. The VIP crown stays white in light and dark themes on the card and full profile. Verified both themes at a mobile width, and the web build, lint, and applied-migration check passed.
+
+The directory now uses the same blue verified check as the full profile. The individual dashboard shows a green Live label and an animated days, hours, minutes, and seconds countdown based on the recorded membership expiry. A confirmed renewal recorded in the owner console starts after remaining membership time. VIP and VVIP members can activate three additional days once per paid receipt, and the pricing catalog shows the same benefit. An owner publication override alone provides no timed membership or bonus. The local Subscriptions migration applied. Fifty targeted Django tests passed with the known Kenya pricing test excluded, and lint and the web build passed. An isolated mobile browser check confirmed the green dot, digit animation, and countdown updates after bonus activation and renewal. Online payment and webhook confirmation remain pending.
+
+The animated countdown and free-day action sit in the larger listing card on Overview and Listings. At the end of a confirmed term, the dashboard shows Unpublished and Publish listing opens checkout with the saved plan, or the membership picker if the saved plan is unavailable. Django excludes expired listings immediately through the shared eligibility query. Four targeted Django tests and three local Edge checks passed across expiry, renewal, membership selection and checkout. The local web build and applied-migration check passed. The migration consistency check still reports existing Announcements field drift.
+
+The public Report Profile button has a solid red fill with a white label and flag. The local web build and applied-migration check passed. Edge confirmed the colors and report dialog in both themes.
+
+Owner publication overrides now take their duration from the member’s selected plan in the listing market. The dashboard shows an animated countdown on the larger listing card for both confirmed memberships and timed overrides, with renewal available in the final three days. Expired terms lose public eligibility immediately. The local migration gave existing overrides with eligible saved plans a new term starting when the migration ran, including Dee Sweet’s 30-day VIP authorization. Legacy overrides without an eligible saved plan remain untimed. No payment or receipt is created by an override. The local API and web builds, Profiles migration consistency, applied migrations, lint, 50 targeted Django tests, and two Edge countdown and expiry tests passed. The existing Kenya pricing test was excluded.
+
+Manual renewals preserve remaining time for paid and owner-authorized listings. An isolated Edge check submitted a seven-day payment through the owner console and confirmed the member’s open dashboard added exactly seven days while the listing stayed live. Listing actions have distinct fills and icons and were verified in one row at 360 and 1280 pixels. Six targeted Django tests, two dashboard regression tests, the local API and web builds, lint, and the applied-migration check passed.
+
+Dashboard Billing shows confirmed membership receipts with payment references, dates, amounts, terms and any recorded refunds. Members can save a billing name and preferred receipt email and review them at checkout. Billing and Membership link to each other. Django scopes billing data to the signed-in member and sends private, no-store responses. The local Billing Preferences migration applied. Subscription migration consistency, account-isolation tests, lint, and local API and web builds passed. Edge verified receipt expansion, preference saving, both navigation directions and browser history at 320 pixels, plus the saved contact at checkout. Online payment collection and automated receipt email delivery remain pending.
+
+Billing offers an account-scoped PDF download for each receipt and uses a text link for membership options. An isolated Edge check recorded an offline payment in the owner console and verified the same VIP plan, KES 500.00 amount and payment reference in Billing and the downloaded PDF. The dashboard countdown transitions from green through amber to red at three days. Celery checks live listing terms once a minute and creates one in-app renewal reminder per expiry, including owner-authorized terms. The bell and full inbox preserve announcements, show unread status and support marking items as read. Local builds, migration consistency and application, the scheduled worker run, four Edge regressions and 54 targeted Django tests passed. The existing Kenya pricing test was excluded, and OpenAPI validation reported two existing profile-schema warnings.
+
+Countdown digits now roll downward on each normal tick, with a static replacement for reduced motion. Mark as read uses a compact text action with a 44-pixel touch target. An isolated Edge run crossed the three-day threshold, observed the countdown turn red, ran the production reminder task against the test database, and confirmed the bell showed exactly one reminder. The read state persisted after refresh and in the full inbox. The local web build, lint, applied-migration check, two Django tests and two Edge regressions passed.
+
+The member dashboard confirms publication and unpublication. Unpublishing hides the profile while the existing term continues, and publishing again uses the remaining time. The owner Escorts table shows a live countdown through the end of contiguous paid terms or a timed owner authorization. Its status and open management actions refresh every two seconds while the tab is visible. Public browse and profile links use /escorts, and legacy /discover links redirect permanently with their queries preserved. A two-session Edge test using the isolated Django database verified cancel, unpublish, republish, public eligibility and owner-table updates without reload. Four focused Edge regressions, the owner renewal test, lint, local builds and migration checks passed.
+
+Individual members now use Pause listing and Resume listing for temporary visibility changes. The centered confirmation explains that the listing is hidden and its term continues. At expiry the dashboard shows Unpublished and routes publication through renewal. Agency invitations was removed from individual listing actions, and agency accounts retain their workspace. Edge verified confirmation placement at mobile and desktop widths, and a two-session test confirmed public visibility, countdown continuity, and owner-table updates. The local web build, lint, membership expiry test and applied-migration check passed.
+
+The owner console and member site now use separate session and CSRF cookies. Django blocks staff, superusers, and owner-granted accounts at the member session boundary and rejects their public password sign-in, Google sign-in and recovery. Console routes require the current owner session marker and a currently eligible owner. Legacy shared owner sessions route to console sign-in and cannot authorize console actions. A console-only browser session opening the dashboard is sent to the owner console, while an independently signed-in member account in the same browser retains its own dashboard. Local builds, migration checks, 78 Django tests with the known Kenya pricing test excluded, and the isolated Edge sign-in walkthrough passed. The production public proxy still blocks console access. A separate private staff origin, MFA enforcement, and delegated least-privilege roles remain release work.
+
+Local PostgreSQL applied `profiles.0017_profile_appearance`. Sixty-nine Django tests passed with the existing pricing assertion deselected, including the private and public representations of the new fields.
+
+The production-mode local build passed TypeScript and changed-file lint. Two Edge onboarding tests passed, including saving language proficiency and optional sharing. Browser checks confirmed the public page’s 44-pixel WhatsApp controls and no horizontal overflow at 390 pixels.
+
+The public header now groups the avatar, location, tier, verification badge, and share control together, with an unboxed pink Call link and a green WhatsApp mark. The verification badge describes the reviewed listing. VIP and VVIP appear only when the public listing has the matching active tier.
+
+The local build was verified at 795px and 390px, including the green WhatsApp logo, the borderless phone link, and no horizontal overflow. Changed-file lint, TypeScript, Django system and migration checks, and three focused directory tests passed.
+
+## Escort dashboard QA · 7 December 2026
+
+| Area | Outcome |
+| --- | --- |
+| Overview and Listings | The current paid term supplies the plan, duration and recorded price even when onboarding saved a different quote. Open dashboards refresh account verification, photo review, publication and membership state every 15 seconds while visible and when refocused. An account change reloads the private workspace. |
+| Media and publication | A draft can open Manage media before selecting a plan. Video management shows a retry when loading fails and refreshes review results. Save and exit records publication preferences separately from the pause state. Paid listings remain private while the main photo awaits review. |
+| Membership | Members can switch duration in the dashboard and see their current term. The renewal action uses the last three days of the term. An unavailable market rate has its own empty state. |
+| Settings | Keyboard navigation between tabs preserves unsaved edits. Leaving Settings discards unsaved form state. Saving an unrelated field on a partial draft preserves the existing WhatsApp number. |
+| Billing, notifications and offline | Existing flows cover receipt details and PDF access, checkout preferences, notification read persistence, and a static offline fallback for protected pages. |
+
+The Django suite passed all 79 tests, including owner-recorded payment, photo eligibility, renewal, private billing and publication. The Kenya pricing assertion now reflects the existing KES 500 weekly Regular rate. Django system checks, migration consistency and the local applied-migration check passed.
+
+Edge covered 27 scenarios across the suite and focused reruns, including the paid-to-live transition, pause and resume, expiry, billing, the notification inbox, keyboard navigation, protected offline behavior and mobile widths. The rebuilt local stack passed the focused signup, account-switch and agency-draft checks. The production-mode local build, TypeScript, ESLint and changed-file Ruff checks passed.
+
+Before launch, verify online payment and webhook reconciliation, production email delivery, and production media storage and moderation. In the remaining owner-console pass, prioritize the member-to-console handoff for pending photo reviews, offline payment and renewal, expired listings and account restrictions. Production staff access still requires its own deployment verification.
+
+## Owner console · Escort review and membership
+
+The Escorts table combines location into one column and offers searchable All escorts, Media to review, and Suspended views. Opening a row shows the media review controls and collapsible profile details. Manage groups publication, membership, restrictions, and verification actions. The publication column distinguishes pending main photos from rejected ones.
+
+Staff can record an offline first payment directly when the listing has an available market rate. Recording a renewal preserves the remaining term, and the existing receipt records the actual amount and reference. Both dialogs keep input visible when server validation fails. The payment and publication actions remain independent, so a paused listing stays paused when a payment is recorded.
+
+Suspension suppresses public visibility and blocks photo and video uploads. Staff can restore the prior review and pause state or return the listing to review. Member billing and account settings remain accessible during listing suspension.
+
+Verified in Edge with an isolated database at 1280 and 390 pixels. The walkthrough searched the review queue, corrected an invalid offline payment amount, issued a first payment, reversed a photo rejection, observed the listing go live, appended seven days through renewal, and cancelled then confirmed suspension and restored the listing. All 79 Django tests passed. Ruff, JavaScript syntax, Django system, and migration checks passed, and the rebuilt local API is healthy.
+
+The Escorts grid now has cell boundaries and sortable columns for location, neighbourhood, gender, and declared age. Header filters cover market location, neighbourhood, gender, age bands, membership, moderation, and publication. The sheet scrolls horizontally on narrow screens and keeps Manage accessible. The expanded row shows key profile facts beside a bounded media list, with full details available on demand. Management actions occupy a compact strip in both quick and expanded modes.
+
+Regular, VIP, VVIP, and Agency Diamond have distinct badges using Lucide icons. An existing paid term takes precedence over a saved plan. The Agency Diamond badge also records accepted agency roster membership, including alongside an active individual plan. Invited and removed roster entries do not receive the agency badge.
+
+All 80 Django tests passed, including combined membership and age filters and roster badge eligibility. Edge verified header filtering, quick and expanded management, in-row payments and photo review, and suspension at desktop and mobile widths. Migration consistency and the rebuilt local API health check passed.
+
+The Escorts sheet gives headers and data fixed column space, with an internal horizontal scroll on narrow screens and a single-line Manage button. Membership cells display the tier once, followed by the term and any selection or authorization status. The header filter buttons use a three-line icon and expose their selected options. Escape returns focus to the filter button. The quick and expanded Manage panels give Publication, Membership, Restrictions, and Verification separate sections, with full-color confirmation buttons reserved for the dialogs.
+
+Edge verified all seven column filters, keyboard open and dismissal, the single-line Manage control at 1024 pixels, and the grouped actions in light and dark themes. The isolated walkthrough also verified payment validation, photo review, renewal, suspension and restoration. All 80 Django tests passed and migration consistency was unchanged. The rebuilt local API passed its health check.
+
+## Escort and account Trash
+
+Escorts retains the grouped Manage panel with the original action colours and a separate expanded-row background in light and dark themes. The Restrictions section offers Delete profile with a 30-day warning. The Trash view lists profiles and accounts with their deadlines and a Restore action.
+
+Profile deletion immediately hides the listing and media while preserving access to the member account and billing. Members can request restoration before expiry. The account deletion dialog requires confirmation of the account email, deactivates the account, and revokes existing sign-in sessions. Restored listings stay paused, and restored agency listings require approval before publication.
+
+The hourly cleanup task permanently removes expired profiles, media and individual onboarding data. An expired account also loses its membership, receipt and other account data in the application database. The restore and purge paths lock the affected records and recheck the deadline. The retention job operates on the application database.
+
+Verified with 82 Django tests, an isolated Edge walkthrough of console delete, cancel and restore, and the mobile Settings confirmation and sign-out flow. The tests cover the 29-day hold, the 30-day purge, media visibility and session revocation. Local PostgreSQL has applied both migrations. The rebuilt local API and web services are healthy, and Celery registered the purge task.
+
+The expanded Escorts row carries a coordinated tint through Media review, Profile summary, Manage, and their nested sections. Edge verified the card, heading, and action colours in desktop light mode and mobile dark mode.
+
+## Owner console · Subscriptions
+
+The Subscriptions sheet filters effective term states and shows linked receipts with the recorded currency, amount and reference. A prepaid renewal begins when the current paid term ends and appears as Scheduled until then. Ended terms appear as Expired while the expiry worker updates persisted status. Search accepts payment references.
+
+The add editor groups account and term fields with native date and time controls. Existing subscriptions keep the original account, market, plan and term read-only while staff can change status. Both forms offer Save and Cancel. Staff record offline payments and renewals from Escorts so a confirmed payment creates a receipt.
+
+The expanded Escorts row, media and profile cards, and Manage sections use a pale yellow palette in light mode and a warm gold palette in dark mode.
+
+Verified in Edge with isolated records, including the status filters, add and edit forms, linked offline receipts, scheduled renewal, and the expanded Escorts colours. All 83 Django tests passed. Ruff and migration consistency checks passed, and the rebuilt local API is healthy.
+
+## Owner console · Billing and account activity
+
+Subscriptions uses the full desktop content width and scrolls inside the table on mobile. Subscribed shows the receipt payment date when a receipt exists and identifies the record creation date for other terms. Escorts shows the account join date and last recorded member activity from sign-ins and successful account actions. The sidebar keeps the Add shortcut for Announcements and hides Django's group administration link.
+
+Owner Billing lets a superuser enable an approved M-Pesa Business Till for eligible Kenya member checkout. A member submits a transaction code and staff verify it against the Till statement before recording the payment from Escorts. Verification uses the existing term extension and receipt workflow. PayPal and IntaSend remain unavailable for this directory under provider restrictions. Daraja automation and regional online checkout require an approved provider integration and webhook verification.
+
+The 84-test Django suite passed, including Till checkout eligibility, CSRF, duplicate submission, owner confirmation, scheduled renewal, and receipt visibility. Django and migration consistency checks, targeted lint, and the Next.js build passed. Signed-in Edge verified full-width Subscriptions, safe horizontal scrolling at 390 px, Billing settings, and the Escorts activity column with isolated records.
+
+## Owner Billing · Daraja sandbox and South Africa
+
+Billing provides separate method workspaces for M-Pesa Express, manual Business Till, and South African provider eligibility. The Express workspace tests Safaricom OAuth before encrypting credentials, displays connection and callback setup, and shows sandbox payment outcomes and receipts. Production rejects sandbox mode, and sandbox payments are available only from the owner console for local Kenya test members using @example.test accounts.
+
+The local Compose stack has sandbox mode enabled and an encryption key stored in its ignored environment file. Enter the Consumer Key, Consumer Secret, shortcode and passkey for an M-Pesa Express sandbox app in Owner Billing. Configure DARAJA_SANDBOX_CALLBACK_ORIGIN with a public HTTPS origin that routes the sandbox callback path to the local API. Keep the console itself private. The callback triggers a status check, and Celery also queries pending requests. Only an authenticated Safaricom result matching both request IDs extends the term and issues a sandbox receipt. The receipt reference starts with DARAJA-SBX and uses the checkout ID.
+
+The 85-test Django suite passed. Isolated integration checks used simulated Safaricom responses to verify pending and mismatched results, duplicate callbacks, extension of remaining time, encrypted credentials, and receipt creation. The local migration applied and the scheduler and worker executed reconciliation. A Safaricom-hosted payment test still requires real sandbox app credentials and a reachable callback origin.
+
+INET-CASH explicitly considers directory-only escort sites. Its public terms do not establish South African merchant onboarding, rand checkout, or settlement for this business. South African checkout remains unavailable pending written provider approval and review of the listing model under local law.
+
+Signed-in Edge verified credential masking, connection feedback, method navigation, manual Till settings, and the desktop and 390 px mobile layouts.

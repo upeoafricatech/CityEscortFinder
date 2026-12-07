@@ -208,6 +208,89 @@ def test_agency_setup_is_private_and_rates_match_kind_and_country(settings):
 
 
 @pytest.mark.django_db
+def test_listing_type_changes_preserve_existing_profile_and_restore_its_market():
+    from importlib import import_module
+
+    from django.apps import apps
+    from django.db import connection
+
+    kenya = Country.objects.create(
+        code="KE", name="Kenya", currency="KES", listed_in_directory=True
+    )
+    uganda = Country.objects.create(
+        code="UG", name="Uganda", currency="UGX", listed_in_directory=True
+    )
+    city = City.objects.create(
+        region=Region.objects.create(country=kenya, name="Nairobi"),
+        name="Nairobi",
+        listed_in_directory=True,
+    )
+    users = get_user_model().objects
+    owner = users.create_user("approved-profile@example.test")
+    profile = Profile.objects.create(
+        owner=owner,
+        city=city,
+        display_name="Existing listing",
+        moderation_status=Profile.Moderation.APPROVED,
+        publication_consent=True,
+    )
+    draft = ListingOnboarding.objects.create(
+        owner=owner, kind="organisation", country=uganda, step=0
+    )
+    migration = import_module(
+        "apps.accounts.migrations.0006_restore_individual_onboarding"
+    )
+    migration.restore_individual_onboarding(
+        apps, SimpleNamespace(connection=connection)
+    )
+    draft.refresh_from_db()
+    assert (draft.kind, draft.country_id, draft.step) == ("individual", "KE", 5)
+
+    client = APIClient()
+    client.force_login(owner)
+    endpoint = "/api/v1/auth/onboarding/"
+    assert client.get(endpoint).json()["listing_kind_locked"] is True
+    assert (
+        client.put(
+            endpoint, {"kind": "organisation", "step": 6}, format="json"
+        ).status_code
+        == 400
+    )
+    assert (
+        client.put(
+            endpoint, {"kind": "individual", "step": 6}, format="json"
+        ).status_code
+        == 200
+    )
+    profile.refresh_from_db()
+    assert (profile.city, profile.moderation_status, profile.publication_consent) == (
+        city,
+        Profile.Moderation.APPROVED,
+        True,
+    )
+
+    owner = users.create_user("unfinished-profile@example.test")
+    Profile.objects.create(owner=owner, city=city, display_name="Personal draft")
+    draft = ListingOnboarding.objects.create(
+        owner=owner, kind="organisation", country=uganda, step=0
+    )
+    client.force_login(owner)
+    saved = client.put(
+        endpoint, {"kind": "individual", "step": 6}, format="json"
+    ).json()
+    assert (saved["kind"], saved["country"], saved["listing_kind_locked"]) == (
+        "individual",
+        "KE",
+        False,
+    )
+    saved = client.put(
+        endpoint, {"kind": "organisation", "step": 6}, format="json"
+    ).json()
+    assert saved["kind"] == "organisation" and saved["country"] is None
+    assert Profile.objects.get(owner=owner).city == city
+
+
+@pytest.mark.django_db
 def test_verified_onboarding_owner_can_add_shared_locations_in_a_closed_market():
     country = Country.objects.create(
         code="KE", name="Kenya", currency="KES", listed_in_directory=True
@@ -266,6 +349,84 @@ def test_verified_onboarding_owner_can_add_shared_locations_in_a_closed_market()
         ).status_code
         == 200
     )
+
+
+@pytest.mark.django_db
+def test_listed_country_catalogue_and_onboarding_share_admin_visibility():
+    country = Country.objects.create(code="GH", name="Ghana", currency="GHS")
+    region = country.regions.create(name="Greater Accra")
+    city = region.cities.create(name="Accra", listed_in_directory=True)
+    location = city.areas.create(name="Osu")
+    area = city.areas.create(name="Oxford Street", parent=location)
+    owner = get_user_model().objects.create_user("ghana-draft@example.test")
+    client = APIClient()
+    client.force_login(owner)
+    catalog = "/api/v1/location-catalog/"
+    onboarding = "/api/v1/auth/onboarding/"
+    assert client.get(catalog).json()["countries"] == []
+    assert client.get(onboarding).status_code == 200
+    assert (
+        client.put(onboarding, {"country": country.pk}, format="json").status_code
+        == 400
+    )
+
+    country.listed_in_directory = True
+    country.save(update_fields=["listed_in_directory"])
+    data = client.get(catalog).json()
+    assert data["countries"][0]["calling_code"] == "+233"
+    assert data["countries"][0]["enabled"] is False
+    assert data["cities"][0]["id"] == str(city.pk)
+    assert {item["id"] for item in data["areas"]} == {str(location.pk), str(area.pk)}
+    assert (
+        client.put(onboarding, {"country": country.pk}, format="json").status_code
+        == 200
+    )
+    profile = client.put(
+        "/api/v1/profile/me/",
+        {
+            "phone_country": country.pk,
+            "contact_phone": "024 123 4567",
+            "city": city.pk,
+            "area": area.pk,
+        },
+        format="json",
+    )
+    assert profile.status_code == 200
+    assert profile.json()["contact_phone"] == "+233241234567"
+    assert (
+        client.put(
+            "/api/v1/profile/me/", {"contact_phone": "+254700000000"}, format="json"
+        ).status_code
+        == 400
+    )
+    location.approved = False
+    location.save(update_fields=["approved"])
+    assert client.get(catalog).json()["areas"] == []
+    city.listed_in_directory = False
+    city.save(update_fields=["listed_in_directory"])
+    assert client.get(catalog).json()["cities"] == []
+
+
+@pytest.mark.parametrize(
+    ("country", "calling_code", "local_number", "normalized"),
+    [
+        ("KE", "+254", "0712 345 678", "+254712345678"),
+        ("GB", "+44", "020 8366 1177", "+442083661177"),
+        ("CA", "+1", "(416) 555-0123", "+14165550123"),
+        ("JP", "+81", "090-1234-5678", "+819012345678"),
+        ("AU", "+61", "0412 345 678", "+61412345678"),
+        ("BR", "+55", "(11) 91234-5678", "+5511912345678"),
+    ],
+)
+def test_global_numbering_plans(country, calling_code, local_number, normalized):
+    from apps.locations.contact import (
+        calling_code_for_country,
+        normalize_whatsapp_number,
+    )
+
+    assert calling_code_for_country(country) == calling_code
+    assert normalize_whatsapp_number(local_number, country) == normalized
+    assert normalize_whatsapp_number(normalized, country) == normalized
 
 
 @pytest.mark.django_db

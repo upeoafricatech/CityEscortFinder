@@ -1,0 +1,65 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+
+{% block bodyclass %}{{ block.super }} app-profiles model-contentreport{% endblock %}
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'owner/reports.css' %}?v=2">
+{% endblock %}
+{% block breadcrumbs %}
+  <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{{ queue_url }}">Reports</a> &rsaquo; #{{ report.pk }}</div>
+{% endblock %}
+
+{% block content %}
+  <div class="report-detail">
+    <article class="report-panel">
+      <header class="report-heading">
+        <h2>{{ report.get_reason_display }}</h2>
+        {% include "admin/report_status.html" %}
+      </header>
+      <dl class="report-facts">
+        <div><dt>Listing</dt>
+          <dd>{% if report.profile_id %}{{ report.profile }}{% else %}Removed listing{% endif %}</dd>
+        </div>
+        <div><dt>Received</dt><dd><time datetime="{{ report.created_at|date:'c' }}">{{ report.created_at|date:"d M Y, H:i" }}</time></dd></div>
+        {% if report.needs_priority %}<div><dt>Priority</dt><dd class="report-priority">Safety review</dd></div>{% endif %}
+      </dl>
+      <h3>Submitted details</h3>
+      <p class="report-note">{{ report.details|default:"No additional details were submitted." }}</p>
+      {% if report.profile_id %}{% include "admin/report_escort_action.html" %}{% endif %}
+    </article>
+    {% if form %}
+      <section class="report-panel" aria-labelledby="report-review-heading">
+        <h2 id="report-review-heading">Review report</h2>
+        <form method="post" class="report-review">
+          {% csrf_token %}
+          {{ form.revision.as_hidden }}
+          {{ form.non_field_errors }}
+          <div>
+            {{ form.decision.label_tag }}{{ form.decision }}{{ form.decision.errors }}
+          </div>
+          <div>
+            {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
+            <p class="report-help" id="report-note-help">Required to resolve or dismiss a report. Staff only.</p>
+          </div>
+          <button class="report-button" type="submit">Save decision</button>
+        </form>
+      </section>
+    {% endif %}
+    <section class="report-panel report-history" aria-labelledby="report-history-heading">
+      <h2 id="report-history-heading">Decision history</h2>
+      <ol>
+        {% for event in events %}
+          <li>
+            <div class="report-event"><strong>{{ event.get_to_status_display }}</strong><time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"d M Y, H:i" }}</time></div>
+            <span class="report-help">{{ event.actor_label }} · From {{ event.get_from_status_display }}</span>
+            {% if event.note %}<p class="report-note">{{ event.note }}</p>{% endif %}
+          </li>
+        {% endfor %}
+        <li>
+          <div class="report-event"><strong>Report submitted</strong><time datetime="{{ report.created_at|date:'c' }}">{{ report.created_at|date:"d M Y, H:i" }}</time></div>
+        </li>
+      </ol>
+    </section>
+  </div>
+{% endblock %}

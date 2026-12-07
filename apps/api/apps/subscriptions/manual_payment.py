@@ -1,0 +1,126 @@
+from datetime import timedelta
+from decimal import Decimal
+
+from django import forms
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+
+from .models import MembershipPlan, MembershipRate, MembershipReceipt, Subscription
+from .terms import membership_window
+
+
+def manual_membership_rates(audience=MembershipPlan.Audience.INDIVIDUAL):
+    return (
+        MembershipRate.objects.filter(
+            published=True,
+            amount__gt=0,
+            country__enabled=True,
+            plan__published=True,
+            plan__archived=False,
+            plan__audience=audience,
+        )
+        .select_related("plan", "country")
+        .order_by("plan__display_order", "plan__name", "duration_days")
+    )
+
+
+def record_membership_receipt(*, owner_id, country_id, plan_id, term_days, amount, reference,
+                              paid_at, now, starts_at=None, credit_until=None):
+    current = None
+    if starts_at is None:
+        current, starts_at, _ = membership_window(owner_id, country_id, now, lock=True)
+    # A first confirmed payment carries over any remaining owner-authorized time.
+    paid_days_start = max(starts_at, credit_until) if credit_until and not current else starts_at
+    subscription = Subscription.objects.create(
+        owner_id=owner_id,
+        country_id=country_id,
+        plan_id=plan_id,
+        status=Subscription.Status.ACTIVE,
+        starts_at=starts_at,
+        ends_at=paid_days_start + timedelta(days=term_days),
+    )
+    return MembershipReceipt.objects.create(
+        subscription=subscription, reference=reference, amount=amount,
+        paid_at=paid_at, term_days=term_days,
+    )
+
+
+class ManualMembershipPaymentForm(forms.Form):
+    rate = forms.ModelChoiceField(
+        queryset=MembershipRate.objects.none(), label="Membership rate"
+    )
+    reference = forms.CharField(max_length=120, label="Payment reference")
+    amount = forms.DecimalField(
+        min_value=Decimal("0.01"),
+        max_digits=12,
+        decimal_places=2,
+        label="Amount received",
+    )
+    paid_at = forms.DateTimeField(label="Payment time")
+
+    def __init__(
+        self,
+        country_id,
+        now,
+        *args,
+        audience=MembershipPlan.Audience.INDIVIDUAL,
+        **kwargs,
+    ):
+        super().__init__(*args, **kwargs)
+        self.now = now
+        self.fields["rate"].queryset = (
+            manual_membership_rates(audience)
+            .filter(country_id=country_id)
+            .select_for_update(of=("self",))
+        )
+
+    def clean_reference(self):
+        from apps.locations.models import AgencyCapacityRequest
+
+        reference = self.cleaned_data["reference"].upper()
+        if len(reference) > 120:
+            raise ValidationError(
+                "Enter a payment reference of at most 120 characters."
+            )
+        if (
+            MembershipReceipt.objects.filter(reference__iexact=reference).exists()
+            or AgencyCapacityRequest.objects.filter(
+                payment_reference__iexact=reference
+            ).exists()
+        ):
+            raise ValidationError("This payment reference has already been recorded.")
+        return reference
+
+    def clean_paid_at(self):
+        paid_at = self.cleaned_data["paid_at"]
+        if paid_at > self.now:
+            raise ValidationError("Enter the time the payment was received.")
+        return paid_at
+
+    def clean(self):
+        values = super().clean()
+        rate = values.get("rate")
+        amount = values.get("amount")
+        if rate and amount is not None and amount != rate.amount:
+            self.add_error(
+                "amount", "The amount received must match the selected rate."
+            )
+        return values
+
+    def record(self, owner_id, *, starts_at=None, credit_until=None):
+        rate = self.cleaned_data["rate"]
+        reference = self.cleaned_data["reference"]
+        try:
+            with transaction.atomic():
+                return record_membership_receipt(
+                    owner_id=owner_id, country_id=rate.country_id, plan_id=rate.plan_id,
+                    term_days=rate.duration_days, amount=self.cleaned_data["amount"],
+                    reference=reference, paid_at=self.cleaned_data["paid_at"], now=self.now,
+                    starts_at=starts_at, credit_until=credit_until,
+                )
+        except IntegrityError:
+            if MembershipReceipt.objects.filter(reference__iexact=reference).exists():
+                raise ValidationError(
+                    "This payment reference has already been recorded."
+                ) from None
+            raise

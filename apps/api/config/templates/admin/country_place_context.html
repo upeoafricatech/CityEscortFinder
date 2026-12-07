@@ -1,0 +1,4 @@
+{% if places.region %}<input type="hidden" name="region" value="{{ places.region.object.pk }}">{% endif %}
+{% if places.city %}<input type="hidden" name="city" value="{{ places.city.object.pk }}">{% endif %}
+{% if location %}<input type="hidden" name="location" value="{{ location.pk }}">{% endif %}
+{% if cl.query %}<input type="hidden" name="q" value="{{ cl.query }}">{% endif %}

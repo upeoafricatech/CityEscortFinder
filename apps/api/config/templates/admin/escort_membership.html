@@ -1,0 +1,11 @@
+<div class="escort-membership">
+  <div class="escort-tier-line">
+    {% if tier %}{% include "admin/escort_tier_badge.html" with title=name %}{% endif %}
+    {% if agency_name and tier != "agency" %}{% include "admin/escort_tier_badge.html" with tier="agency" title=agency_name %}{% endif %}
+  </div>
+  {% if term or qualifier %}
+    <small>{% if qualifier %}{{ qualifier }}{% if term %} · {% endif %}{% endif %}{{ term }}</small>
+  {% elif not tier and not agency_name %}
+    <span aria-label="No membership">—</span>
+  {% endif %}
+</div>

@@ -21,7 +21,10 @@ from rest_framework import generics, serializers, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
+from apps.profiles.models import Profile
+
 from .models import User
+from .roles import is_member_account
 
 logger = logging.getLogger(__name__)
 
@@ -80,15 +83,21 @@ class ResetSerializer(TokenSerializer):
 
 
 class AccountSerializer(serializers.ModelSerializer):
+    profile_in_trash = serializers.SerializerMethodField()
+
+    def get_profile_in_trash(self, user) -> bool:
+        return Profile.objects.filter(owner=user, trashed_at__isnull=False).exists()
+
     class Meta:
         model = User
-        fields = ["email", "email_verified_at"]
+        fields = ["email", "email_verified_at", "profile_in_trash"]
 
 
 class SessionSerializer(serializers.Serializer):
     account = AccountSerializer(allow_null=True)
     csrf_token = serializers.CharField()
     google_available = serializers.BooleanField()
+    owner_sign_in_required = serializers.BooleanField()
 
 
 class DetailSerializer(serializers.Serializer):
@@ -104,9 +113,10 @@ def check_password(password, user):
 
 def session_data(request, user=None):
     return {
-        "account": AccountSerializer(user).data if user else None,
+        "account": AccountSerializer(user).data if user and is_member_account(user) else None,
         "csrf_token": get_token(request),
         "google_available": bool(settings.GOOGLE_CLIENT_ID),
+        "owner_sign_in_required": getattr(request, "owner_sign_in_required", False),
     }
 
 
@@ -194,7 +204,7 @@ class Login(AccountEndpoint):
         user = authenticate(
             request, email=data["email"].lower(), password=data["password"]
         )
-        if user is None:
+        if user is None or not is_member_account(user):
             return Response(
                 {"detail": "Email or password is incorrect."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -206,6 +216,31 @@ class Login(AccountEndpoint):
 class Logout(AccountEndpoint):
     @extend_schema(request=None, responses={204: None})
     def post(self, request):
+        logout(request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AccountDeletionSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class DeleteAccount(AccountEndpoint):
+    permission_classes = [IsAuthenticated]
+    serializer_class = AccountDeletionSerializer
+
+    @extend_schema(responses={204: None})
+    @transaction.atomic
+    def post(self, request):
+        data = self.validated(request)
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not is_member_account(user):
+            return Response({"detail": "Account is unavailable."}, status=403)
+        if data["email"].casefold() != user.email.casefold():
+            raise serializers.ValidationError({"email": "Enter the email address for this account."})
+        user.trashed_at = timezone.now()
+        user.sessions_revoked_at = user.trashed_at
+        user.is_active = False
+        user.save(update_fields=["trashed_at", "sessions_revoked_at", "is_active"])
         logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -229,7 +264,7 @@ class ForgotPassword(AccountEndpoint):
     def post(self, request):
         email = self.validated(request)["email"]
         user = User.objects.filter(email__iexact=email, is_active=True).first()
-        if user and user.has_usable_password():
+        if user and is_member_account(user) and user.has_usable_password():
             send_account_link(user, verification=False)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -270,9 +305,8 @@ class ResetPassword(AccountEndpoint):
 
 def token_account(data: dict) -> tuple[User | None, str]:
     uid: UUID = data["uid"]
-    return User.objects.select_for_update().filter(
-        pk=uid, is_active=True
-    ).first(), data["token"]
+    user = User.objects.select_for_update().filter(pk=uid, is_active=True).first()
+    return (user if user and is_member_account(user) else None), data["token"]
 
 
 def invalid_link():
