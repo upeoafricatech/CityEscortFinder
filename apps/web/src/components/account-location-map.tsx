@@ -133,7 +133,7 @@ export function AccountLocationMap({ catalog, brandName }: { catalog: LocationCa
         <svg viewBox={`0 0 ${width} ${height}`} role="img" data-local={Boolean(town)} aria-label={town?.name ?? (country ? countryName : "Map of Africa with featured cities")}>
           <g aria-hidden="true">
             {drawing.paths.map(({ code, name, path }) => code === "water"
-              ? <path key={name} d={path} className="map-water" fillRule="evenodd" />
+              ? <path key={`water-${name}`} d={path} className="map-water" fillRule="evenodd" />
               : (
               <path key={name} d={path} fillRule="evenodd" className="map-country"
                 data-market={marketCodes.has(code)} data-selected={displayedCountry === code}

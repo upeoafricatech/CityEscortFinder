@@ -50,6 +50,7 @@ from apps.subscriptions.views import (
     PricingList,
     PricingPreviewList,
 )
+from config.platform_settings import asset, measurement_frame, public_brand
 
 
 @require_safe
@@ -71,7 +72,11 @@ def ready(request):
     return JsonResponse({"status": "ok"})
 
 
+
 urlpatterns = [
+    path("api/v1/brand/", public_brand, name="public-brand"),
+    path("api/v1/measurement/<slug:page>/", measurement_frame, name="public-measurement"),
+    path("api/v1/brand/<slug:kind>/", asset, name="brand-asset"),
     path("health/live", live),
     path("health/ready", ready),
     path("api/v1/auth/", include("apps.accounts.urls")),
@@ -162,7 +167,8 @@ urlpatterns = [
 ]
 if settings.DEBUG:
     urlpatterns += [
-        path("internal/pricing-preview/", PricingPreviewList.as_view()),
         path("", include("config.owner_urls")),
         *staticfiles_urlpatterns(),
     ]
+    if settings.PRICING_PREVIEW:
+        urlpatterns.append(path("internal/pricing-preview/", PricingPreviewList.as_view()))

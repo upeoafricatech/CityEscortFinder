@@ -1,0 +1,14 @@
+.model-user .member-editor { display:grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); align-items:start; gap:1rem; }
+.model-user .member-editor section { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:1.15rem; box-shadow:0 1px 2px rgb(56 65 74 / .12); }
+.model-user .member-editor h2 { font-size:1rem; color:inherit; margin:0 0 1rem; }
+.model-user .member-editor label { display:block; font-size:13px; font-weight:600; }
+.model-user .member-editor input[type=email] { width:100%; min-height:40px; margin:.35rem 0 .75rem; box-sizing:border-box; }
+.model-user .member-editor .member-signin, .model-user .member-password { display:inline-flex; min-height:44px; align-items:center; gap:.45rem; }
+.model-user .member-editor .help { margin:0; color:var(--muted); font-size:13px; }
+.model-user .member-editor dl { margin:.25rem 0; }
+.model-user .member-facts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; }
+.model-user .member-editor :is(dt,dd) { margin:0; padding:.45rem 0; font-size:13px; overflow-wrap:anywhere; }
+.model-user .member-editor dt { color:var(--muted); }
+.model-user .member-facts :is(dd,dt):nth-child(n+3) { border-top:1px solid var(--line); }
+.model-user .member-facts svg { vertical-align:middle; }
+@media(max-width:780px) { .model-user .member-editor { grid-template-columns:minmax(0,1fr); } }

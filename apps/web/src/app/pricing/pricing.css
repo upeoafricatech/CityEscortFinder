@@ -91,3 +91,13 @@
 
 @media (max-width: 620px) {
 }
+
+.pricing-offer-banner { background: #351740; color: #fff; border-block-end: 1px solid #794163; }
+.pricing-offer-line { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .85rem; padding-block: .65rem; }
+.pricing-offer-line + .pricing-offer-line { border-block-start: 1px solid #794163; }
+.pricing-offer-line > svg { flex: none; color: #f9acd4; }
+.pricing-offer-line p { flex: 1 1 13rem; display: grid; gap: .1rem; }
+.pricing-offer-line p span { color: #f1ddeb; font-size: .78rem; }
+.pricing-offer-line time { font-size: .82rem; font-weight: 680; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pricing-offer-line a:any-link { display: inline-flex; align-items: center; min-height: 44px; color: #fff; font-weight: 680; text-underline-offset: .25rem; text-decoration: underline; }
+.pricing-offer-line a:is(:hover, :active) { color: #f9acd4; }

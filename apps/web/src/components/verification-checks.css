@@ -1,0 +1,39 @@
+.verification-checks { display: grid; gap: .8rem; min-width: 0; overflow-wrap: anywhere; }
+.verification-checks h2, .verification-checks dd, .verification-actions, .verification-actions button {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+.verification-checks h2 { font-size: 1.05rem; }
+.verification-checks dl, .verification-checks dd { margin: 0; }
+.verification-checks dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem;
+  min-height: 2.35rem;
+  font-size: .84rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.verification-checks dd { font-weight: 700; text-align: end; }
+.verification-checks svg { flex: none; }
+.verification-checks p { font-size: .88rem; line-height: 1.55; }
+.verification-checks a { color: inherit; text-underline-offset: .16em; text-decoration: underline; }
+.verification-actions { flex-wrap: wrap; }
+.verification-actions button { border-radius: .65rem; min-height: 44px; font-size: .84rem; justify-content: center; }
+.verification-actions .text-link { padding-inline: .5rem; }
+.verification-actions button:active { opacity: .7; }
+.workspace-status { scroll-margin-top: 5rem; }
+.workspace-status .verification-actions button { width: 100%; }
+.onboarding-fields .verification-checks {
+  padding: .9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .9rem;
+}
+.onboarding-fields .verification-checks h2 svg { color: var(--accent); }
+.onboarding-fields .verification-checks [data-done] { color: var(--ok); }
+@media (max-width: 520px) {
+  .verification-actions button { flex: 1 1 100%; }
+  .verification-checks dl > div { flex-wrap: wrap; }
+}

@@ -44,6 +44,7 @@
 }
 .home-intro { padding-bottom: clamp(1rem, 2vw, 1.45rem); }
 .home-intro p { margin-top: .65rem; color: var(--muted); }
+.home-listing-signup { margin-top: .85rem; min-height: 44px; }
 .home-destinations { max-width: 94ch; }
 .home-destinations a { color: var(--accent); font-weight: inherit; text-underline-offset: .18em; }
 .home-destinations a:is(:hover, :focus-visible) { text-decoration: underline; }

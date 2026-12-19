@@ -1,0 +1,40 @@
+.public-clip {
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #1d1028;
+  color: white;
+}
+.public-clip video, .public-profile-videos .public-clip video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+  background: transparent;
+}
+.public-clip { aspect-ratio: 4 / 3; }
+.public-clip[data-status="idle"] video { object-fit: cover; }
+.public-clip button {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: .8rem;
+  justify-content: center;
+  align-items: center;
+  font-weight: 700;
+  background: linear-gradient(transparent, #16071b66);
+}
+.public-clip button:focus-visible { outline: 3px solid white; outline-offset: -5px; }
+.public-clip button svg { background: #220e2dbd; border: 1px solid #ffffff99; border-radius: 50%; padding: 1rem; width: 3.75rem; height: 3.75rem; }
+.public-clip button:active svg { background: var(--brand-primary); }
+.public-clip[data-status="failed"] button { background: #201129; flex-direction: column; }
+@media (max-width: 839px) {
+  .public-clip { aspect-ratio: 4 / 5; max-height: 58dvh; }
+}

@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 
 from apps.locations.models import Area, City, Country, Region
 from apps.profiles.models import Profile
-from apps.subscriptions.models import MembershipReceipt, Subscription
+from apps.subscriptions.models import MembershipPlan, MembershipReceipt, Subscription
 from apps.subscriptions.owner_metrics import REPORTING_ZONE, owner_overview
 
 
@@ -166,3 +166,38 @@ def test_overview_ranks_cities_and_neighbourhoods_by_new_listings(monkeypatch):
     assert current["leader_name"] == "Kilimani"
     assert current["leader_share"] == 50
     assert owner_overview({"month": "2026-11", "market": "KE"})["listing_change"] is None
+
+
+@pytest.mark.django_db
+def test_overview_subscription_mix_counts_current_terms_by_plan_and_market(monkeypatch):
+    now = at(12, 20)
+    monkeypatch.setattr("apps.subscriptions.owner_metrics.timezone.now", lambda: now)
+    kenya = Country.objects.create(code="KE", name="Kenya", currency="KES", listed_in_directory=True)
+    tanzania = Country.objects.create(code="TZ", name="Tanzania", currency="TZS", listed_in_directory=True)
+    uganda = Country.objects.create(code="UG", name="Uganda", currency="UGX", listed_in_directory=True)
+    regular = MembershipPlan.objects.create(slug="regular", name="Regular")
+    vip = MembershipPlan.objects.create(slug="vip", name="VIP")
+    diamond = MembershipPlan.objects.create(slug="agency-diamond", name="Agency Diamond")
+    owner = get_user_model().objects.create_user("mix@example.test")
+    for country, plan, status, start, end in [
+        (kenya, vip, Subscription.Status.ACTIVE, 19, 29),
+        (kenya, vip, Subscription.Status.ACTIVE, 20, 30),
+        (kenya, regular, Subscription.Status.ACTIVE, 18, 28),
+        (kenya, diamond, Subscription.Status.ACTIVE, 14, 20),
+        (kenya, diamond, Subscription.Status.ACTIVE, 21, 31),
+        (kenya, diamond, Subscription.Status.PENDING, 19, 29),
+        (tanzania, diamond, Subscription.Status.ACTIVE, 19, 29),
+    ]:
+        Subscription.objects.create(
+            owner=owner, country=country, plan=plan, status=status,
+            starts_at=at(12, start), ends_at=at(12, end),
+        )
+
+    kenya_metrics = owner_overview({"market": kenya.pk, "month": "2026-11"})
+    assert kenya_metrics["segment_total"] == 3
+    assert [
+        (item["label"], item["count"], item["share"]) for item in kenya_metrics["segments"]
+    ] == [("VIP", 2, 66.7), ("Regular", 1, 33.3)]
+    assert kenya_metrics["segment_gradient"].endswith("100.0000%")
+    assert owner_overview({"market": tanzania.pk})["segments"][0]["share"] == 100
+    assert owner_overview({"market": uganda.pk})["segments"] == []

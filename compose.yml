@@ -1,5 +1,10 @@
 x-app-environment: &app-environment
   APP_NAME: ${APP_NAME:-CityEscortFinder}
+  APP_SHORT_NAME: ${APP_SHORT_NAME:-CityEscort}
+  APP_TAGLINE: ${APP_TAGLINE:-Find verified escorts}
+  APP_DESCRIPTION: ${APP_DESCRIPTION:-A consent-first social directory for adults.}
+  BRAND_PRIMARY: ${BRAND_PRIMARY:-}
+  BRAND_ACCENT: ${BRAND_ACCENT:-}
   APP_DOMAIN: ${APP_DOMAIN:-localhost}
   APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
 
@@ -20,11 +25,15 @@ x-api: &api
     SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-accounts@example.test}
     SMTP_USE_TLS: ${SMTP_USE_TLS:-1}
     PAYMENT_SANDBOX_MODE: ${PAYMENT_SANDBOX_MODE:-0}
+    PRICING_PREVIEW: ${PRICING_PREVIEW:-0}
     DARAJA_SANDBOX_KEY: ${DARAJA_SANDBOX_KEY:-}
     DARAJA_SANDBOX_CALLBACK_ORIGIN: ${DARAJA_SANDBOX_CALLBACK_ORIGIN:-}
+    WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+    GA_REPORT_ACCESS_TOKEN: ${GA_REPORT_ACCESS_TOKEN:-}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     ADMIN_EMAIL_DOMAINS: ${ADMIN_EMAIL_DOMAINS:-}
+    ADMIN_INVITE_EMAILS: ${ADMIN_INVITE_EMAILS:-}
     ADMIN_BOOTSTRAP_ENABLED: ${ADMIN_BOOTSTRAP_ENABLED:-0}
     ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
   networks: [application, outbound]
@@ -114,9 +123,6 @@ services:
       target: runtime
     environment:
       <<: *app-environment
-      APP_SHORT_NAME: ${APP_SHORT_NAME:-CityEscort}
-      APP_TAGLINE: ${APP_TAGLINE:-Find verified escorts}
-      APP_DESCRIPTION: ${APP_DESCRIPTION:-A consent-first social directory for adults.}
       APP_THEME: ${APP_THEME:-light}
       APP_ICON_URL: ${APP_ICON_URL:-/icon-192.png}
       APP_LARGE_ICON_URL: ${APP_LARGE_ICON_URL:-/icon-512.png}
@@ -126,8 +132,6 @@ services:
       BRAND_BACKGROUND: ${BRAND_BACKGROUND:-}
       BRAND_SECONDARY_BACKGROUND: ${BRAND_SECONDARY_BACKGROUND:-}
       BRAND_SURFACE: ${BRAND_SURFACE:-}
-      BRAND_PRIMARY: ${BRAND_PRIMARY:-}
-      BRAND_ACCENT: ${BRAND_ACCENT:-}
       BRAND_TEXT: ${BRAND_TEXT:-}
       BRAND_MUTED: ${BRAND_MUTED:-}
       BRAND_BORDER: ${BRAND_BORDER:-}
@@ -136,7 +140,7 @@ services:
       BRAND_WARNING: ${BRAND_WARNING:-}
       API_INTERNAL_URL: http://api:8000
       USE_EXTERNAL_PROXY: "1"
-      PRICING_PREVIEW: "1"
+      PRICING_PREVIEW: ${PRICING_PREVIEW:-0}
     networks: [application]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/manifest.webmanifest').then(r => { if (!r.ok) process.exit(1) }).catch(() => process.exit(1))"]

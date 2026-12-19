@@ -1,5 +1,6 @@
 from django.db.models import Prefetch
 from django.http import FileResponse
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers
@@ -12,6 +13,7 @@ from .models import (
     MembershipPlan,
     MembershipRate,
     MembershipReceipt,
+    OfflinePaymentSubmission,
 )
 from .receipt_pdf import render_receipt
 
@@ -61,6 +63,19 @@ class MyMembershipReceipts(generics.ListAPIView):
     serializer_class = MemberReceiptSerializer
     pagination_class = ReceiptPagination
 
+    def get_paginated_response(self, data):
+        response = super().get_paginated_response(data)
+        if self.paginator.page.number == 1:
+            pending = OfflinePaymentSubmission.with_receipt_status().filter(
+                owner=self.request.user, confirmed=False,
+            ).order_by("-submitted_at", "-pk")
+            response.data["pending"] = [
+                {"reference": row.reference, "plan": row.plan_name, "amount": str(row.amount),
+                 "currency": "KES", "submitted_at": row.submitted_at}
+                for row in pending[:12]
+            ]
+        return response
+
     def get_queryset(self):
         return (
             MembershipReceipt.objects.filter(subscription__owner=self.request.user)
@@ -82,22 +97,36 @@ class MyMembershipReceiptPDF(MyMembershipReceipts):
 
 
 class MembershipRateSerializer(serializers.ModelSerializer):
+    base_amount = serializers.DecimalField(source="amount", max_digits=12, decimal_places=2, read_only=True)
+    amount = serializers.SerializerMethodField()
+    offer = serializers.SerializerMethodField()
+
+    def get_amount(self, rate) -> str:
+        return f"{rate.price_at(self.context['pricing_time']):.2f}"
+
+    def get_offer(self, rate) -> dict | None:
+        plan = rate.plan
+        if rate.price_at(self.context["pricing_time"]) >= rate.amount:
+            return None
+        return {"title": plan.offer_title, "percent": plan.discount_percent, "ends_at": plan.offer_ends_at}
+
     country = serializers.CharField(source="country_id")
     country_name = serializers.CharField(source="country.name")
     currency = serializers.CharField(source="country.currency")
 
     class Meta:
         model = MembershipRate
-        fields = ["country", "country_name", "currency", "duration_days", "amount"]
+        fields = ["country", "country_name", "currency", "duration_days", "amount", "base_amount", "offer"]
 
 
 class MembershipPlanSerializer(serializers.ModelSerializer):
     rates = MembershipRateSerializer(many=True)
     bonus_days = serializers.IntegerField(read_only=True)
+    features = serializers.ListField(child=serializers.CharField(), source="display_features", read_only=True)
 
     class Meta:
         model = MembershipPlan
-        fields = ["slug", "name", "audience", "summary", "featured", "bonus_days", "rates"]
+        fields = ["slug", "name", "audience", "summary", "featured", "accent", "directory_tier", "features", "bonus_days", "rates"]
 
 
 class PricingList(generics.ListAPIView):
@@ -105,8 +134,12 @@ class PricingList(generics.ListAPIView):
     permission_classes = [AllowAny]
     pagination_class = None
 
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), "pricing_time": timezone.now()}
+
     def get_queryset(self):
         rates = MembershipRate.objects.filter(
+            archived=False,
             published=True, country__listed_in_directory=True, country__enabled=True
         ).select_related("country")
         return (
@@ -129,7 +162,7 @@ class PricingPreviewList(PricingList):
 
     def get_queryset(self):
         rates = MembershipRate.objects.filter(
-            country__listed_in_directory=True
+            archived=False, country__listed_in_directory=True
         ).select_related("country")
         return (
             MembershipPlan.objects.filter(archived=False, rates__in=rates)

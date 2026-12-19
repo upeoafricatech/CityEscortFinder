@@ -1,4 +1,4 @@
-from rest_framework import generics, serializers
+from rest_framework import filters, generics, serializers
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -77,6 +77,8 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
 class MassageAgencyList(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = MassageAgencySerializer
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["name", "city__name"]
     pagination_class = AgencyPagination
 
     def get_queryset(self):

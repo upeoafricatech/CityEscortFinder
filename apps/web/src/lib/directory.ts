@@ -8,6 +8,7 @@ function ageFilter(value: string | string[] | undefined) {
 
 export function readDirectoryFilters(params: Record<string, string | string[] | undefined>) {
   const { country, region, city, area, q, sort, page, gender, age_min, age_max, tier } = params;
+  const selectedGender: Gender | "" = typeof gender === "string" && Object.hasOwn(genders, gender) ? gender as Gender : "";
   const directoryTier: DirectoryTier | "" = tier === "vip" || tier === "vvip" ? tier : "";
   return {
     tier: directoryTier,
@@ -15,7 +16,7 @@ export function readDirectoryFilters(params: Record<string, string | string[] | 
     region: typeof region === "string" && /^[1-9]\d{0,14}$/.test(region) ? region : "",
     city: typeof city === "string" && uuid.test(city) ? city.toLowerCase() : "",
     area: typeof area === "string" && uuid.test(area) ? area.toLowerCase() : "",
-    gender: typeof gender === "string" && Object.hasOwn(genders, gender) ? gender as Gender : "",
+    gender: selectedGender,
     age_min: ageFilter(age_min),
     age_max: ageFilter(age_max),
     q: typeof q === "string" ? q.trim().slice(0, 60) : "",

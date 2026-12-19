@@ -17,4 +17,5 @@ def owner_sheet_results(context, cl):
         "rows": zip(results(cl), context["row_actions"]),
         "show_manage": context["show_manage"],
         "title": context["title"],
+        "soft_delete": context.get("soft_delete"),
     }

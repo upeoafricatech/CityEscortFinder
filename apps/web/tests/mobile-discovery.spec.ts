@@ -1,0 +1,97 @@
+import { expect, test } from "@playwright/test";
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+test("city shortcuts, neighbourhood search and tab history use catalogue IDs", async ({ page, request }) => {
+  const catalog = await (await request.get("/api/v1/location-catalog/")).json();
+  const mombasa = catalog.cities.find((city: { name: string }) => city.name === "Mombasa");
+  const area = catalog.areas.find((item: { name: string; city: string }) => item.name === "Kiembeni" && item.city === mombasa.id);
+  await page.goto("/");
+  const tabs = page.getByRole("navigation", { name: "Main tabs" });
+  await expect(tabs.getByRole("link")).toHaveText(["Explore", "Videos", "Agencies", "Account"]);
+  await expect(page.getByRole("link", { name: "Mombasa", exact: true })).toHaveAttribute("href", `/escorts?country=KE&city=${mombasa.id}`);
+  await page.getByRole("button", { name: "City or neighbourhood" }).tap();
+  const search = page.getByRole("searchbox", { name: "City or neighbourhood" });
+  await search.fill("NoSuchPlace999");
+  await expect(page.getByText(/No matches/)).toBeVisible();
+  await search.fill("Kiembeni");
+  await page.getByRole("dialog").getByRole("button", { name: /Kiembeni.*Mombasa/ }).first().tap();
+  await expect(page).toHaveURL(`/escorts?country=KE&city=${mombasa.id}&area=${area.id}`);
+  await expect(page.getByRole("link", { name: "Remove Kiembeni" })).toBeVisible();
+  if (!catalog.countries.find((item: { code: string }) => item.code === "KE").enabled) {
+    await expect(page.getByText("Public listings in Kenya are currently closed.")).toBeVisible();
+  }
+  await tabs.getByText("Videos").tap();
+  await expect(tabs.getByText("Videos")).toHaveAttribute("aria-current", "page");
+  await tabs.getByText("Explore").tap();
+  await expect(page.getByRole("link", { name: "Remove Kiembeni" })).toBeVisible();
+  await page.getByRole("link", { name: "Remove Mombasa" }).tap();
+  await expect(page).toHaveURL("/escorts?country=KE");
+  await tabs.getByText("Agencies").tap();
+  await expect(page).toHaveURL("/agencies");
+  await expect(tabs.getByText("Account")).toHaveAttribute("href", "/dashboard");
+  await tabs.getByText("Account").tap();
+  await expect(page).toHaveURL("/auth/login");
+});
+
+test("Back and Escape discard edits, Reset applies without losing tier", async ({ page }) => {
+  await page.goto("/escorts?tier=vip&country=KE&gender=woman&q=Example");
+  const open = page.getByRole("button", { name: "More filters" });
+  const sheet = page.getByRole("dialog");
+  await open.click();
+  await sheet.getByLabel("Profile name").fill("Unsaved");
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  await expect(sheet.getByLabel("Profile name")).toHaveValue("Example");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await open.click();
+  await sheet.getByText("Reset").click();
+  await expect(sheet.getByLabel("Profile name")).toHaveValue("");
+  await expect(sheet.getByLabel("Gender")).toHaveValue("");
+  await sheet.getByText("Apply filters").click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/escorts\?tier=vip(&sort=recent)?$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/country=KE&gender=woman&q=Example/);
+  await expect(sheet).toHaveCount(0);
+});
+
+test("short viewport, dark mode, sheet actions and tab scroll restoration", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/");
+  if (await page.locator("html").getAttribute("data-theme") !== "dark") await page.getByRole("switch").tap();
+  await page.getByRole("button", { name: "More filters" }).tap();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByText("Apply filters")).toBeInViewport({ ratio: 1 });
+  await sheet.getByRole("button", { name: /^Country / }).tap();
+  await expect(sheet.getByText("Apply filters")).toBeInViewport({ ratio: 1 });
+  await sheet.getByLabel("Close").tap();
+  await expect(sheet).toHaveCount(0);
+  const tabs = page.getByRole("navigation", { name: "Main tabs" });
+  await page.evaluate(() => window.scrollTo(0, 120));
+  await tabs.getByText("Videos").tap();
+  await expect(page).toHaveURL("/videos");
+  await tabs.getByText("Explore").tap();
+  await expect(page).toHaveURL("/");
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(120);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+test("device theme follows changes until a manual override", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menu", exact: true }).tap();
+  await page.getByRole("checkbox", { name: "Use device theme" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("switch", { name: "Light theme" }).tap();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});

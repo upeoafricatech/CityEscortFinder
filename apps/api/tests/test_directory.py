@@ -811,6 +811,8 @@ def test_pricing_publication_and_owner_access():
             "currency": "KES",
             "amount": "500.00",
             "duration_days": 7,
+            "base_amount": "500.00",
+            "offer": None,
         }
     ]
 
@@ -1318,6 +1320,16 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
     ProfileVideo.objects.filter(pk=video_id).update(status=ProfileVideo.Status.APPROVED)
     assert public.get(public_url).json()["count"] == 1
     assert public.get(public_cards).json()["results"][0]["has_video"] is True
+    assert public.get(public_url, {"search": "absent"}).json()["count"] == 0
+    assert public.get(public_url, {"search": "Nairobi"}).json()["results"][0]["poster_id"] is None
+    poster = ProfilePhoto.objects.create(
+        profile=profile, kind="main", data=b"test", consented_at=timezone.now()
+    )
+    assert public.get(public_url, {"search": "Fixture"}).json()["count"] == 0
+    ProfilePhoto.objects.filter(pk=poster.pk).update(status=ProfileVideo.Status.APPROVED)
+    hit = public.get(public_url, {"search": "Intro"}).json()["results"][0]
+    assert hit["poster_id"] == str(poster.pk)
+    assert "data" not in hit and "contact_phone" not in hit
     response = public.get(file_url, HTTP_RANGE="bytes=0-3")
     assert response.status_code == 206
     assert response.content == data[:4]
@@ -1355,8 +1367,11 @@ def test_agencies_need_approval_consent_and_an_open_catalog_location(eligible):
     assert result["count"] == 1
     assert result["results"][0]["city"]["id"] == str(city.id)
     assert "publication_consent" not in result["results"][0]
+    assert client.get(url, {"search": "Nairobi"}).json()["count"] == 1
+    assert client.get(url, {"search": "absent"}).json()["count"] == 0
     agency.publication_consent = False
     agency.save(update_fields=["publication_consent"])
+    assert client.get(url, {"search": "Review"}).json()["count"] == 0
     assert client.get(url).json()["count"] == 0
     agency.publication_consent = True
     agency.save(update_fields=["publication_consent"])

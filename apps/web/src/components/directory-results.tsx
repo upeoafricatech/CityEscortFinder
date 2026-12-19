@@ -16,10 +16,11 @@ export function ProfileCards({ profiles }: { profiles: PublicProfile[] }) {
         const name = profile.display_name;
         const badgeTier = profile.badge_tier ?? profile.directory_tier;
         const country = countryNames.of(profile.city.country) ?? profile.city.country;
+        const shortPlace = [profile.area?.name, profile.city.name].filter(Boolean).join(", ");
         const place = [profile.area?.name, profile.area?.parent_name, profile.city.name, country].filter(Boolean).join(", ");
 
         return <article className="public-directory-card" key={profile.id}>
-          <Link className="public-directory-card-media" href={profile.has_video ? `${href}#profile-videos` : href}
+          <Link prefetch={false} className="public-directory-card-media" href={profile.has_video ? `${href}#profile-videos` : href}
             aria-label={profile.has_video ? `Watch videos from ${name}` : `View ${name}’s profile`}>
             {profile.card_photo_id ? <Image src={`/api/v1/photos/${profile.card_photo_id}/file/`} alt="" fill unoptimized
               sizes="(max-width: 640px) 50vw, (max-width: 960px) 33vw, 260px" /> :
@@ -29,10 +30,11 @@ export function ProfileCards({ profiles }: { profiles: PublicProfile[] }) {
           </Link>
           <div className="public-directory-card-info">
             <h3>
-              <Link href={href}>{name}</Link>{"\u00a0"}
+              <Link prefetch={false} href={href}>{name}</Link>{"\u00a0"}
               <BadgeCheck className="public-directory-card-check" size={16} role="img" aria-label="Verified listing" />
             </h3>
-            <p><MapPin size={15} aria-hidden />{place}</p>
+            <p><MapPin size={15} aria-hidden /><span className="full-place">{place}</span>
+              <span className="short-place" title={place}>{shortPlace}</span></p>
             {profile.contact_phone && <a className="public-directory-card-call" href={`tel:${profile.contact_phone}`}>
               <CallIcon size={17} />{profile.contact_phone}
             </a>}

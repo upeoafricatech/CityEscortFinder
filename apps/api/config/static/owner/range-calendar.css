@@ -1,0 +1,119 @@
+.month-field { position: relative; display: flex; align-items: stretch; height: 38px; }
+.month-label {
+  min-width: 15.5rem;
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+  background: var(--card);
+  color: var(--title);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.month-cal {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  border: 0;
+  border-radius: 0 4px 4px 0;
+  background: #405189;
+  color: #fff;
+  cursor: pointer;
+}
+.month-cal svg { width: 16px; height: 16px; }
+.month-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: 0;
+  width: min(18.5rem, calc(100vw - 2.2rem));
+  padding: 0 0 .35rem;
+  border: 0;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 1px 0 0 #e6e6e6, -1px 0 0 #e6e6e6, 0 1px 0 #e6e6e6, 0 -1px 0 #e6e6e6, 0 3px 13px rgba(0, 0, 0, .08);
+}
+.month-pop[hidden] { display: none; }
+.month-pop::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 22px;
+  border: 6px solid transparent;
+  border-top: 0;
+  border-bottom-color: #5ea3cb;
+}
+.cal-head, .cal-week { display: flex; align-items: center; background: #5ea3cb; color: #fff; }
+.cal-head { justify-content: space-between; height: 40px; padding: 0 .35rem; border-radius: 5px 5px 0 0; }
+.cal-head button {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cal-head button:disabled { opacity: .35; cursor: default; }
+.cal-head select, .cal-head input {
+  height: auto;
+  width: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+.cal-head select { cursor: pointer; }
+.cal-head input { width: 3.4rem; }
+.cal-head select:focus, .cal-head input:focus { outline: none; }
+.cal-head select option { color: #212529; }
+.cal-week { display: grid; grid-template-columns: repeat(7, 1fr); padding: .15rem .2rem .45rem; font-size: 12px; font-weight: 500; text-align: center; }
+.cal-days { display: grid; grid-template-columns: repeat(7, 1fr); padding: .25rem .2rem 0; }
+.cal-day {
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: #212529;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cal-day.is-out { color: #ced4da; }
+.cal-day.is-disabled { color: #ced4da; cursor: default; }
+.cal-day.is-range { background: #e5f2f8; border-radius: 0; color: #212529; }
+.cal-day.is-start { background: #5ea3cb; color: #fff; border-radius: 50% 0 0 50%; }
+.cal-day.is-end { background: #5ea3cb; color: #fff; border-radius: 0 50% 50% 0; }
+.cal-day.is-start.is-end { border-radius: 50%; }
+.cal-day.is-start.is-disabled, .cal-day.is-end.is-disabled, .cal-day.is-range.is-disabled { color: #fff; }
+.cal-day.is-range.is-disabled { color: #adb5bd; }
+html[data-theme="dark"] .cal-head select,
+html[data-theme="dark"] .cal-head input {
+  height: auto;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  box-shadow: none;
+}
+html[data-theme="dark"] .month-pop { background: #221b2c; color: #f3eaf6; }
+html[data-theme="dark"] .cal-day { color: #f3eaf6; }
+html[data-theme="dark"] .cal-day.is-out,
+html[data-theme="dark"] .cal-day.is-disabled { color: #6d6278; }
+html[data-theme="dark"] .cal-day.is-range { background: #2a4554; color: #f3eaf6; }
+html[data-theme="dark"] .cal-day.is-start,
+html[data-theme="dark"] .cal-day.is-end { background: #5ea3cb; color: #fff; }
+html[data-theme="dark"] .month-label { background: #221b2c; color: #f3eaf6; }
+.month-field[hidden] { display: none; }
+.month-field :focus-visible { outline: 2px solid var(--link-fg); outline-offset: -2px; }
+.cal-footer { display: flex; justify-content: end; padding: .35rem .45rem 0; }
+.cal-footer button { min-height: 44px; border: 0; border-radius: 4px; background: transparent; color: var(--link-fg); cursor: pointer; }
+.cal-footer button:is(:hover, :active) { background: var(--canvas); }

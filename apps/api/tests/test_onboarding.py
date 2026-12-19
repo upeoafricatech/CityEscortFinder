@@ -156,6 +156,7 @@ def test_google_registration_uses_bound_state_once_without_linking_email(
 @pytest.mark.django_db
 def test_agency_setup_is_private_and_rates_match_kind_and_country(settings):
     settings.DEBUG = True
+    settings.PRICING_PREVIEW = True
     country = Country.objects.create(
         code="XZ", name="Test market", currency="KES", listed_in_directory=True
     )
@@ -198,6 +199,9 @@ def test_agency_setup_is_private_and_rates_match_kind_and_country(settings):
     assert save({**draft, "agency_website": "http://example.test"}).status_code == 400
     assert save({**draft, "selection": choice}).json()["selected_plan"] == choice
     assert client.get(path).json()["agency_name"] == "Example studio"
+    settings.PRICING_PREVIEW = False
+    assert save({"selection": choice}).status_code == 400
+    settings.PRICING_PREVIEW = True
     settings.DEBUG = False
     assert save({"selection": choice}).status_code == 400
     assert save({"kind": "individual", "step": 0}).json()["selected_plan"] is None
@@ -489,6 +493,7 @@ def test_individual_onboarding_saves_listed_closed_market_draft_without_publishi
     settings,
 ):
     settings.DEBUG = True
+    settings.PRICING_PREVIEW = True
     country = Country.objects.create(
         code="KE", name="Kenya", currency="KES", listed_in_directory=True, enabled=False
     )

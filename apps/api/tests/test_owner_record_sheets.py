@@ -1077,7 +1077,8 @@ def test_confirmed_membership_publishes_an_approved_profile_after_photo_review(
 
 
 @pytest.mark.django_db
-def test_till_submission_requires_owner_confirmation_and_extends_membership(owner_client, settings):
+@pytest.mark.parametrize("use_paybill", [False, True])
+def test_till_submission_requires_owner_confirmation_and_extends_membership(owner_client, settings, use_paybill):
     from types import ModuleType
 
     from apps.subscriptions.models import OfflinePaymentSubmission
@@ -1094,9 +1095,12 @@ def test_till_submission_requires_owner_confirmation_and_extends_membership(owne
     city = City.objects.create(region=Region.objects.create(country=country, name="Till region"), name="Till city")
     member = get_user_model().objects.create_user("till-member@example.test")
     profile = Profile.objects.create(owner=member, city=city, display_name="Till fixture")
-    plan = MembershipPlan.objects.create(slug="till-fixture", name="Till plan", published=True)
-    rate = MembershipRate.objects.create(plan=plan, country=country, duration_days=7, amount=500, published=True)
     now = timezone.now()
+    plan = MembershipPlan.objects.create(
+        slug="till-fixture", name="Till plan", published=True, discount_percent=20,
+        offer_starts_at=now - timedelta(days=1), offer_ends_at=now + timedelta(days=1),
+    )
+    rate = MembershipRate.objects.create(plan=plan, country=country, duration_days=7, amount=500, published=True)
     term = Subscription.objects.create(
         owner=member, country=country, plan=plan, status=Subscription.Status.ACTIVE,
         starts_at=now - timedelta(days=3), ends_at=now + timedelta(days=4),
@@ -1105,7 +1109,7 @@ def test_till_submission_requires_owner_confirmation_and_extends_membership(owne
     billing = reverse("admin:billing")
     checkout = "/api/v1/billing/me/mpesa-till/"
     selection = {"plan": plan.slug, "country": "KE", "days": 7}
-    data = {**selection, "reference": "renewaltill", "till": "123456", "amount": "500.00"}
+    data = {**selection, "reference": "renewaltill", "till": "123456", "amount": "400.00"}
 
     customer = Client(enforce_csrf_checks=True)
     customer.force_login(member)
@@ -1113,7 +1117,17 @@ def test_till_submission_requires_owner_confirmation_and_extends_membership(owne
     assert customer.get(billing).status_code == 302
     assert owner.post(billing, {"mpesa_enabled": "on", "mpesa_till": "invalid"}).status_code == 200
     assert owner.post(billing, {"mpesa_enabled": "on", "mpesa_till": "123456"}).status_code == 302
-    assert customer.get(checkout, selection).json()["method"]["till"] == "123456"
+    assert customer.get(checkout, selection).json()["method"] == {"till": "123456", "amount": "400.00", "currency": "KES"}
+    if use_paybill:
+        setup = {"action": "save-paybill", "paybill_number": "123450", "paybill_enabled": "on"}
+        assert owner.post(billing, setup).status_code == 200
+        assert "paybill" not in customer.get(checkout, selection).json()
+        assert owner.post(billing, {**setup, "paybill_account": "00123456"}).status_code == 302
+        methods = customer.get(checkout, selection).json()
+        assert methods["paybill"] == {"paybill": "123450", "account": "00123456", "amount": "400.00", "currency": "KES"}
+        assert methods["method"]["till"] == "123456"
+        data.pop("till")
+        data.update(paybill="123450", account="00123456")
     assert customer.get(checkout, {**selection, "country": "ZA"}).json() == {"method": None}
     member.refresh_from_db()
     assert member.last_activity_at is None
@@ -1124,25 +1138,47 @@ def test_till_submission_requires_owner_confirmation_and_extends_membership(owne
         return customer.post(checkout, values, content_type="application/json", headers={"X-CSRFToken": csrf})
 
     assert submit({**data, "amount": "10.00"}).status_code == 409
+    if use_paybill:
+        assert submit({**data, "account": "00123457"}).status_code == 409
     assert submit(data).json() == {"reference": "RENEWALTILL"}
+    assert customer.get(checkout, selection).json()["pending_reference"] == "RENEWALTILL"
+    def correct(previous, reference):
+        return customer.patch(checkout, {"previous": previous, "reference": reference},
+                              content_type="application/json", headers={"X-CSRFToken": csrf})
+
+    assert correct("RENEWALTILL", "initialtill").status_code == 409
+    assert correct("RENEWALTILL", "corrected123").json() == {"reference": "CORRECTED123"}
+    assert correct("CORRECTED123", "renewaltill").status_code == 200
     assert submit(data).status_code == 200
     assert OfflinePaymentSubmission.objects.count() == 1
+    if use_paybill:
+        assert OfflinePaymentSubmission.objects.get().paybill_account == "00123456"
     assert not MembershipReceipt.objects.filter(reference="RENEWALTILL").exists()
+    pending = customer.get("/api/v1/billing/me/receipts/").json()["pending"]
+    assert [(item["reference"], item["amount"]) for item in pending] == [("RENEWALTILL", "400.00")]
     member.refresh_from_db()
     assert member.last_activity_at is not None
     assert owner.get(billing).context["submissions"][0].confirmed is False
 
+    plan.archived = True
+    plan.discount_percent = 0
+    plan.save(update_fields=["archived", "discount_percent"])
+    assert customer.get(checkout, selection).json() == {"method": None}
+    assert b"Record renewal" in owner.get(reverse("admin:profiles_profile_changelist")).content
     payment = reverse("admin:profile-hold", args=[profile.pk, "record-payment"])
     response = owner.post(payment, {
         "manual-rate": rate.pk, "manual-reference": "RENEWALTILL",
-        "manual-amount": "500.00", "manual-paid_at": now.isoformat(),
+        "manual-amount": "400.00", "manual-paid_at": now.isoformat(),
     }, headers={"Accept": "application/json"})
     assert response.status_code == 200, response.content
     receipt = MembershipReceipt.objects.get(reference="RENEWALTILL")
+    assert correct("RENEWALTILL", "toolate123").status_code == 409
+    assert receipt.amount == 400
     assert receipt.subscription.starts_at == term.ends_at
     assert receipt.subscription.ends_at == term.ends_at + timedelta(days=7)
     assert owner.get(billing).context["submissions"][0].confirmed is True
     assert customer.get("/api/v1/billing/me/receipts/").json()["results"][0]["reference"] == "RENEWALTILL"
+    assert customer.get("/api/v1/billing/me/receipts/").json()["pending"] == []
     list_response = owner.get(reverse("admin:subscriptions_subscription_changelist"))
     assert "subscribed_on" in list_response.context["cl"].list_display
     assert b"RENEWALTILL" in list_response.content
@@ -1246,3 +1282,84 @@ def test_daraja_sandbox_verifies_before_extending_and_deduplicates(owner_client,
     assert b"View receipt" in client.get(billing).content
     settings.APP_ENV = "production"
     assert send_callback().status_code == 404
+
+
+@pytest.mark.django_db
+def test_owner_plan_creation_offers_and_reversible_plan_and_rate_trash(owner_client, settings):
+    from types import ModuleType
+
+    from config.owner_urls import urlpatterns as owner_patterns
+    from config.urls import urlpatterns as public_patterns
+
+    urls = ModuleType("plan_lifecycle_test_urls")
+    urls.urlpatterns = [*owner_patterns, *public_patterns]
+    settings.ROOT_URLCONF = urls
+    owner, _ = owner_client
+    ke, _ = Country.objects.update_or_create(code="KE", defaults={
+        "name": "Kenya", "currency": "KES", "enabled": True, "listed_in_directory": True,
+    })
+    city = City.objects.create(region=Region.objects.create(country=ke, name="Plan region"), name="Plan city")
+    now = timezone.localtime()
+    start, end = now - timedelta(hours=1), now + timedelta(hours=1)
+    add = reverse("admin:subscriptions_membershipplan_add")
+    form_data = {
+        "name": "County Plus", "summary": "A county advertising plan.", "features": "Feature A\nFeature B",
+        "audience": "individual", "display_order": 4, "accent": "teal", "featured": "on", "published": "on",
+        "discount_percent": 25, "offer_title": "County launch",
+        "offer_starts_at_0": start.date().isoformat(), "offer_starts_at_1": start.strftime("%H:%M:%S"),
+        "offer_ends_at_0": end.date().isoformat(), "offer_ends_at_1": end.strftime("%H:%M:%S"),
+        "rates-TOTAL_FORMS": 1, "rates-INITIAL_FORMS": 0, "rates-MIN_NUM_FORMS": 0, "rates-MAX_NUM_FORMS": 1000,
+        "rates-0-country": ke.pk, "rates-0-duration_days": 7, "rates-0-amount": 500, "rates-0-published": "on",
+        "_publish": "1",
+    }
+    invalid_end = {**form_data, "offer_ends_at_0": form_data["offer_starts_at_0"], "offer_ends_at_1": form_data["offer_starts_at_1"]}
+    assert b"Set an offer end after its start." in owner.post(add, invalid_end).content
+    response = owner.post(add, form_data)
+    assert response.status_code == 302, {
+        "plan": response.context["adminform"].form.errors if response.status_code == 200 else response.content,
+        "rates": response.context["inline_admin_formsets"][0].formset.errors if response.status_code == 200 else None,
+    }
+    plan = MembershipPlan.objects.get(slug="county-plus")
+    rate = plan.rates.get()
+    queue = reverse("admin:subscriptions_membershipplan_changelist")
+    assert b"Move to trash" in owner.get(queue).content
+
+    member = get_user_model().objects.create_user("plan-check@example.test")
+    Profile.objects.create(owner=member, city=city, display_name="Plan test draft")
+    customer = Client()
+    customer.force_login(member)
+
+    def catalogue():
+        return customer.get("/api/v1/pricing/").json()
+
+    [published] = catalogue()
+    assert published["accent"] == "teal"
+    assert published["features"] == ["Feature A", "Feature B"]
+    [quote] = published["rates"]
+    assert quote["amount"] == "375.00" and quote["base_amount"] == "500.00"
+    assert quote["offer"]["percent"] == 25 and quote["offer"]["title"] == "County launch"
+    assert rate.price_at(plan.offer_starts_at - timedelta(seconds=1)) == 500
+    assert rate.price_at(plan.offer_ends_at) == 500
+    selection = {"selection": {"plan": plan.slug, "country": ke.pk, "days": 7}}
+    assert customer.put("/api/v1/auth/onboarding/", selection, content_type="application/json").status_code == 200
+
+    retention = reverse("admin:subscriptions_membershipplan_retention", args=[plan.pk])
+    assert owner.get(retention).status_code == 405
+    assert owner.post(retention, {"_sheet_delete": "1"}).status_code == 302
+    assert catalogue() == []
+    assert b"County Plus" in owner.get(queue, {"state": "trash"}).content
+    assert owner.post(retention, {"_restore_plan": "1"}).status_code == 302
+    assert catalogue()[0]["slug"] == plan.slug
+
+    change = reverse("admin:subscriptions_membershipplan_change", args=[plan.pk])
+    edit_data = {**form_data, "rates-INITIAL_FORMS": 1, "rates-0-id": rate.pk, "rates-0-archived": "on"}
+    assert owner.post(change, edit_data).status_code == 302
+    assert catalogue() == []
+    assert customer.get("/api/v1/auth/onboarding/").json()["selected_plan"] is None
+    del edit_data["rates-0-archived"]
+    assert owner.post(change, edit_data).status_code == 302
+    assert catalogue()[0]["rates"][0]["amount"] == "375.00"
+    plan.offer_ends_at = now - timedelta(minutes=1)
+    plan.save(update_fields=["offer_ends_at"])
+    assert catalogue()[0]["rates"][0]["offer"] is None
+    assert catalogue()[0]["rates"][0]["amount"] == "500.00"

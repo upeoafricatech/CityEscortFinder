@@ -22,6 +22,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.profiles.models import Profile
+from config.platform_settings import platform_name, sender_address
 
 from .models import User
 from .roles import is_member_account
@@ -132,9 +133,9 @@ def send_account_link(user, *, verification):
     link = f"{settings.APP_BASE_URL}/auth/{route}#uid={user.pk}&token={generator.make_token(user)}"
     try:
         send_mail(
-            f"{settings.APP_NAME} · {title}",
+            f"{platform_name()} · {title}",
             f"{title} using this link:\n\n{link}\n\nIgnore this email if you did not request it.",
-            settings.DEFAULT_FROM_EMAIL,
+            sender_address(),
             [user.email],
         )
     except (SMTPException, OSError):

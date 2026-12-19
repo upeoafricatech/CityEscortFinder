@@ -3,11 +3,11 @@
 import { Share2 } from "lucide-react";
 import { useState } from "react";
 
-export function PublicProfileShare({ name }: { name: string }) {
+export function PublicProfileShare({ name, label = "Share this profile" }: { name: string; label?: string }) {
   const [feedback, setFeedback] = useState("");
 
   async function share() {
-    const url = window.location.href;
+    const url = window.location.origin + window.location.pathname;
     setFeedback("");
     try {
       if (navigator.share) {
@@ -23,7 +23,7 @@ export function PublicProfileShare({ name }: { name: string }) {
   }
 
   return <div className="public-profile-share">
-    <button className="public-profile-share-button" type="button" aria-label="Share this profile" title="Share" onClick={() => void share()}><Share2 size={18} aria-hidden /></button>
+    <button className="public-profile-share-button" type="button" aria-label={label} title="Share" onClick={() => void share()}><Share2 size={18} aria-hidden /></button>
     <span role="status">{feedback}</span>
   </div>;
 }

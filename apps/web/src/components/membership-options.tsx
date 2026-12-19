@@ -3,8 +3,9 @@
 import { membershipMarkets } from "@/lib/membership";
 import "./membership-options.css";
 
-export function MembershipOptions({ market, onMarket, durations, duration, onDuration }: {
+export function MembershipOptions({ market, onMarket, durations, duration, onDuration, markets = membershipMarkets }: {
   market: string;
+  markets?: readonly { code: string; name: string; currency: string }[];
   onMarket: (country: string) => void;
   durations: number[];
   duration?: number;
@@ -15,7 +16,7 @@ export function MembershipOptions({ market, onMarket, durations, duration, onDur
       <div className="membership-control">
         <span>Currency</span>
         <div className="membership-switch" role="group" aria-label="Pricing currency">
-          {membershipMarkets.map(({ code, name, currency }) => (
+          {markets.map(({ code, name, currency }) => (
             <button type="button" key={code} aria-label={`${currency} (${name})`} aria-pressed={market === code} onClick={() => onMarket(code)}>{currency}</button>
           ))}
         </div>

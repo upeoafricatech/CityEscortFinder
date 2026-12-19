@@ -7,6 +7,7 @@
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="referrer" content="same-origin">
   <title>{% block title %}{% endblock %} | {{ site_header }}</title>
+  {% if console_brand.favicon_size %}<link rel="icon" href="{% url 'owner-brand-asset' 'favicon' %}">{% endif %}
   <link rel="stylesheet" href="{% static 'owner/access.css' %}">
   <script src="{% static 'owner/access.js' %}" defer></script>
 </head>

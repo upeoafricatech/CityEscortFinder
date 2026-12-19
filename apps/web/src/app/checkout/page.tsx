@@ -20,7 +20,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
           <MembershipTotal quote={quote} />
           <section className="panel checkout-payment" aria-labelledby="checkout-payment-title">
             <h2 id="checkout-payment-title">Payment</h2>
-            <CheckoutAccess selection={selection} agency={quote.audience === "organisation"} fromOnboarding={params.from === "onboarding"} />
+            <CheckoutAccess selection={selection} quotedAmount={quote.rate.amount} offerEndsAt={quote.rate.offer?.ends_at} agency={quote.audience === "organisation"} fromOnboarding={params.from === "onboarding"} />
           </section>
         </div>
       ) : (

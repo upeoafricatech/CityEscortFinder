@@ -156,7 +156,7 @@ body:has(.onboarding-shell) > :is(.site-header, .site-footer) { display: none; }
 .onboarding-save-draft + .button-primary { margin-inline-start: 0; }
 .onboarding-empty { display: grid; gap: .9rem; max-width: 34rem; padding-block: 4rem; text-align: center; }
 .onboarding-empty .hero-actions { justify-content: center; }
-@media (max-width: 700px) {
+@media (max-width: 839px) {
   .onboarding-layout, .onboarding-layout[data-plan-step] { grid-template-columns: minmax(0, 39rem); gap: 1rem; }
   .onboarding-timeline h2 { display: none; }
   .onboarding-timeline ol { grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; }
@@ -170,3 +170,50 @@ body:has(.onboarding-shell) > :is(.site-header, .site-footer) { display: none; }
   .onboarding-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
+
+.onboarding-progress { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.onboarding-progress span { display: flex; gap: .25rem; align-items: center; color: var(--ok); font-size: .77rem; }
+.onboarding-brand { overflow-wrap: anywhere; min-height: 44px; }
+.onboarding-shell :is(button, a, .onboarding-choice):active { opacity: .74; }
+.onboarding-form > .field-error { scroll-margin-block: 7rem; }
+@media (max-width: 839px) {
+  .onboarding-top { padding-block: .6rem; }
+  .onboarding-top .button { font-size: .82rem; border-radius: .65rem; }
+  .onboarding-brand { font-size: .9rem; gap: .3rem; }
+  .onboarding-layout { padding-block: .75rem max(1rem, env(safe-area-inset-bottom)); gap: .65rem; }
+  .onboarding-timeline { margin-inline: -.5rem; }
+  .onboarding-timeline li[data-complete] .onboarding-marker { background: var(--secondary); }
+  .onboarding-timeline li[aria-current] .onboarding-marker { box-shadow: 0 0 0 4px var(--secondary); }
+  .onboarding-form { gap: 1.05rem; margin-inline: auto; }
+  .onboarding-form > header { border: 0; padding: 0; }
+  .onboarding-form .onboarding-guide, .onboarding-fields label small { font-size: .84rem; }
+  .onboarding-fields .checkbox-label, .onboarding-fields summary { min-height: 44px; padding-block: .55rem; }
+  .onboarding-fields :is(input, textarea, select) { scroll-margin-block: 6rem; }
+  .onboarding-fields :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select) { font-size: 1rem; }
+  .onboarding-choice { border-radius: .85rem; min-height: 4.6rem; }
+  .onboarding-choice input { order: 2; margin-inline-start: auto; }
+  .onboarding-actions { padding-block: .75rem max(.75rem, env(safe-area-inset-bottom)); background: var(--ink); }
+  .onboarding-actions .button { border-radius: .75rem; padding-inline: .75rem; min-height: 48px; }
+  .onboarding-actions .button-primary { flex: 1 1 auto; }
+  .onboarding-save-draft { flex: 1; }
+  .onboarding-layout[data-plan-step] .button-primary { flex-basis: 100%; }
+}
+@media (max-width: 839px) and (min-height: 590px) {
+  .onboarding-actions { position: sticky; bottom: 0; z-index: 2; }
+  .onboarding-form:has(input:focus, textarea:focus, select:focus, [aria-expanded="true"]) .onboarding-actions { position: static; }
+}
+@media (max-width: 355px) {
+  .onboarding-timeline { margin-inline: calc(-1 * var(--page-gutter)); }
+  .onboarding-top .button { padding-inline: .5rem; }
+  .onboarding-actions .button { font-size: .8rem; padding-inline: .5rem; }
+}
+
+.onboarding-email { padding: 0 .85rem; background: var(--secondary); border-radius: .75rem; }
+.onboarding-email summary { min-height: 44px; padding-block: .68rem; font-size: .85rem; }
+.onboarding-email[open] { padding-bottom: .85rem; }
+.onboarding-email .verification-checks { padding: .7rem; }
+.onboarding-crop-close { width: 44px; height: 44px; }
+@media (max-width: 839px) {
+  .onboarding-fields .location-picker-trigger, .onboarding-upload-card { border-radius: .7rem; }
+  .onboarding-fields .location-picker-trigger, .onboarding-fields .plain-button { min-height: 44px; }
+}

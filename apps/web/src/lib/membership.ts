@@ -15,6 +15,18 @@ export const membershipMarkets = [
   { code: "ZA", name: "South Africa", currency: "Rand" },
 ] as const;
 
+export function catalogMarkets(plans: MembershipPlan[]) {
+  const markets = new Map<string, { code: string; name: string; currency: string }>(
+    membershipMarkets.map((market) => [market.code, market]),
+  );
+  for (const { rates } of plans) {
+    for (const rate of rates) {
+      if (!markets.has(rate.country)) markets.set(rate.country, { code: rate.country, name: rate.country_name, currency: rate.currency });
+    }
+  }
+  return [...markets.values()];
+}
+
 export function membershipBenefits(plan: string, agency = false) {
   if (agency) return ["One business listing in the Agencies directory", "Agency description and location", "Optional business website link"];
   const placement: Record<string, string> = {

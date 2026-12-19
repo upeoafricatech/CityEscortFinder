@@ -35,3 +35,13 @@
   .onboarding-plan-card .membership-perks { grid-row: 6; }
 }
 .onboarding-plan-choice:is(a) { justify-content: space-between; font-weight: 650; }
+
+:is(.onboarding-plan-card, .pricing-agency)[data-accent="rose"] { --plan-accent: #d54885; }
+:is(.onboarding-plan-card, .pricing-agency)[data-accent="plum"] { --plan-accent: #9865c4; }
+:is(.onboarding-plan-card, .pricing-agency)[data-accent="teal"] { --plan-accent: #169a89; }
+:is(.onboarding-plan-card, .pricing-agency)[data-accent="gold"] { --plan-accent: #b58a37; }
+:is(.onboarding-plan-card, .pricing-agency)[data-accent] { border-color: var(--plan-accent); border-block-start-width: 3px; }
+.onboarding-plan-price del, .pricing-amount del { font-size: .8rem; }
+:is(.onboarding-plan-card, .pricing-agency)[data-accent] { background: color-mix(in srgb, var(--plan-accent) 9%, var(--surface)); }
+.onboarding-plan-card[data-accent][data-featured="true"] { background: color-mix(in srgb, var(--plan-accent) 28%, #261732); }
+.onboarding-plan-card[data-accent][data-selected="true"] { background: color-mix(in srgb, var(--plan-accent) 44%, #261732); box-shadow: 0 0 0 1px var(--plan-accent); }

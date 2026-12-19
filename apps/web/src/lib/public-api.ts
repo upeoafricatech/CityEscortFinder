@@ -1,4 +1,44 @@
 import "server-only";
+import { cache } from "react";
+import { brand } from "./brand";
+
+type PublicBrand = {
+  name: string;
+  shortName: string;
+  operator: string;
+  privacyEmail: string;
+  description: string;
+  tagline: string;
+  app_icon: string;
+  primary: string;
+  darkAccent: string;
+  supportEmail: string;
+  verification: string;
+  logo: string;
+  favicon: string;
+  measurement: boolean;
+};
+
+export const readBrand = cache(() => publicRead<PublicBrand>("brand/").catch(() => null));
+
+export const readSiteBrand = cache(async () => {
+  const saved = await readBrand();
+  return {
+    ...brand,
+    name: saved?.name || brand.name,
+    shortName: saved?.shortName || saved?.name?.slice(0, 16) || brand.shortName,
+    description: saved?.description || brand.description,
+    tagline: saved?.tagline || brand.tagline,
+    operator: saved?.operator || "",
+    privacyEmail: saved?.privacyEmail || "",
+    logo: saved?.logo || "",
+    appIcon: saved?.app_icon || "",
+    favicon: saved?.favicon || saved?.app_icon || brand.icon,
+    verification: saved?.verification,
+    measurement: saved?.measurement,
+    colors: { ...brand.colors, primary: saved?.primary || brand.colors.primary, rose: saved?.darkAccent || brand.colors.rose },
+  };
+});
 
 export async function publicRead<T>(path: string): Promise<T | null> {
   return readApi<T>(`/api/v1/${path}`);

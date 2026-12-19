@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { House, ListChecks, MapPin, Plus } from "lucide-react";
 import { errorMessage, meetingOptions, request, write, type ListingService, type MeetingPreference } from "@/lib/api";
 
-export function ListingServices({ selected, meeting, confirmed, onSelection, onMeeting, onBusy }: {
+export function ListingServices({ accountEmail, selected, meeting, confirmed, onSelection, onMeeting, onBusy }: {
   selected: string[];
   meeting: MeetingPreference[];
   confirmed: boolean;
   onSelection: (ids: string[]) => void;
   onMeeting: (options: MeetingPreference[]) => void;
+  accountEmail: string;
   onBusy: (busy: boolean) => void;
 }) {
   const [catalog, setCatalog] = useState<ListingService[] | null>(null);
@@ -35,7 +36,7 @@ export function ListingServices({ selected, meeting, confirmed, onSelection, onM
     setNotice("");
     setError("");
     try {
-      const service = await write<ListingService>("listing-services/", { name: name.trim() });
+      const service = await write<ListingService>("listing-services/", { name: name.trim() }, "POST", accountEmail);
       setCatalog((current) => [...(current ?? []).filter(({ id }) => id !== service.id), service]
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })));
       if (!selected.includes(service.id)) onSelection([...selected, service.id]);

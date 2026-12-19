@@ -44,6 +44,15 @@ class User(AbstractUser):
     REQUIRED_FIELDS = []
     objects = UserManager()
 
+    @property
+    def signup_method(self):
+        # Google registration creates a new subject and never links by matching email.
+        if self.google_subject:
+            return "google"
+        if self.has_usable_password() or self.terms_accepted_at:
+            return "email"
+        return "unknown"
+
     def _get_session_auth_hash(self, secret=None):
         if self.sessions_revoked_at is None:
             return super()._get_session_auth_hash(secret=secret)
@@ -89,3 +98,30 @@ class ListingOnboarding(models.Model):
     rate = models.ForeignKey(
         "subscriptions.MembershipRate", null=True, blank=True, on_delete=models.SET_NULL
     )
+
+
+class PlatformSettings(models.Model):
+    operator_name = models.CharField(max_length=100, blank=True)
+    privacy_email = models.EmailField(blank=True)
+    brand_name = models.CharField(max_length=60, blank=True)
+    short_name = models.CharField(max_length=16, blank=True)
+    tagline = models.CharField(max_length=100, blank=True)
+    description = models.CharField(max_length=200, blank=True)
+    app_icon = models.BinaryField(default=bytes)
+    primary_color = models.CharField(max_length=7, blank=True)
+    dark_accent = models.CharField(max_length=7, blank=True)
+    support_email = models.EmailField(blank=True)
+    logo = models.BinaryField(default=bytes)
+    favicon = models.BinaryField(default=bytes)
+    verification = models.CharField(max_length=128, blank=True)
+    analytics_property = models.CharField(max_length=24, blank=True)
+    container = models.CharField(max_length=32, blank=True)
+    tracking_enabled = models.BooleanField(default=False)
+    whatsapp_phone_id = models.CharField(max_length=32, blank=True)
+    sender_name = models.CharField(max_length=60, blank=True)
+
+
+class ApprovedStaffEmail(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    email = models.EmailField(unique=True)
+    approved_at = models.DateTimeField(auto_now_add=True)

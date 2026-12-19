@@ -1,0 +1,58 @@
+.collection-search {
+  display: flex;
+  gap: .4rem;
+  margin: 0 auto 1.25rem;
+  max-width: 35rem;
+  align-items: center;
+}
+.collection-search input[type="search"] {
+  height: 48px;
+  border-radius: .85rem;
+  padding-inline: .95rem;
+  border-color: color-mix(in srgb, var(--muted) 45%, var(--surface));
+  background: var(--surface);
+}
+.collection-search :is(a,button), .agency-initial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: .85rem;
+  color: var(--accent);
+  background: var(--secondary);
+}
+.collection-search button { background: var(--brand-primary); color: var(--on-primary); }
+.collection-page :is(a,button):active { opacity: .75; }
+.collection-page .empty-state { border-radius: 1rem; padding: 1.8rem 1rem; }
+.collection-page .empty-state a { min-height: 44px; }
+.collection-page .empty-state h2 { font-size: 1.15rem; }
+.collection-page .empty-state > svg { margin-bottom: .4rem; color: var(--accent); }
+.agency-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 0 1.75rem; }
+.agency-row {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: .85rem;
+  padding: 1.15rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.agency-initial { align-self: start; font: 800 1.5rem "Manrope Variable", sans-serif; background: #260b39; color: #fff; }
+.agency-row h2, .clip-card h2 { font-size: 1.15rem; }
+.agency-row p { margin-top: .35rem; font-size: .9rem; color: var(--muted); }
+.agency-row p + p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.agency-row > svg, .agency-row:hover h2 { color: var(--accent); }
+.agency-row svg { flex: none; }
+.clip-card { min-width: 0; overflow-wrap: anywhere; }
+.clip-card h2 { margin: .85rem 0 0; }
+.clip-profile { display: flex; align-items: center; gap: .65rem; min-height: 48px; color: var(--accent); font-weight: 750; }
+.clip-profile span + span { color: var(--muted); font-size: .9rem; font-weight: 500; }
+.clip-profile svg { flex: none; margin-left: auto; }
+@media (max-width: 839px) {
+  .collection-page .page-heading { margin-bottom: 1.1rem; }
+  .collection-page .page-heading p { display: none; }
+  .collection-page .video-grid { gap: 1.35rem; }
+  .clip-card { border-bottom: 1px solid var(--border); }
+  .agency-row { gap: .7rem; }
+}

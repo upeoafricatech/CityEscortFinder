@@ -1,0 +1,62 @@
+{% load tz %}
+{% get_current_timezone as schedule_zone %}
+<fieldset class="module aligned offer-schedule" aria-labelledby="offer-schedule-title">
+  <details class="offer-disclosure"{% if form.discount_percent.value and form.discount_percent.value != "0" or form.discount_percent.errors or form.offer_starts_at.errors or form.offer_ends_at.errors or form.offer_title.errors %} open{% endif %}>
+  <summary id="offer-schedule-title">Scheduled offer</summary>
+  <p class="offer-description">Discount this plan’s active country rates for a set period.</p>
+  <div class="offer-layout">
+    <div class="offer-schedule-fields">
+      <div class="offer-terms">
+        <div>
+          {{ form.offer_title.label_tag }}
+          {{ form.offer_title }}
+          {{ form.offer_title.errors }}
+        </div>
+        <div>
+          {{ form.discount_percent.label_tag }}
+          <div class="offer-percent">{{ form.discount_percent }}<span aria-hidden="true">%</span></div>
+          {{ form.discount_percent.errors }}
+        </div>
+      </div>
+      <div class="offer-window" role="group" aria-labelledby="offer-window-label" aria-describedby="offer-timezone">
+        <div class="offer-window-heading">
+          <h3 id="offer-window-label">Offer window</h3>
+          <span id="offer-timezone">{{ schedule_zone }}</span>
+        </div>
+        <div class="offer-range-row">
+          <div class="month-field" data-range-calendar hidden>
+            {% include "admin/range_calendar.html" with calendar_id="offer-date-calendar" range_label="Choose offer dates" scheduling=True only %}
+          </div>
+        </div>
+        <div class="offer-time">
+          <label for="{{ form.offer_starts_at.auto_id }}_1">Start time</label>
+          {{ form.offer_starts_at }}
+          {{ form.offer_starts_at.errors }}
+        </div>
+        <div class="offer-time">
+          <label for="{{ form.offer_ends_at.auto_id }}_1">End time</label>
+          {{ form.offer_ends_at }}
+          {{ form.offer_ends_at.errors }}
+        </div>
+      </div>
+    </div>
+    <div class="offer-preview" data-offer-preview data-zone="{{ schedule_zone }}" data-archived="{{ form.instance.archived|yesno:'true,false' }}" hidden>
+      <h3>Pricing preview</h3>
+      <p>Updates as you edit.</p>
+      <div class="offer-price-example" data-offer-rate hidden>
+        <span data-offer-market></span>
+        <div><del data-offer-base hidden></del> <strong data-offer-price></strong></div>
+      </div>
+      <div class="offer-preview-banner" data-offer-banner hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7l10 10a2 2 0 0 1 0 2.8l-4.2 4.2a2 2 0 0 1-2.8 0L3 10z"/><circle cx="7.5" cy="7.5" r="1"/></svg>
+        <div>
+          <strong data-offer-title></strong>
+          <span data-offer-discount></span>
+          <span class="offer-preview-end" data-offer-end></span>
+        </div>
+      </div>
+      <p class="offer-preview-note" data-offer-note role="status"></p>
+    </div>
+  </div>
+  </details>
+</fieldset>

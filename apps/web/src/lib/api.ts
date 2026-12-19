@@ -20,8 +20,9 @@ export const genders = {
 } as const;
 export type Gender = keyof typeof genders;
 export const listingGenderChoices = ["woman", "man", "couple", "gay", "transgender"] as const satisfies readonly Gender[];
-export type MembershipRate = { country: string; country_name: string; currency: string; duration_days: number; amount: string };
-export type MembershipPlan = { slug: string; name: string; audience: "individual" | "organisation"; summary: string; featured: boolean; bonus_days?: number; rates: MembershipRate[] };
+export type MembershipOffer = { title: string; percent: number; ends_at: string };
+export type MembershipRate = { country: string; country_name: string; currency: string; duration_days: number; amount: string; base_amount?: string; offer?: MembershipOffer | null };
+export type MembershipPlan = { slug: string; name: string; audience: "individual" | "organisation"; summary: string; featured: boolean; accent?: "" | "rose" | "plum" | "teal" | "gold"; directory_tier?: DirectoryTier | ""; features?: string[]; bonus_days?: number; rates: MembershipRate[] };
 export type DirectoryTier = "vip" | "vvip";
 export type PublicProfile = { id: string; slug?: string | null; display_name: string; introduction: string; gender: Gender | ""; directory_tier: DirectoryTier | ""; badge_tier?: DirectoryTier | ""; age: number | null; city: City; area: Area | null; card_photo_id: string | null; has_video?: boolean; contact_phone?: string | null };
 export type PublicAgency = { id: number; name: string; description: string; website: string; city: City };
@@ -157,8 +158,16 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return empty ? (undefined as T) : response.json();
 }
 
-export async function write<T>(path: string, data: object = {}, method = "POST"): Promise<T> {
+export function checkAccount(session: Session, expectedEmail: string): Account {
+  if (session.account?.email !== expectedEmail) {
+    throw new ApiError(403, { detail: "Your session changed. Sign back in to the original account before continuing." });
+  }
+  return session.account;
+}
+
+export async function write<T>(path: string, data: object = {}, method = "POST", expectedEmail?: string): Promise<T> {
   const session = await request<Session>("auth/session/");
+  if (expectedEmail !== undefined) checkAccount(session, expectedEmail);
   return request<T>(path, {
     method,
     headers: { "Content-Type": "application/json", "X-CSRFToken": session.csrf_token },

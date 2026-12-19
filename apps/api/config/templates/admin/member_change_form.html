@@ -1,0 +1,28 @@
+{% extends "admin/owner_sheet_change_form.html" %}
+{% load static %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/member-account.css' %}">{% endblock %}
+{% block breadcrumbs %}<nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:accounts_user_changelist' %}">Accounts</a> › Member access</div></nav>{% endblock %}
+{% block content_subtitle %}{% endblock %}
+{% block field_sets %}
+<div class="member-editor">
+  <section aria-labelledby="member-access"><h2 id="member-access">Member access</h2>
+    {% if adminform.form.email %}
+      <label for="{{ adminform.form.email.id_for_label }}">Email address</label>
+      {{ adminform.form.email }}{{ adminform.form.email.errors }}
+    {% else %}<dl><dt>Google account</dt><dd>{{ original.email }}</dd></dl>{% endif %}
+    <label class="member-signin">{{ adminform.form.is_active }} Allow sign-in</label>
+    <p class="help">Turning this off ends the member’s access.</p>
+    {% if original.has_usable_password %}<a class="member-password" href="{% url 'admin:auth_user_password_change' original.pk %}">Change password</a>{% endif %}
+  </section>
+  <section aria-labelledby="member-history"><h2 id="member-history">Account history</h2>
+    <dl class="member-facts">
+      <dt>Signed up with</dt><dd>{% include "admin/member_signup_icon.html" with method=original.signup_method only %}</dd>
+      <dt>Joined</dt><dd>{{ original.date_joined|date:"j M Y · H:i T" }}</dd>
+      <dt>Last signed in</dt><dd>{{ original.last_login|date:"j M Y · H:i T"|default:"Never signed in" }}</dd>
+      <dt>Email verified</dt><dd>{{ original.email_verified_at|date:"j M Y"|default:"Unconfirmed" }}</dd>
+      <dt>Adult policy acknowledged</dt><dd>{{ original.adult_policy_acknowledged_at|date:"j M Y"|default:"Not recorded" }}</dd>
+      <dt>Terms accepted</dt><dd>{{ original.terms_accepted_at|date:"j M Y"|default:"Not recorded" }}</dd>
+    </dl>
+  </section>
+</div>
+{% endblock %}

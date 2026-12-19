@@ -1,10 +1,17 @@
 "use client";
 
+import { SystemTheme } from "./theme-switch";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { ChevronDown, Menu, Video, X } from "lucide-react";
 import { DirectoryIcon, tierOptions } from "@/components/tier-icons";
+
+const secondary = [
+  ["Locations", "/locations"], ["List your profile", "/onboarding"], ["Install app", "/install"],
+  ["Guides", "/guides"], ["Safety", "/safety"], ["Privacy Policy", "/privacy"],
+  ["Terms of Use", "/terms"], ["Disclaimer", "/disclaimer"],
+];
 
 const links = [
   { href: "/agencies", label: "Agencies" },
@@ -72,6 +79,12 @@ export function PrimaryNavigation() {
             {label}
           </Link>
         )}
+        <SystemTheme />
+        {secondary.map(([label, href]) => (
+          <Link className="mobile-extra" key={href} href={href} onNavigate={close}
+            aria-current={pathname === href ? "page" : undefined}>{label}</Link>
+        ))}
+        <p className="mobile-extra">For adults aged 18 and over.</p>
       </div>
     </nav>
   );

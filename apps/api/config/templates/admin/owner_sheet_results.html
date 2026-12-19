@@ -20,7 +20,8 @@
           {% if show_manage %}
             <td class="owner-sheet-manage">
               {% if actions.edit_url %}<a class="owner-sheet-edit" href="{% add_preserved_filters actions.edit_url %}">Edit</a>{% endif %}
-              {% if actions.delete_url %}<button class="owner-sheet-delete" type="button" data-delete-url="{{ actions.delete_url }}" data-record-name="{{ actions.name }}">Delete</button>{% endif %}
+              {% if actions.delete_url %}<button class="owner-sheet-delete" type="button" data-delete-url="{{ actions.delete_url }}" data-record-name="{{ actions.name }}">{% if soft_delete %}Move to trash{% else %}Delete{% endif %}</button>{% endif %}
+              {% if actions.restore_url %}<button class="owner-sheet-edit plan-restore" type="submit" name="_restore_plan" value="1" formaction="{{ actions.restore_url }}">Restore</button>{% endif %}
             </td>
           {% endif %}
         </tr>

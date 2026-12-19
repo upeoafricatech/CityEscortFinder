@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Audience measurement</title></head><body>
+{{ container|json_script:"container-id" }}{{ page|json_script:"page-name" }}
+<script>
+if (window.parent !== window) {
+  const container = JSON.parse(document.getElementById("container-id").textContent);
+  const page = JSON.parse(document.getElementById("page-name").textContent);
+  window.dataLayer = [
+    { "gtm.start": Date.now(), event: "gtm.js" },
+    { event: "directory_page_view", page_name: page }
+  ];
+  const tag = document.createElement("script");
+  tag.async = true;
+  tag.src = "https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(container);
+  document.head.appendChild(tag);
+}
+</script></body></html>

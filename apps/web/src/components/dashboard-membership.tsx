@@ -8,9 +8,14 @@ import { ArrowRight } from "lucide-react";
 import { type Locations, type MembershipPlan, type OnboardingSetup, errorMessage, write } from "@/lib/api";
 import { findMembershipOffer, membershipAmount, membershipHref, type MembershipSelection } from "@/lib/membership";
 
-const tierRank: Record<string, number> = { regular: 0, vip: 1, vvip: 2 };
+function tierRank(plan: MembershipPlan) {
+  const tier = plan.directory_tier ?? plan.slug;
+  return tier === "vvip" ? 2 : tier === "vip" ? 1 : 0;
+}
 
-export function DashboardMembership({ plans, market, selection, hasCurrentTerm, renewalDue, paymentAllowed, agency, locations, onUpgraded }: {
+export function DashboardMembership({ accountEmail, canUpgrade, plans, market, selection, hasCurrentTerm, renewalDue, paymentAllowed, agency, locations, onUpgraded }: {
+  accountEmail: string;
+  canUpgrade: boolean;
   plans: MembershipPlan[];
   market: string | null;
   selection: MembershipSelection | null;
@@ -28,7 +33,7 @@ export function DashboardMembership({ plans, market, selection, hasCurrentTerm, 
   const preferredDuration = requestedDuration ?? selection?.days;
   const duration = preferredDuration && durations.includes(preferredDuration) ? preferredDuration : durations[0];
   const current = selection && selection.country === market ? findMembershipOffer(plans, selection) : null;
-  const currentRank = tierRank[current?.plan.slug ?? ""] ?? -1;
+  const currentRank = current ? tierRank(current.plan) : -1;
   const offers = available.flatMap((plan) => {
     const rate = plan.rates.find((item) => item.country === market && item.duration_days === duration);
     return rate ? [{ plan, rate }] : [];
@@ -42,14 +47,14 @@ export function DashboardMembership({ plans, market, selection, hasCurrentTerm, 
         <div className="onboarding-plan-grid">
           {offers.map(({ plan, rate }) => {
             const selected = current?.plan.slug === plan.slug && current.rate.duration_days === rate.duration_days;
-            const rank = tierRank[plan.slug] ?? currentRank;
+            const rank = tierRank(plan);
             const action = selected
               ? hasCurrentTerm ? renewalDue ? "Renew membership" : "Current plan" : "Review payment"
               : !current ? "Select" : rank > currentRank ? "Upgrade" : rank < currentRank ? "Downgrade" : "Change plan";
             const href = membershipHref("/checkout", { plan: plan.slug, country: rate.country, days: rate.duration_days });
             const canOpenCheckout = paymentAllowed && (!selected || !hasCurrentTerm || renewalDue);
             return (
-              <MembershipPlanCard key={plan.slug} plan={plan} rate={rate} preview={false} selected={selected} heading="h3">
+              <MembershipPlanCard key={plan.slug} plan={plan} rate={rate} selected={selected} heading="h3">
                 {!canOpenCheckout ? <p className="onboarding-plan-choice">{selected && hasCurrentTerm ? "Current plan" : "Payment unavailable"}</p> : (
                   <Link className="onboarding-plan-choice" href={href}>{action} <ArrowRight size={16} aria-hidden /></Link>
                 )}
@@ -59,13 +64,14 @@ export function DashboardMembership({ plans, market, selection, hasCurrentTerm, 
         </div>
       ) : market ? <p>Membership plans are currently unavailable in your listing’s market.</p>
         : <p><Link className="text-link" href="/onboarding">Add a city</Link> to see membership options for your listing.</p>}
-      {!agency && plans.some((plan) => plan.audience === "organisation" && (!market || plan.rates.some((rate) => rate.country === market))) &&
-        <AgencyUpgrade plans={plans} locations={locations} market={market} onUpgraded={onUpgraded} />}
+      {canUpgrade && !agency && locations && plans.some((plan) => plan.audience === "organisation" && (!market || plan.rates.some((rate) => rate.country === market))) &&
+        <AgencyUpgrade accountEmail={accountEmail} plans={plans} locations={locations} market={market} onUpgraded={onUpgraded} />}
     </div>
   );
 }
 
-function AgencyUpgrade({ plans, locations, market, onUpgraded }: {
+function AgencyUpgrade({ accountEmail, plans, locations, market, onUpgraded }: {
+  accountEmail: string;
   plans: MembershipPlan[];
   locations: Locations | null;
   market: string | null;
@@ -76,6 +82,7 @@ function AgencyUpgrade({ plans, locations, market, onUpgraded }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [cityId, setCityId] = useState("");
+  const [updatedSetup, setUpdatedSetup] = useState<OnboardingSetup | null>(null);
   const [amount, setAmount] = useState("");
   const [checkout, setCheckout] = useState("");
   const cities = locations?.cities.filter((city) => !market || city.country === market) ?? [];
@@ -93,9 +100,14 @@ function AgencyUpgrade({ plans, locations, market, onUpgraded }: {
       <button type="button" className="agency-upgrade-action" onClick={() => dialog.current?.showModal()}>Upgrade account</button>
       <dialog ref={dialog} className="agency-dialog" aria-labelledby="agency-upgrade-title"
         onCancel={(event) => { if (pending) event.preventDefault(); }}
-        onClose={() => { setStep("details"); setError(""); }}>
+        onClose={() => {
+          if (updatedSetup) onUpgraded(updatedSetup);
+          setStep("details");
+          setError("");
+        }}>
         <form className="stack" onSubmit={(event) => {
           event.preventDefault();
+          if (pending || step === "saved") return;
           const data = new FormData(event.currentTarget);
           if (step === "details") {
             setError("");
@@ -103,7 +115,7 @@ function AgencyUpgrade({ plans, locations, market, onUpgraded }: {
             return;
           }
           const city = cities.find((item) => item.id === String(data.get("agency_city") ?? cityId));
-          const agencyPlan = plans.find((plan) => plan.audience === "organisation");
+          const agencyPlan = plans.find((plan) => plan.audience === "organisation" && plan.rates.some((rate) => rate.country === city?.country));
           const rate = agencyPlan?.rates.find((item) => item.country === city?.country);
           if (!city || !agencyPlan || !rate) {
             setError("An agency plan is not available for that city yet.");
@@ -126,8 +138,8 @@ function AgencyUpgrade({ plans, locations, market, onUpgraded }: {
                 agency_consent: true,
                 country: city.country,
                 selection: next,
-              });
-              onUpgraded(saved);
+              }, "PUT", accountEmail);
+              setUpdatedSetup(saved);
               setAmount(due);
               setCheckout(membershipHref("/checkout", next));
               setStep("saved");
@@ -143,7 +155,7 @@ function AgencyUpgrade({ plans, locations, market, onUpgraded }: {
             <label>Agency name<input name="agency_name" maxLength={120} required /></label>
             <label>Description<textarea name="agency_description" rows={3} maxLength={500} /></label>
             <label>Website<input name="agency_website" type="url" placeholder="https://" /></label>
-            <label>WhatsApp<input name="agency_contact_phone" autoComplete="tel" placeholder="+254…" /></label>
+            <label>WhatsApp<input name="agency_contact_phone" type="tel" autoComplete="tel" placeholder="Include country code" /></label>
             <label>City
               <select name="agency_city" required value={cityId} onChange={(event) => setCityId(event.target.value)} disabled={!locations}>
                 <option value="">Choose a city</option>
@@ -151,15 +163,16 @@ function AgencyUpgrade({ plans, locations, market, onUpgraded }: {
               </select>
             </label>
             {areas.length > 0 && <label>Area
-              <select name="agency_area" defaultValue=""><option value="">Optional</option>{areas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}</select>
+              <select key={cityId} name="agency_area" defaultValue=""><option value="">Optional</option>{areas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}</select>
             </label>}
             <label className="checkbox-label"><input type="checkbox" name="agency_consent" required /><span>I agree to publish the agency listing once it is eligible.</span></label>
           </fieldset>
           {step === "pay" && <AgencyDue plans={plans} cities={cities} cityId={cityId} />}
-          {step === "saved" && <p>This account is now an agency. {amount} is due. Online payment is not available yet.</p>}
+          {step === "saved" && <p>This account is now an agency. {amount} is due. Review payment options at checkout.</p>}
           {error && <p className="field-error" role="alert">{error}</p>}
           <div className="hero-actions">
-            {step !== "saved" && <button type="button" className="button button-secondary" onClick={close}>Cancel</button>}
+            {step === "pay" && <button type="button" className="button button-secondary" disabled={pending} onClick={() => { setStep("details"); setError(""); }}>Back</button>}
+            {step !== "saved" && <button type="button" className="button button-secondary" disabled={pending} onClick={close}>Cancel</button>}
             {step === "details" && <button className="button button-primary">Continue</button>}
             {step === "pay" && <button className="button button-primary" disabled={pending}>{pending ? "Saving…" : "Confirm agency account"}</button>}
             {step === "saved" && <>
@@ -178,5 +191,5 @@ function AgencyDue({ plans, cities, cityId }: { plans: MembershipPlan[]; cities:
   const plan = plans.find((item) => item.audience === "organisation");
   const rate = plan?.rates.find((item) => item.country === city?.country);
   if (!plan || !rate) return <p>An agency plan is not available for that city yet.</p>;
-  return <p><strong>{plan.name}</strong> · {membershipAmount(rate)} for {rate.duration_days} days. Online payment is not available yet. Confirming switches this account to an agency and keeps the amount due.</p>;
+  return <p><strong>{plan.name}</strong> · {membershipAmount(rate)} for {rate.duration_days} days. Confirming switches your account to an agency. Review payment options at checkout.</p>;
 }

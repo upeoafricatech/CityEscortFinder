@@ -1,12 +1,13 @@
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-from django.conf import settings
 from django.utils import timezone
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from config.platform_settings import platform_name
 
 
 def render_receipt(receipt):
@@ -45,12 +46,13 @@ def render_receipt(receipt):
         ("BOTTOMPADDING", (0, 0), (-1, -1), 13),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
     ]))
+    issuer = platform_name()
     document = SimpleDocTemplate(
-        output, pagesize=A4, title=f"{settings.APP_NAME} membership receipt",
+        output, pagesize=A4, title=f"{issuer} membership receipt",
         leftMargin=44, rightMargin=44, topMargin=54, bottomMargin=44,
     )
     document.build([
-        Paragraph(escape(settings.APP_NAME), brand), Spacer(1, 15),
+        Paragraph(escape(issuer), brand), Spacer(1, 15),
         Paragraph("Membership receipt", heading), Spacer(1, 23), table,
     ])
     output.seek(0)

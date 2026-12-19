@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronRight, CircleCheck, KeyRound, LogOut, Mail, MapPin, ShieldCheck, Trash2, UserRound, UserRoundMinus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Account, type Draft, type Locations, type OnboardingSetup, genders, errorMessage, write } from "@/lib/api";
+import { rememberMethod } from "@/lib/access-method";
 import { resolvePublicProfileLink } from "@/lib/profile-links";
 
-export function DashboardSettings({ account, onAccountChange, draft, setDraft, locations, onboarding, setOnboarding, agency, pending, act, setUnsavedChanges, formRevision, setFormRevision }: {
+export function DashboardSettings({ signOut, unsavedChanges, account, onAccountChange, draft, setDraft, locations, onboarding, setOnboarding, agency, pending, act, setUnsavedChanges, formRevision, setFormRevision }: {
   account: Account;
+  signOut: () => void;
+  unsavedChanges: boolean;
   onAccountChange: (account: Account) => void;
   draft: Draft | null;
   setDraft: (draft: Draft | null) => void;
@@ -29,7 +33,10 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
   const profileCities = locations?.cities.filter((city) => !onboarding?.country || city.country === onboarding.country) ?? [];
   const agencyCities = locations?.cities.filter((city) => !onboarding?.country || city.country === onboarding.country) ?? [];
   const [agencyCity, setAgencyCity] = useState(onboarding?.agency_city ?? "");
-  const agencyAreas = locations?.areas.filter((area) => area.city === agencyCity && !area.parent) ?? [];
+  const agencyAreas = locations?.areas.filter((area) => area.city === agencyCity) ?? [];
+  const [phoneChanged, setPhoneChanged] = useState(false);
+  const [sharing, setSharing] = useState(Boolean(draft?.share_contact));
+  const [showViber, setShowViber] = useState(Boolean(draft?.share_viber));
   const deletionDialog = useRef<HTMLDialogElement>(null);
   const [deletion, setDeletion] = useState<"profile" | "account">("profile");
   const [confirmationEmail, setConfirmationEmail] = useState("");
@@ -56,11 +63,12 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
     setDeletionError("");
     try {
       if (deletion === "account") {
-        await write("auth/delete-account/", { email: confirmationEmail });
+        await write("auth/delete-account/", { email: confirmationEmail.trim() }, "POST", account.email);
+        rememberMethod(null);
         window.location.replace("/auth/login");
         return;
       }
-      await write("profile/me/", {}, "DELETE");
+      await write("profile/me/", {}, "DELETE", account.email);
       deletionDialog.current?.close();
       setDraft(null);
       onAccountChange({ ...account, profile_in_trash: true });
@@ -72,6 +80,23 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
       setDeletionPending(false);
     }
   }
+
+  function resetProfile() {
+    setAgencyCity(onboarding?.agency_city ?? "");
+    setSelectedCity(draft?.city ?? "");
+    setSelectedNeighbourhood(savedArea?.parent ?? savedArea?.id ?? "");
+    setSelectedLocalArea(savedArea?.parent ? savedArea.id : "");
+    setPhoneChanged(false);
+    setSharing(Boolean(draft?.share_contact));
+    setShowViber(Boolean(draft?.share_viber));
+    setFormRevision((revision) => revision + 1);
+    setUnsavedChanges(false);
+  }
+
+  const saveActions = <div className="settings-save">
+    {unsavedChanges && <button type="button" className="button button-secondary" onClick={resetProfile}>Discard edits</button>}
+    <button type="submit" className="button button-primary">{pending ? "Saving…" : "Save profile"}</button>
+  </div>;
 
   return (
     <div className="workspace-settings">
@@ -90,13 +115,17 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
         event.currentTarget.querySelector<HTMLButtonElement>(`#settings-${id}`)?.focus();
       }}>
         {tabs.map(([id, label]) => (
-          <button key={id} type="button" role="tab" id={`settings-${id}`} aria-selected={tab === id} aria-controls={`settings-panel-${id}`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>
+          <button key={id} type="button" role="tab" id={`settings-${id}`} aria-selected={tab === id} aria-controls={`settings-panel-${id}`} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)} aria-label={label}>
+            <span className="settings-wide-label">{label}</span>
+            <span className="settings-short-label">{id === "account" ? "Account" : id === "report" ? "Report" : "Profile"}</span>
+          </button>
         ))}
       </div>
       <section hidden={tab !== "profile"} className="panel stack" role="tabpanel" id="settings-panel-profile" aria-labelledby="settings-profile">
-        <h2 className="workspace-section-title" tabIndex={-1} data-page-title="">Profile</h2>
+        <h2 className="workspace-section-title" tabIndex={-1} data-page-title=""><UserRound size={19} aria-hidden />{agency ? "Agency profile" : "Profile"}</h2>
+        {!locations && (agency || draft) && <p role="alert">Locations couldn’t load. Saved locations will be kept. <button type="button" className="text-link" disabled={pending || unsavedChanges} onClick={() => window.location.reload()}>Retry</button></p>}
         {agency ? (
-          <form key={onboarding?.agency_name} className="stack" onSubmit={(event) => {
+          <form key={formRevision} className="stack" onChange={() => setUnsavedChanges(true)} onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
             void act(async () => {
@@ -105,11 +134,14 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
                 agency_description: data.get("agency_description"),
                 agency_website: data.get("agency_website") || "",
                 agency_contact_phone: data.get("agency_contact_phone") || "",
-                agency_city: data.get("agency_city") || null,
-                agency_area: data.get("agency_area") || null,
+                ...(locations && agencyCity !== (onboarding?.agency_city ?? "") ? { agency_city: agencyCity || null } : {}),
+                ...(locations && (data.has("agency_area") || agencyCity !== (onboarding?.agency_city ?? ""))
+                  ? { agency_area: data.get("agency_area") || null } : {}),
                 agency_consent: data.has("agency_consent"),
-              });
+              }, "PUT", account.email);
               setOnboarding(saved);
+              setUnsavedChanges(false);
+              setFormRevision((value) => value + 1);
               setAgencyCity(saved.agency_city ?? "");
               return "Agency profile saved.";
             });
@@ -118,17 +150,20 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
               <label>Agency name<input name="agency_name" maxLength={120} required defaultValue={onboarding?.agency_name} /></label>
               <label>Description<textarea name="agency_description" rows={4} maxLength={500} defaultValue={onboarding?.agency_description} /></label>
               <label>Website<input name="agency_website" type="url" placeholder="https://" defaultValue={onboarding?.agency_website} /></label>
-              <label>WhatsApp<input name="agency_contact_phone" autoComplete="tel" defaultValue={onboarding?.agency_contact_phone} /></label>
+              <label>WhatsApp<input name="agency_contact_phone" type="tel" autoComplete="tel" defaultValue={onboarding?.agency_contact_phone} /></label>
+              <h3 className="settings-group"><MapPin size={18} aria-hidden />Location</h3>
               <label>City<select name="agency_city" value={agencyCity} onChange={(event) => setAgencyCity(event.target.value)} disabled={!locations}>
                 <option value="">Choose a city</option>
                 {agencyCities.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
               </select></label>
-              {agencyAreas.length > 0 && <label>Area<select name="agency_area" defaultValue={onboarding?.agency_area ?? ""}>
+              {agencyAreas.length > 0 && <label>Area<select key={agencyCity} name="agency_area" defaultValue={agencyCity === onboarding?.agency_city ? onboarding.agency_area ?? "" : ""}>
                 <option value="">Optional</option>
+                {onboarding?.agency_area && agencyCity === onboarding.agency_city && !agencyAreas.some(({ id }) => id === onboarding.agency_area) &&
+                  <option value={onboarding.agency_area}>Previously selected area</option>}
                 {agencyAreas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
               </select></label>}
               <label className="checkbox-label"><input type="checkbox" name="agency_consent" defaultChecked={onboarding?.agency_consent} /><span>I agree to publish the agency listing once it is eligible.</span></label>
-              <button className="button button-primary">Save profile</button>
+              {saveActions}
             </fieldset>
           </form>
         ) : draft ? (
@@ -144,20 +179,25 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
                 display_name: data.get("display_name"),
                 introduction: data.get("introduction"),
                 gender: data.get("gender"),
-                show_age: data.has("show_age"),
+                ...(data.has("show_age") !== Boolean(draft.show_age) ? { show_age: data.has("show_age") } : {}),
+                ...(!phoneChanged && sharing !== Boolean(draft.share_contact) ? { share_contact: sharing } : {}),
+                ...(!phoneChanged && showViber !== Boolean(draft.share_viber) ? { share_viber: showViber } : {}),
                 ...(phone !== (draft.contact_phone ?? "") ? {
                   contact_phone: phone,
                   ...(!city && onboarding?.country ? { phone_country: onboarding.country } : {}),
                 } : {}),
                 ...(city !== null && city !== (draft.city ?? "") ? { city: city || null } : {}),
                 ...(areaChanged ? { area: area || null } : {}),
-              }, "PUT");
+              }, "PUT", account.email);
               const savedArea = locations?.areas.find((item) => item.id === saved.area);
               if (city !== null && city !== (draft.city ?? "")) {
                 const nextMarket = locations?.cities.find(({ id }) => id === saved.city)?.country;
                 setOnboarding(onboarding?.kind === "individual" && onboarding.selected_plan?.country !== nextMarket ? { ...onboarding, selected_plan: null } : onboarding);
               }
               setDraft(saved);
+              setSharing(Boolean(saved.share_contact));
+              setShowViber(Boolean(saved.share_viber));
+              setPhoneChanged(false);
               setSelectedCity(saved.city ?? "");
               setSelectedNeighbourhood(savedArea?.parent ?? savedArea?.id ?? "");
               setSelectedLocalArea(savedArea?.parent ? savedArea.id : "");
@@ -167,15 +207,14 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
             });
           }}>
             <fieldset className="stack" disabled={pending}>
-              {draft.moderation_status === "approved" && <p>Saving your name, introduction, gender or location sends the listing back for review.</p>}
+              {["approved", "pending"].includes(draft.moderation_status) && <p className="settings-hint">Changes to your text, location or contact details return your listing to draft for review.</p>}
               <label>Display name<input name="display_name" maxLength={60} defaultValue={draft.display_name} /></label>
               <label>Introduction<textarea name="introduction" rows={4} maxLength={500} defaultValue={draft.introduction} /></label>
               <label>Gender<select name="gender" defaultValue={draft.gender ?? ""}>
                 <option value="">Prefer not to say</option>
                 {Object.entries(genders).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select></label>
-              <label className="checkbox-label"><input type="checkbox" name="show_age" defaultChecked={draft.show_age} /><span>Show my age on the listing.</span></label>
-              <label>WhatsApp<input name="contact_phone" autoComplete="tel" defaultValue={draft.contact_phone} /></label>
+              <h3 className="settings-group"><MapPin size={18} aria-hidden />Location</h3>
               <label>City<select name="city" value={selectedCity} onChange={(event) => { setSelectedCity(event.target.value); setSelectedNeighbourhood(""); setSelectedLocalArea(""); }} disabled={!locations}>
                 <option value="">Choose a city</option>
                 {draft.city && !profileCities.some((city) => city.id === draft.city) && <option value={draft.city}>Previously selected city</option>}
@@ -189,27 +228,62 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
                 <option value="">Optional</option>
                 {localAreas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}
               </select></label>}
-              <button className="button button-primary">Save profile</button>
+              <h3 className="settings-group"><ShieldCheck size={18} aria-hidden />Contact and privacy</h3>
+              <label>WhatsApp<input name="contact_phone" type="tel" autoComplete="tel" defaultValue={draft.contact_phone}
+                onChange={(event) => {
+                  const changed = event.target.value.trim() !== (draft.contact_phone ?? "");
+                  setPhoneChanged(changed);
+                  if (changed) { setSharing(false); setShowViber(false); }
+                  else { setSharing(Boolean(draft.share_contact)); setShowViber(Boolean(draft.share_viber)); }
+                }} /></label>
+              {phoneChanged && <p className="settings-hint">Save your new number before choosing whether to share it.</p>}
+              <label className="settings-switch"><span>Show my age on the listing</span><input type="checkbox" name="show_age" defaultChecked={draft.show_age} /></label>
+              {(draft.contact_phone || phoneChanged) && <label className="settings-switch"><span>Show calls and WhatsApp</span>
+                <input type="checkbox" checked={sharing} disabled={phoneChanged || (!sharing && !selectedCity)} onChange={(event) => {
+                  setSharing(event.target.checked);
+                  if (!event.target.checked) setShowViber(false);
+                }} /></label>}
+              {sharing && <label className="settings-switch"><span>Show Viber Business</span>
+                <input type="checkbox" checked={showViber} onChange={(event) => setShowViber(event.target.checked)} /></label>}
+              {saveActions}
             </fieldset>
           </form>
         ) : account.profile_in_trash ? <p>Your profile is in Trash. <Link className="text-link" href="/contact">Contact support</Link> to request a restore.</p>
           : <Link className="button button-primary" href="/onboarding">Create listing</Link>}
+        {!agency && draft && !unsavedChanges && <div className="account-rows">
+          <Link href="/onboarding?edit=details">About you and services<ChevronRight size={17} aria-hidden /></Link>
+          <Link href="/onboarding?edit=media">Media and publication<ChevronRight size={17} aria-hidden /></Link>
+        </div>}
       </section>
-      {tab === "account" && <section className="panel stack" role="tabpanel" id="settings-panel-account" aria-labelledby="settings-account">
-        <h2 className="workspace-section-title">Manage account</h2>
-        <p>{account.email}</p>
-        <p>{account.email_verified_at ? "Email confirmed." : "Email confirmation is still required."}</p>
-        <div className="hero-actions">
-          {!account.email_verified_at && <button type="button" className="button button-secondary" disabled={pending} onClick={() => void act(async () => {
-            await write("auth/verify/resend/");
-            return "Verification link requested. Check your email.";
-          })}>Resend confirmation</button>}
-          <Link className="button button-secondary" href="/auth/forgot-password">Change password</Link>
+      {tab === "account" && <section className="settings-account-panel" role="tabpanel" id="settings-panel-account" aria-labelledby="settings-account">
+        <div className="panel stack account-security">
+          <h2 className="workspace-section-title">Manage account</h2>
+          <div className="settings-identity">
+            <span aria-hidden>{account.email.slice(0, 1).toUpperCase()}</span>
+            <div><p>{account.email}</p><small data-confirmed={Boolean(account.email_verified_at)}>{account.email_verified_at ? <CircleCheck size={15} aria-hidden /> : <Mail size={15} aria-hidden />}{account.email_verified_at ? "Email confirmed" : "Confirmation required"}</small></div>
+          </div>
+          <div className="account-rows">
+            {!account.email_verified_at && <button type="button" disabled={pending} onClick={() => void act(async () => {
+              await write("auth/verify/resend/", {}, "POST", account.email);
+              return "Verification link requested. Check your email.";
+            })}><Mail size={19} aria-hidden />Resend confirmation</button>}
+            <Link href="/auth/forgot-password"><KeyRound size={19} aria-hidden />Change password<ChevronRight size={17} aria-hidden /></Link>
+          </div>
         </div>
-        <div className="hero-actions">
-          {!agency && draft && <button type="button" className="button button-secondary danger" aria-haspopup="dialog" disabled={pending} onClick={() => confirmDeletion("profile")}>Delete profile</button>}
-          <button type="button" className="button button-secondary danger" aria-haspopup="dialog" disabled={pending} onClick={() => confirmDeletion("account")}>Delete account</button>
-        </div>
+        <details className="panel account-recovery">
+          <summary><Trash2 size={18} aria-hidden />Deletion and recovery<ChevronRight size={17} aria-hidden /></summary>
+          <p className="settings-hint">Items in Trash are hidden immediately. You have 30 days to request a restore.</p>
+          <div className="account-rows">
+            {!agency && draft && <button type="button" className="danger" aria-haspopup="dialog" disabled={pending || unsavedChanges} onClick={() => confirmDeletion("profile")}>
+              <Trash2 size={19} aria-hidden />Delete profile<ChevronRight size={17} aria-hidden />
+            </button>}
+            <button type="button" className="danger" aria-haspopup="dialog" disabled={pending || unsavedChanges} onClick={() => confirmDeletion("account")}>
+              <UserRoundMinus size={19} aria-hidden />Delete account<ChevronRight size={17} aria-hidden />
+            </button>
+          </div>
+        </details>
+        {unsavedChanges && <p className="settings-hint">Save or discard your profile edits before signing out or deleting anything.</p>}
+        <button type="button" className="settings-signout" disabled={pending || unsavedChanges} onClick={signOut}><LogOut size={19} aria-hidden />Sign out</button>
         <dialog className="agency-dialog listing-visibility-dialog" ref={deletionDialog} aria-labelledby="settings-delete-title"
           onCancel={(event) => { if (deletionPending) event.preventDefault(); }}>
           <form onSubmit={(event) => {
@@ -234,12 +308,12 @@ export function DashboardSettings({ account, onAccountChange, draft, setDraft, l
           </form>
         </dialog>
       </section>}
-      {tab === "report" && <ReportAbuse />}
+      {tab === "report" && <ReportAbuse accountEmail={account.email} />}
     </div>
   );
 }
 
-function ReportAbuse() {
+function ReportAbuse({ accountEmail }: { accountEmail: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
@@ -254,7 +328,7 @@ function ReportAbuse() {
           setError("");
           try {
             const id = await resolvePublicProfileLink(String(data.get("profile") ?? ""));
-            await write(`profiles/${id}/report/`, { reason: data.get("reason"), details: data.get("details") ?? "" });
+            await write(`profiles/${id}/report/`, { reason: data.get("reason"), details: data.get("details") ?? "" }, "POST", accountEmail);
             setSent(true);
           } catch (failure) {
             setError(errorMessage(failure));

@@ -157,6 +157,7 @@ class Command(BaseCommand):
                         and market in fx
                         and not created
                         and not local_rate.published
+                        and not local_rate.archived
                     ):
                         local_rate.amount = local_amount
                         local_rate.save(update_fields=["amount"])

@@ -1,0 +1,194 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block responsive %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'owner/settings.css' %}?v=3">
+  {% if section == "appearance" %}<script defer src="{% static 'owner/settings-preview.js' %}"></script>{% endif %}
+{% endblock %}
+{% block breadcrumbs %}<nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › Settings › {{ label }}</div></nav>{% endblock %}
+{% block content %}
+<div class="settings-workspace">
+  <nav class="settings-menu" aria-label="Settings sections">
+    <ul class="menu">
+      {% for key,info in sections %}
+        <li><a href="{% url 'admin:settings-section' key %}" {% if key == section %}aria-current="page"{% endif %}>
+          {% include "admin/settings_icon.html" with icon=key only %}{{ info.0 }}
+        </a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+
+  <section class="settings-panel" aria-labelledby="section-title">
+    <header class="settings-heading"><h2 id="section-title">{{ label }}</h2></header>
+    {% if section == "appearance" %}
+      <form method="post" enctype="multipart/form-data" id="appearance-form">
+        {% csrf_token %}{{ form.non_field_errors }}
+        <div class="appearance-layout">
+          <fieldset class="settings-group identity-fields">
+            <legend>Name and description</legend>
+            <div class="settings-columns">
+              <div>{{ form.brand_name.as_field_group }}</div>
+              <div>{{ form.short_name.as_field_group }}</div>
+            </div>
+            <div>{{ form.tagline.as_field_group }}</div>
+            <div>{{ form.description.as_field_group }}</div>
+          </fieldset>
+
+          <aside class="brand-preview" aria-labelledby="preview-title" data-brand-name="{{ brand_name }}">
+            <h3 id="preview-title">Brand preview</h3>
+            <div class="preview-browser">
+              <div class="preview-tab">
+                <span class="preview-mark" data-asset="favicon">
+                  <img {% if record.favicon %}src="{% url 'admin:settings-asset' 'favicon' %}"{% else %}hidden{% endif %} alt="">
+                  <span {% if record.favicon %}hidden{% endif %}>{% include "admin/settings_icon.html" with icon="globe" only %}</span>
+                </span>
+                <span data-preview="brand_name">{{ brand_name }}</span>
+              </div>
+              <div class="preview-page">
+                <div class="preview-brand">
+                  <span class="preview-mark" data-asset="logo">
+                    <img {% if record.logo %}src="{% url 'admin:settings-asset' 'logo' %}"{% else %}hidden{% endif %} alt="">
+                    <span {% if record.logo %}hidden{% endif %}>{% include "admin/settings_icon.html" with icon="location" only %}</span>
+                  </span>
+                  <span data-preview="brand_name">{{ brand_name }}</span>
+                </div>
+                <strong data-preview="tagline">{{ record.tagline|default:form.tagline.field.widget.attrs.placeholder }}</strong>
+                <p data-preview="description">{{ record.description|default:form.description.field.widget.attrs.placeholder }}</p>
+              </div>
+            </div>
+            <div class="preview-app">
+              <span class="preview-mark" data-asset="app_icon">
+                <img {% if record.app_icon %}src="{% url 'admin:settings-asset' 'app_icon' %}"{% else %}hidden{% endif %} alt="">
+                <span {% if record.app_icon %}hidden{% endif %}>{% include "admin/settings_icon.html" with icon="location" only %}</span>
+              </span>
+              <div><small>Installed app</small><span data-preview="short_name">{% if record.short_name %}{{ record.short_name }}{% elif record.brand_name %}{{ record.brand_name|slice:":16" }}{% else %}{{ form.short_name.field.widget.attrs.placeholder }}{% endif %}</span></div>
+            </div>
+            {% if deployment_url %}<div class="preview-url">{{ deployment_url }}</div>{% endif %}
+          </aside>
+
+          <fieldset class="settings-group" aria-describedby="color-help">
+            <legend>Colors</legend>
+            <p class="settings-hint" id="color-help">Use six-digit hex codes. Clear a color to restore its default.</p>
+            <div class="settings-columns">
+              <div class="color-field">
+                {{ form.primary_color.label_tag }}{{ form.primary_color.errors }}
+                <div class="color-value"><i data-color="primary_color" aria-hidden="true"></i>{{ form.primary_color }}</div>
+              </div>
+              <div class="color-field">
+                {{ form.dark_accent.label_tag }}{{ form.dark_accent.errors }}
+                <div class="color-value"><i data-color="dark_accent" aria-hidden="true"></i>{{ form.dark_accent }}</div>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="settings-group" aria-describedby="asset-help">
+            <legend>Logos and icons</legend>
+            <p class="settings-hint" id="asset-help">PNG, JPEG or WebP, up to 2 MB each.</p>
+            <div class="asset-field">
+              {{ form.logo.label_tag }}{{ form.logo.errors }}{{ form.logo }}
+              {% if record.logo %}<div class="check-line">{{ form.remove_logo }}{{ form.remove_logo.label_tag }}</div>{% endif %}
+            </div>
+            <div class="asset-field">
+              {{ form.favicon.label_tag }}{{ form.favicon.errors }}{{ form.favicon }}
+              {% if record.favicon %}<div class="check-line">{{ form.remove_favicon }}{{ form.remove_favicon.label_tag }}</div>{% endif %}
+            </div>
+            <div class="asset-field">
+              {{ form.app_icon.label_tag }}{{ form.app_icon.errors }}{{ form.app_icon }}
+              <p class="settings-hint" id="{{ form.app_icon.auto_id }}_helptext">Square image, at least 512 × 512 pixels.</p>
+              {% if record.app_icon %}<div class="check-line">{{ form.remove_app_icon }}{{ form.remove_app_icon.label_tag }}</div>{% endif %}
+            </div>
+          </fieldset>
+          <fieldset class="settings-group">
+            <legend>Operator</legend>
+            <div>{{ form.operator_name.as_field_group }}</div>
+            <div>{{ form.privacy_email.as_field_group }}</div>
+          </fieldset>
+        </div>
+        <footer><button class="btn" type="submit">Save appearance</button></footer>
+      </form>
+
+    {% elif section == "messaging" or section == "measurement" %}
+      {% if feedback %}<p class="settings-feedback" role="status">{{ feedback }}</p>{% endif %}
+      <form method="post">
+        {% csrf_token %}{{ form.non_field_errors }}
+        {% if section == "messaging" %}
+          <fieldset class="settings-group"><legend>Transactional email</legend>
+            <p class="settings-detail">{{ from_email }} · {% if smtp %}SMTP via {{ smtp }}{% else %}Local console delivery{% endif %}</p>
+            <div class="settings-columns">
+              <div>{{ form.sender_name.as_field_group }}</div>
+              <div>{{ form.support_email.as_field_group }}</div>
+            </div>
+            <button type="submit" form="connection-test" class="btn secondary" name="check" value="smtp">Test SMTP connection</button>
+          </fieldset>
+          <fieldset class="settings-group"><legend>WhatsApp Business</legend>
+            <p class="settings-detail">{{ wa_credentials|yesno:"Server token configured,Awaiting server token" }}</p>
+            <div>{{ form.whatsapp_phone_id.as_field_group }}</div>
+            <button type="submit" form="connection-test" class="btn secondary" name="check" value="whatsapp">Verify saved phone ID</button>
+            <p class="settings-hint">Outbound messages are disabled. <a href="https://business.whatsapp.com/policy">Messaging policy</a></p>
+          </fieldset>
+        {% else %}
+          <fieldset class="settings-group"><legend>Google Analytics</legend>
+            <p class="settings-detail">{{ ga_credentials|yesno:"Reporting token configured,Awaiting read-only OAuth token" }}</p>
+            <div>{{ form.analytics_property.as_field_group }}</div>
+            <div class="setting-tools">
+              <button type="submit" form="connection-test" class="btn secondary" name="check" value="analytics">Load seven-day report</button>
+              {% if record.analytics_property %}<a href="https://analytics.google.com/analytics/web/#/p{{ record.analytics_property }}/reports/intelligenthome">Open property</a>{% endif %}
+            </div>
+          </fieldset>
+          <fieldset class="settings-group"><legend>Google Tag Manager</legend>
+            <div>{{ form.container.as_field_group }}</div>
+            <div class="check-line">{{ form.tracking_enabled }}{{ form.tracking_enabled.label_tag }}</div>
+            <p class="settings-hint" id="{{ form.tracking_enabled.auto_id }}_helptext">Use the <code>directory_page_view</code> event for opted-in visits to Home, Pricing and Guides.</p>
+          </fieldset>
+          <fieldset class="settings-group"><legend>Search Console</legend>
+            <div>{{ form.verification.as_field_group }}</div>
+            <div class="setting-tools"><a href="https://search.google.com/search-console">Verify site with Google</a></div>
+          </fieldset>
+        {% endif %}
+        <footer><button class="btn" type="submit">Save changes</button></footer>
+      </form>
+      <form id="connection-test" method="post">{% csrf_token %}</form>
+
+    {% elif section == "access" %}
+      <section class="settings-group">
+        <h3>Administrator invitations</h3>
+        <dl><dt>Permitted work domains</dt><dd>{{ domains|join:", "|default:"Set ADMIN_EMAIL_DOMAINS on the server to allow invitations." }}</dd>
+          {% if operator_addresses %}<dt>Approved by deployment</dt><dd>{{ operator_addresses|join:", " }}</dd>{% endif %}
+        </dl>
+        <form class="address-entry" method="post">
+          {% csrf_token %}<div>{{ address_form.email.as_field_group }}</div>
+          <button class="btn" type="submit" name="approve" value="1">Approve address</button>
+        </form>
+        <ul class="approved-addresses">
+          {% for address in addresses %}
+            <li><span>{{ address.email }}</span><form method="post">
+              {% csrf_token %}<button class="btn secondary" name="remove" value="{{ address.email }}" aria-label="Remove approval for {{ address.email }}">Remove approval</button>
+            </form></li>
+          {% empty %}
+            <li>No addresses approved here yet.</li>
+          {% endfor %}
+        </ul>
+        {% if addresses %}<p class="settings-hint">Removing approval cancels any outstanding invitation.</p>{% endif %}
+        <div class="setting-tools"><a href="{% url 'admin:invite-owner' %}">Invite administrator</a><a href="{% url 'admin:staff-directory' %}">Manage staff</a></div>
+      </section>
+      <section class="settings-group">
+        <h3>Member sign-in</h3>
+        <dl><dt>Email and password</dt><dd>Available</dd><dt>Google sign-in</dt><dd>{{ google|yesno:"Configured,Awaiting OAuth credentials" }}</dd></dl>
+      </section>
+
+    {% elif section == "payments" %}
+      <div class="settings-links">
+        <a href="{% url 'admin:billing' %}">Payment methods {% include "admin/settings_icon.html" with icon="next" only %}</a>
+        <a href="{% url 'admin:locations_country_changelist' %}">Markets {% include "admin/settings_icon.html" with icon="next" only %}</a>
+        <a href="{% url 'admin:subscriptions_membershipplan_changelist' %}">Plans and rates {% include "admin/settings_icon.html" with icon="next" only %}</a>
+      </div>
+    {% else %}
+      <div class="settings-links">
+        <a href="{% url 'admin:announcements_announcement_changelist' %}">Announcements {% include "admin/settings_icon.html" with icon="next" only %}</a>
+        <a href="{% url 'admin:profiles_contentreport_changelist' %}">Reports {% include "admin/settings_icon.html" with icon="next" only %}</a>
+        <a href="{% url 'admin:activity-log' %}">Activity logs {% include "admin/settings_icon.html" with icon="next" only %}</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

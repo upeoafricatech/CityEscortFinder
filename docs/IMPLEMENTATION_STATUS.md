@@ -1,5 +1,69 @@
 # Implementation status
 
+## Account access · one method at a time
+
+- Sign-in and registration open with Google when configured or with the last successful method on this browser. The switch replaces the active form, keeps the typed email and signup declarations, and clears the password when leaving the email form. Email access uses a solid primary button. Google’s standard button uses centered logo alignment. When Django reports that Google is unconfigured, the email form opens directly.
+- Both signup paths require separate age and terms confirmations. Switching methods does not grant consent. Browser storage holds only the method name for this preference, with support for the earlier Google flag. Closing an account clears the preference. The new flow supersedes the earlier simultaneous Google and email layout.
+- Rebuilt the local web service as `9dd265739c84`. The other six Compose services and the PostgreSQL and Redis mounts were unchanged. The local SQLite file hash was unchanged. Ruff, Django system and migration checks, OpenAPI validation, Compose configuration, TypeScript, ESLint and the production build passed. The isolated Django suite passed 103 tests with six warnings.
+- On the rebuilt stack, 49 Chromium tests passed, including consent across method changes, the remembered method, offline fallback, account recovery and the paid listing countdown. One disabled pricing preview test skipped. Three cases that create persistent accounts were excluded. Successful Google authentication used simulated provider responses.
+- The Google button rendered with the logo next to its label. The running API client matched the Compose configuration and the preparation request returned HTTP 200. In a fresh Chromium session Google still rejected the localhost:8080 origin with HTTP 403. Live account selection and sign-in remain unverified. No external settings were changed.
+
+## Mobile verification, paid listings and Google access
+
+- The mobile overview now shares desktop verification colors and edit-button styling. Verification rows have extra space, payment actions show the card icon, and the live listing link sits in the mobile card header. The four countdown units remain on one row at 320 px. Paid terms and timed owner overrides use their respective Django deadlines. Pausing visibility does not pause the term. An override without an end date shows an explanation instead of a timer.
+- Google appears above email when configured. Signup still requires independent age and terms declarations. The large standard Google Identity Services button uses FedCM for eligible returning users. Google controls account personalization. The browser stores a single preference flag after a successful Google exchange and clears it on successful email access or account deletion. No account identifier, email, photo or token is saved for the reminder.
+- The local web image is `3d75b2b6c04d`. TypeScript, lint on changed files, production build, Django system checks and both migration checks passed. No migrations ran. The six other containers and the PostgreSQL and Redis mounts remained unchanged. On the final image, 28 Chromium checks passed for account access, consent, method recall and removal, pricing, activation, verification, pause, renewal and expiry. Authenticated actions and membership states used test responses. The offline test initially failed during a network switch. After waiting for guest navigation to finish and the browser to report offline, it passed three consecutive runs, with only the static fallback cached.
+- Live Google sign-in remains blocked on localhost. The existing Django preparation endpoint responds, but Google rejects the origin for the configured web client. Check the authorized JavaScript origins before testing real account personalization. No external settings or credentials were changed. Real payments and physical-device testing remain outstanding.
+
+## Mobile directory · Phase 5 refinements
+
+- Overview uses a flat membership and account-check row with pricing icons, gold plan accents and mint for confirmed checks. The listing groups the price and duration, gives the primary action priority, and keeps media and settings together. Mobile account settings group identity and password controls, collapse deletion and recovery by default and place sign-out at the bottom.
+- Guests opening the dashboard go straight to [Sign in](http://localhost:8080/auth/login) after the member and console session checks. The mobile sign-in and registration pages share a plum background, account tabs, email fields and a Google button when configured. Google Identity Services loads automatically for sign-in and after both signup declarations for registration. Email submission does not require Google. Desktop keeps its account map.
+- Rebuilt the local web image `f44aeb00dca0` with cached dependencies. Only the web container changed. PostgreSQL and Redis mounts and the SQLite file hash were unchanged. TypeScript, ESLint, the Next.js production build, Django system checks, migration consistency and the PostgreSQL pending-migration check passed. No migrations were applied.
+- Chromium on localhost:8080 passed 47 cases. One disabled pricing preview case skipped and three cases that create accounts were excluded. Checks included guest routing, signup declarations, checkout selection, VIP and VVIP icons, account recovery, sign-out, responsive widths and offline fallback. Reviewed 320 and 390 px previews. Account writes and successful Google credential exchange used test responses.
+- The live Google button rendered and Django returned HTTP 200 for preparation. Google rejected the local origin for the configured client ID. Check the existing web client’s authorized JavaScript origins for `http://localhost` and `http://localhost:8080` before testing real sign-in. No credentials or provider settings were changed. Real sign-in, delivery, payments and physical-device checks remain outstanding.
+
+## Mobile directory · Phase 5
+
+- Signed-in members have one mobile tab bar for Overview, Listings, Membership, Billing and Settings. Desktop keeps its sidebar. The dashboard uses the configured brand and theme, safe-area spacing, visible pressed states and bottom sheets for mobile confirmations. Guests retain sign-in and password recovery.
+- Settings groups profile, location, contact sharing, privacy and account actions. Save and Discard stay accessible on phones. Unsaved profile edits survive dashboard tab changes and failed saves in memory. Listing previews respect the saved age and contact choices. Verification, publication consent, review and membership remain separate.
+- Dashboard writes check the current account and use same-origin CSRF protection. Agency settings and eligible upgrades use Django’s PUT endpoint. Location read failures allow a retry without clearing saved fields. The dashboard links to media, verification and the agency workspace. Members can manage receipts, billing preferences, inbox items and sign-out. Moving a profile to Trash and closing the account have separate confirmations.
+- Rebuilt `cityescortfinder-web:local` (image `58b377b1a604`) and replaced only the web service. The [dashboard](http://localhost:8080/dashboard) returned HTTP 200. The six other containers and the PostgreSQL and Redis volume mappings stayed unchanged. The local SQLite file hash also stayed unchanged. Django system checks, PostgreSQL migration checks and migration consistency passed. No migrations ran.
+- TypeScript, ESLint, the production build and Ruff on the new Django tests passed. Five isolated Django tests passed against an in-memory database, covering review invalidation and privacy, ownership, agency location and step retention, billing after profile removal, account deletion safeguards and listing-type locks.
+- On the rebuilt stack, 46 Chromium cases passed, including six new mobile dashboard cases. Coverage included navigation and Back, failed saves, session changes, agency edits, account actions, billing, inbox, offline privacy and responsive layout. Three account-creation cases were excluded and one disabled pricing preview case skipped. Browser writes used simulated responses. A separate 320 px test with a temporary agency price verified confirmation, the PUT payload, checkout link and agency workspace. No agency rate was published.
+- Remaining checks include authenticated writes against persistent PostgreSQL, real email delivery, live payment and agency upgrade completion, and physical iOS and Android keyboard and safe-area behavior. No persistent accounts or credentials were created.
+
+## Mobile directory · Phase 4
+
+- Email access opens directly. Google loads on request when configured, with separate age and terms confirmations for signup. Phone layouts omit the directory tabs, map and its catalogue request during account access. Desktop keeps the interactive map. Recovery and confirmation screens handle missing links and failed requests. Link tokens remain in the URL fragment until successful use.
+- Individual and agency setup retain the seven Django steps, selected plan and Save and exit flow. Mobile navigation includes step feedback, validation focus, a keyboard-aware action bar and retries for failed draft and location reads. New drafts start with publication and phone sharing off. Saved choices come from the profile, including Django’s reset of sharing for a changed number.
+- Onboarding and the dashboard share email resend and status refresh through the existing session, profile and verification endpoints. Refresh merges verification fields without replacing draft edits. Setup writes check for a changed account before sending. The dashboard separates email, adult age, identity, consent, review and membership. Staff retain control of age and identity checks. No document collection or offline storage was added.
+- Local Django and Compose API checks, migration consistency and pending-migration checks passed on SQLite and PostgreSQL. Direct Django checks covered consent combinations, missing token fields and anonymous access to onboarding and resend. No schema or data migration was run.
+- Strict TypeScript, ESLint and the local production build passed. All 14 targeted Chromium cases passed against that build. Coverage included email validation, Google availability and consent gating, recovery, draft retry, verification refresh, session changes, phone sharing, agency review submission, media and the desktop map. The production service worker cached only `/offline.html`. Offline verification, password reset, onboarding and dashboard navigation showed the static fallback.
+- Rebuilt the Compose web image `cityescortfinder-web:local` (image ID `0edc18271bc9`) using the cached dependency layer. Recreated only the web service. All six other container IDs and the PostgreSQL and Redis volume mappings were unchanged. Phase 4 is available at [localhost:8080](http://localhost:8080/onboarding).
+- On the rebuilt stack, 40 Chromium cases passed, including two dashboard checks rerun after scoping their assertions to the membership, verification and account sections. Account and upload writes used isolated responses. Excluded three cases that create accounts. One seeded pricing preview case skipped because preview is disabled. A separate read-only mobile check confirmed that the published VIP 15-day KES 1,950 quote persisted from checkout through signup and sign-in. Django checks and PostgreSQL migration checks passed. Guest reads of the private profile and onboarding endpoints returned HTTP 403.
+- Remaining checks include real account creation and sign-in, Google provider completion, email delivery and link redemption, authenticated saves against PostgreSQL, staff verification decisions and physical iOS and Android keyboards. No accounts or credentials were created.
+
+## Mobile directory · Phase 3
+
+- Profile details now lead with approved photos on phones. The mobile toolbar keeps sharing and reporting in reach. Contact shortcuts use only fields from Django’s public response. The introduction expands in place and the existing review and report forms retain their session and CSRF checks.
+- The gallery supports swipe, thumbnails, keyboard controls, full-screen viewing, zoom and browser Back. Photos use same-origin unoptimized routes. Profile and directory video players share inline playback, exclusive playback, visibility handling and retry feedback.
+- Django searches published agencies by name and city and published clips by title, display name and city. The video feed returns the approved main photo ID when available. The agency detail route uses the existing eligible roster with its capacity and consent checks. Directory searches keep their query across pagination.
+- The existing local PostgreSQL database was backed up and migrated through `accounts.0011_brand_identity`. No new schema migration was required. This database already had four enabled markets. The separate SQLite preview still has four closed markets. No release settings were changed.
+- Local Compose uses the existing `cityescortsfinder` project on loopback port 8080. The API, web, nginx, Redis and PostgreSQL services serve this preview. The worker, scheduler and separate white-label QA project were left stopped. Preserve the Redis volume mapping in `compose.override.yml` and review the older volume separately before any cleanup.
+- Verification passed for 98 Django tests on SQLite, Django checks, migration consistency, strict TypeScript, ESLint, host and Docker production builds, and the PostgreSQL migration check. Eight targeted Chromium checks passed against Compose. All three final media cases passed on the rebuilt web service, including the existing PostgreSQL gallery, touch swipe, keyboard, zoom, browser Back and opening the report dialog without submitting.
+- The local PostgreSQL catalogue had no public videos or agencies. Used isolated test responses, city images and a generated test clip for populated agency and video layouts, links, playback, offscreen pause and failure recovery. Checked 320, 390, 736 and 1280 px. Physical iOS and Android testing and playback with live approved clips remain outstanding.
+
+## Mobile directory · Phases 1 and 2
+
+- Applied the existing migrations to the local SQLite database after an integrity-checked backup. Ran the additive location seed. The local catalogue has four closed markets, 88 cities and 277 areas. No release or publication settings changed.
+- Below 840 CSS pixels, the public shell uses Explore, Videos, Agencies and Account tabs, safe-area spacing, a compact menu and optional device theme. Tab positions and public search URLs stay in memory. Checkout and onboarding keep their focused layouts.
+- Home, Locations and Browse share the Django location catalogue. City shortcuts, neighbourhood search, dependent location fields, age validation, tier selection and removable filters use existing server-side directory reads. Closed markets, no results and connection failures have distinct states. Cards retain unoptimized Django media URLs.
+- Local Django checks, migration consistency and all 98 API tests passed. Frontend lint, strict TypeScript and production build passed. The local production Chromium run passed 31 of 32 cases including offline-cache isolation. The remaining pricing case passed on rerun after aligning its outdated FAQ assertion with the existing checkout copy. No billing behaviour changed.
+- Simulated catalogue and profile service failures recovered with Retry on Home, Browse and Locations. Checked card dimensions, badges and long names with browser-only fixtures at 320, 390 and 736 px. No fixture profiles were published.
+- The local web server used port 3001 because 3000 was occupied. For that port start Django with `APP_BASE_URL=http://localhost:3001` and `CSRF_TRUSTED_ORIGINS=http://localhost:3001,http://127.0.0.1:3001`. These were process settings only.
+- Remaining verification covers physical iOS and Android keyboards, installed-mode safe areas and gestures, and approved media in an eligible market. Local verification used SQLite and Chromium, without a PostgreSQL deployment or a live payment.
+
 The [29 November 2026 first-commit audit](PROJECT_AUDIT.md) documents the current design, local verification, and launch gates.
 
 ## Follow-up audit · first implementation slice
@@ -298,7 +362,7 @@ Lead with console UI and implement the corresponding Django workflow one area at
 
 - [x] **Reports.** Design the queue and report detail first, then wire triage, disposition and an audit trail. Verify that staff can review a report and find the outcome later in the local console.
 - [ ] **Accounts, Onboarding and Permissions.** Design the staff review screens for verification and account flags. Define staff roles and permission boundaries in parallel. Keep verification evidence scoped to authorized reviewers.
-- [ ] **Release checks, in parallel.** Resolve Announcements migration drift and align the seven-day Regular pricing test with the approved rate. Rerun the full API suite and migration checks.
+- [x] **Local release checks.** Announcements migrations and the seven-day Regular pricing assertions agree with the application. The Django suite and migration consistency check pass locally.
 
 **Next**
 
@@ -563,3 +627,89 @@ The first main-branch run after the console and Billing changes passed the backe
 Production Compose renders with staging placeholders. The production Django URL configuration and public Nginx proxy still exclude the development owner console. Before opening a market, complete private staff access with MFA and scoped roles, rehearse age and identity review and media moderation, and verify production sign-in, email, media handling, backup restore and rollback on private staging.
 
 Confirm the first market and its collection method. A manual Till launch requires an approved merchant account and a staging rehearsal from payment reconciliation through receipt, renewal and publication. Daraja remains sandbox-only. South African checkout is unavailable pending provider approval and local review. Video uploads remain disabled in production.
+
+## Owner console · Overview subscription mix
+
+Invite owner uses the console pink with white text and distinct hover, pressed, and keyboard focus states. The Overview donut uses current active subscription terms for the selected market, grouped by plan. Counts and percentages exclude pending, scheduled, and ended terms. The date range still controls the period reports, while the donut shows active terms now.
+
+All 86 Django tests and migration consistency checks passed. Signed-in Edge verified the Invite owner colours in both themes, hover, the mobile link, and populated and empty market charts with isolated records.
+
+## Owner console · Plans and timed pricing
+
+Plans has a Catalogue and a reversible Trash. The editor uses separate sections for plan copy and editable feature bullets, display and publication, and a scheduled offer. The country-rate table keeps editable prices and publication controls alongside a reversible In trash checkbox. Existing rates retain their country and duration. A published, available plan appears in the shared Pricing, onboarding, member dashboard, and checkout catalogues for its audience and open markets.
+
+A plan supports one scheduled percentage offer across its eligible rates. The Pricing page alone shows the offer announcement and countdown. The catalog and payment flows use the same server-side price calculation, and the public card returns to the regular price when the timer expires. Staff can verify an already submitted Till payment at its recorded amount even after a price edit or move to Trash. Paid receipts and subscription terms remain recorded.
+
+Local PostgreSQL applied the plan migrations. All 87 Django tests passed along with schema and migration consistency, Ruff, frontend lint, TypeScript, and the web build. An isolated signed-in Edge check verified the plan editor, features and accent, public countdown and expiry, onboarding and checkout price, and plan trash and restore.
+
+The full 28-test Playwright suite also passed against a freshly migrated and seeded local PostgreSQL stack.
+
+The Scheduled offer editor shares the Overview date-range calendar and accepts future dates. Start and end times remain separate and the form shows the scheduling timezone. The signed-in Edge check saved and reopened a future range spanning two months, cleared it at 390 px in dark mode, and verified that the Overview range still filters the dashboard. All 87 Django tests passed. No new migration was required.
+
+The Plans editor pairs the offer controls with a live Pricing banner preview on desktop and stacks them on narrow screens. The preview shows the title, discount and scheduled end. Signed-in Edge verified the desktop light and mobile dark layouts, the calendar at 320 px, new and existing forms, Save and Cancel, and the native date fields with JavaScript disabled. The design is running locally for review. All 87 Django tests, Django system checks and migration consistency checks passed.
+
+The Pricing preview now uses an editable country rate to show the regular and discounted prices, and flags incomplete or ended windows and publication blockers. Clicking either time field opens its native picker in Edge, with direct keyboard entry still available. An isolated browser run checked live price edits, invalid and expired windows, and Save and reload against Django’s price calculation.
+
+Plans now has All plans, Published, Draft and Trash filters, eligible country-rate counts, individually editable features, and explicit Save draft and Publish actions. A signed-in local Edge rehearsal added and removed a feature, saved a draft, published a scheduled 25% offer, and verified KES 500 before the window and KES 375 during it on Pricing, onboarding and checkout. At expiry the open Pricing page removed the banner and restored KES 500. Reopening onboarding and checkout showed KES 500. Desktop and mobile checks also covered adding a country rate and cancelling the edit.
+
+The local catalogue publishes Regular, VIP and VVIP with 12 eligible rates each. Agency Diamond is a draft. Development uses published pricing by default, with an explicit draft-preview setting for test fixtures. Edge verified the three public cards and their checkout pages. In the editor, Scheduled offer starts collapsed at zero discount and expands for a configured discount or validation errors. An isolated signed-in browser check covered keyboard expansion, validation, saving, reopening and clearing dates on mobile. All 87 Django tests passed.
+
+## Launch usability and Kenya bank collection
+
+The homepage now has a visible **List your profile** action on mobile and desktop. It opens onboarding, where new members can create an account and returning members can resume a private draft.
+
+```mermaid
+flowchart LR
+    Signup["List your profile"] --> Draft["Free private draft"]
+    Draft --> Pay["Member submits payment code"]
+    Pay --> Queue["Staff match posted credit"]
+    Queue --> Term["Receipt and active membership"]
+    Draft --> Review["Staff review listing and main photo"]
+    Term --> Gate{"All publication checks passed?"}
+    Review --> Gate
+    Gate -->|Yes| Live["Live in an open market"]
+    Gate -->|No| Private["Private with the outstanding check shown"]
+```
+
+| Launch decision | What a user or operator must be able to do | Evidence still needed |
+| --- | --- | --- |
+| Invite adults to create private drafts | Register on a phone, receive the verification email, resume a saved draft, recover access and contact support. | Deliver and redeem both email links through the deployed mail system. Exercise support, private staff access with MFA, private media access and backup recovery on staging. |
+| Accept the first Kenya listing payment | See the exact plan, duration, amount and bank-issued destination, then track the transaction under Billing until a receipt is issued. | Obtain Absa merchant approval for the directory, verify the issued PayBill and account, and rehearse a posted credit with the bank and the staff member responsible for reconciliation. |
+| Publish the first paid listing | Staff can distinguish an unmatched payment, an outstanding photo review and a listing eligible to go live. | Complete first-market release review and an on-duty moderation, reporting, expiry and rollback rehearsal on the private staging deployment. |
+| Automate bank reconciliation | Match a posted credit once and send ambiguous matches to staff. | Obtain the provisioned Absa product specification, sandbox access, authentication details and sample events or statements, including reversals. |
+
+Owner Billing supports two independent offline Kenya payment destinations. The bank PayBill configuration starts disabled, preserves leading zeroes, and records configuration changes in the owner audit log. Checkout validates the selected destination and current quote. A submitted reference is visible to the member after refresh and to staff in the payment queue. Confirmation against the bank statement issues the receipt and extends the membership from the end of the current term. Media and market eligibility continue to govern directory visibility.
+
+Absa offers separate [account-reporting channels](https://www.absabank.co.ke/corporate-and-investment/transactional-solutions/channels/) and [merchant card acceptance](https://www.absabank.co.ke/business/absa-e-commerce-solutions/). An automatic Absa feed awaits provisioning. PayPal is identified as restricted in owner Billing because its policy covers services that facilitate meetings for sexually oriented activities. [PayPal merchant policy](https://www.paypal.com/us/cshelp/article/what-is-paypal%E2%80%99s-policy-on-transactions-that-involve-sexually-oriented-goods-and-services-help384)
+
+Local verification on 9 December 2026 passed all 88 Django tests, system and migration checks, Ruff, frontend lint, TypeScript and the web build. A disposable PostgreSQL browser rehearsal saved the destination as an owner, submitted a KES 500 code at mobile checkout, reloaded member Billing, confirmed the payment via the staff action and downloaded the matching PDF receipt. Django tests also checked early renewal, stale quotes, cross-market exclusion and duplicate codes. Edge checked homepage signup at 320 and 1440 px, private draft persistence, staff routing, payment versus photo moderation, notifications and offline privacy. The first mobile navigation and registration checks timed out during concurrent builds and passed on rerun. Measure response times under expected launch traffic on staging. The development PayBill remains disabled pending the actual bank destination.
+
+## Owner console activity logs · 10 December 2026
+
+Operations → Activity logs is read-only and requires an authorized owner-console session. Search by account email, listing name, record ID or request ID. The actor is the account that performed the action. Searching an account also returns changes explicitly associated with it. Times and date filters use UTC. Inspect shows changed field names, the operation, and related request events with HTTP status and elapsed time. The ledger uses indexed identifiers and cursor pagination.
+
+Database triggers record committed inserts, updates and deletions across directory business tables, group assignments and model relationships, including bulk writes and scheduled jobs. Routine activity timestamps and scheduler bookkeeping are excluded. Protected screen accesses and business requests are recorded separately. Public browsing, sessions, health probes and assets are excluded. Existing Django admin history is imported at installation. Older member and background changes cannot be reconstructed. Actor emails are resolved from current accounts. The ledger stores identifiers and field names, excluding submitted content, credential values and payment codes. New business tables and SQLite table rebuilds must maintain trigger coverage. A regression test checks coverage.
+
+M-Pesa checkout accepts the transaction code for enabled Till and bank PayBill methods. Reopening checkout for the selected rate restores the pending code. A member can correct their own code until confirmation. Staff confirmation and corrections use the same account lock. A confirmed receipt remains final.
+
+All 91 Django tests passed, with clean system and migration consistency checks, Ruff, frontend lint, TypeScript and a built web image. Isolated PostgreSQL and Edge checks covered owner setup, member submission, reload, correction, staff confirmation, PDF receipt, account search and request drill-down. The desktop table and narrow-screen activity feed were checked in light and dark themes. A database rehearsal verified that scheduled bulk expiry carries the job identity and a rolled-back change leaves no audit event.
+
+Before production, agree the audit retention period and backup access with the operator, and measure event volume and query latency on staging. Private staff access with MFA, real email delivery and the approved bank settlement rehearsal remain launch gates.
+
+## Member accounts and staff administration · 10 December 2026
+
+Accounts lists directory members with their signup method, email verification, sign-in access and last successful login. Unidentified legacy credentials have an explicit unavailable state. The member editor separates access settings from account history. Changing a member’s email clears its verification and revokes existing sessions. Google-linked addresses stay bound to the identity used at registration.
+
+Admin lists platform staff and pending invitations. Owners can invite administrators, withdraw invitations, suspend access, restore access and confirm permanent deletion. Suspension invalidates previous sessions even after restoration. Owners cannot suspend or delete themselves. Staff changes appear in Activity logs. Invitations grant the existing full owner role.
+
+The local Django suite passed 93 tests. An isolated Edge browser run exercised both signup icons, the member editor and password screen, invitation creation, cancellation and revocation, and the mobile layout in dark mode. Django system and migration consistency checks passed. Live invitation email delivery remains a staging check.
+
+## Platform settings and administrator work email · 10 December 2026
+
+Operations → Settings has its own navigation for appearance, messaging, traffic and search, staff access, payments and markets, and moderation and notices. Brand settings control the public logo, browser icon, primary color and dark accent. The signed-in console uses the saved logo and favicon. The public Contact Us page uses the support mailbox. Account emails use the saved sender label and deployment-managed SMTP address. An owner can test the SMTP connection without sending a message. Provider checks use saved settings and leave them intact.
+
+Staff invitations require an individually approved mailbox at an exact work domain in ADMIN_EMAIL_DOMAINS. Owners manage approved addresses in Settings → Staff & sign-in. Operators can provision initial recipients through ADMIN_INVITE_EMAILS. Both invitation issuance and redemption enforce the rules. Removing and re-adding a console approval requires a fresh invitation code. First-owner setup uses the configured bootstrap mailbox or an approved recipient. Existing staff access is managed through Admin.
+
+The Analytics report reads aggregate active users and sessions for the last seven complete days using a current read-only GA_REPORT_ACCESS_TOKEN for the selected property. The operator must refresh the token. Search Console verification is published in page metadata. Tag Manager requires an explicitly enabled web container and visitor opt-in on the Privacy Policy page. An isolated frame emits directory_page_view events with a home, pricing or guides category. Configure the receiving tag in the container. Account and listing detail pages do not mount it. WHATSAPP_ACCESS_TOKEN enables a business profile lookup. Outbound WhatsApp notifications remain disabled given Meta’s restrictions on promoting adult services. Provider secrets stay in deployment configuration.
+
+Verification passed 96 Django tests, migration consistency, web lint, TypeScript and the Next.js build. An isolated PostgreSQL and Edge rehearsal exercised mailbox approval and invitation, saved connection checks, mobile settings, support email, Search Console metadata, logo and favicon uploads through nginx, and Tag Manager opt-in and withdrawal with the external script intercepted. Live provider reporting and delivery require operator credentials.

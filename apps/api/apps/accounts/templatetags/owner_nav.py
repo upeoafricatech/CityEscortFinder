@@ -52,6 +52,9 @@ GROUPS = (
 
 
 PATHS = {
+    "Settings": '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--sidebar)"/><circle cx="16" cy="17" r="3" fill="var(--sidebar)"/>',
+    "Admin": '<path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6z"/><path d="m8 12 3 3 5-6"/>',
+    "Activity logs": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M5 12h3l2-4 3 8 2-4h4"/>',
     "Overview": '<path d="M4 13.2 12 6l8 7.2"/><path d="M7.5 12.2V19h9v-6.8"/>',
     "Escorts": '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M5.8 16c.5-1.4 1.6-2.1 3.2-2.1s2.7.7 3.2 2.1M15 10h3m-3 4h3"/>',
     "Services": '<path d="M8 7h11M8 12h11M8 17h11"/><path d="M4.5 7h.1M4.5 12h.1M4.5 17h.1"/>',
@@ -164,6 +167,10 @@ def owner_navigation(context):
             if item:
                 used.add(name)
                 items.append(item)
+                if name == "User" and context["request"].user.is_superuser:
+                    staff_url = reverse("admin:staff-directory")
+                    items.append({"name": "Admin", "icon": svg("Admin"), "url": staff_url,
+                                  "current": path.startswith(staff_url) or path == reverse("admin:invite-owner")})
         if title == "Membership" and context["request"].user.is_superuser:
             billing_url = reverse("admin:billing")
             items.append({
@@ -183,6 +190,12 @@ def owner_navigation(context):
             other.append(item)
     if other:
         sections.append({"title": "Other", "items": other})
+    if context["request"].user.is_superuser:
+        log_url = reverse("admin:activity-log")
+        sections.append({"title": "Operations", "items": [{
+            "name": "Activity logs", "icon": svg("Activity logs"), "url": log_url, "current": path.startswith(log_url),
+        }, {"name": "Settings", "icon": svg("Settings"), "url": reverse("admin:platform-settings"),
+            "current": path.startswith(reverse("admin:platform-settings"))}]})
     overview = reverse("admin:index")
     return {
         "sections": sections,

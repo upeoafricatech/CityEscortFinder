@@ -118,7 +118,7 @@ class OnboardingSerializer(serializers.ModelSerializer):
 
     def get_selected_plan(self, draft) -> dict | None:
         rate = draft.rate
-        if not rate or rate.plan.archived:
+        if not rate or rate.archived or rate.plan.archived:
             return None
         return {
             "plan": rate.plan.slug,
@@ -180,7 +180,7 @@ class OnboardingSerializer(serializers.ModelSerializer):
             if rate and (
                 rate.country_id != country
                 or rate.plan.audience != kind
-                or rate.plan.archived
+                or rate.archived or rate.plan.archived
             ):
                 attrs["rate"] = None
             return attrs
@@ -192,13 +192,13 @@ class OnboardingSerializer(serializers.ModelSerializer):
                 {"selection": "Choose a plan for your listing’s country."}
             )
         candidates = MembershipRate.objects.filter(
-            plan__archived=False, country__listed_in_directory=True
+            archived=False, plan__archived=False, country__listed_in_directory=True
         )
         published = candidates.filter(
             published=True, plan__published=True, country__enabled=True
         )
         available = (
-            candidates if settings.DEBUG and not published.exists() else published
+            candidates if settings.DEBUG and settings.PRICING_PREVIEW and not published.exists() else published
         )
         rate = available.filter(
             plan__slug=choice["plan"],

@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { CollectionSearch, collectionParams } from "@/components/collection-search";
+import { DirectoryRetry } from "@/components/directory-retry";
+import "../collections.css";
 import Link from "next/link";
-import { Building2, ExternalLink, MapPin } from "lucide-react";
+import { Building2, ChevronRight, MapPin } from "lucide-react";
 import type { PublicAgency } from "@/lib/api";
 import { publicRead } from "@/lib/public-api";
 
@@ -19,31 +22,38 @@ type AgencyPage = {
 export default async function Agencies({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { page } = await searchParams;
-  const current = typeof page === "string" && /^\d{1,7}$/.test(page) ? Math.max(1, Number(page)) : 1;
-  const list = await publicRead<AgencyPage>(`massage-agencies/?page=${current}`).catch(() => null);
+  const { current, query, params } = collectionParams(await searchParams);
+  const list = await publicRead<AgencyPage>(`massage-agencies/?${params(current)}`).catch(() => undefined);
 
-  return <section className="wrap directory-page">
+  return <section className="wrap directory-page collection-page">
     <header className="page-heading">
       <p className="eyebrow"><Building2 size={17} aria-hidden /> Business directory</p>
       <h1>Agencies</h1>
       <p>Browse approved professional agencies and studios.</p>
     </header>
-    {list?.results.length ? <div className="editorial-grid">
-      {list.results.map(({ id, name, description, website, city }) => <article key={id} className="panel stack">
-        <h2><Link href={`/agencies/${id}`}>{name}</Link></h2>
-        <p className="editorial-location"><MapPin size={16} aria-hidden />{city.name}, {city.country}</p>
-        {description && <p>{description}</p>}
-        {website && <a className="text-link" href={website}>Visit agency website <ExternalLink size={15} aria-hidden /></a>}
+    <CollectionSearch path="/agencies" query={query} label="Agency or city" />
+    {list === undefined ? <DirectoryRetry message="Agencies are temporarily unavailable." /> : list?.results.length ? <div className="agency-list">
+      {list.results.map(({ id, name, description, city }) => <article key={id}>
+        <Link className="agency-row" prefetch={false} href={`/agencies/${id}`}>
+          <span className="agency-initial" aria-hidden>{Array.from(name)[0]}</span>
+          <div>
+            <h2>{name}</h2>
+            <p className="editorial-location"><MapPin size={16} aria-hidden />{city.name}, {city.country}</p>
+            {description && <p>{description}</p>}
+          </div>
+          <ChevronRight size={19} aria-hidden />
+        </Link>
       </article>)}
     </div> : <section className="empty-state">
-      <h2>{!list && current > 1 ? "Page unavailable" : !list ? "Agency directory temporarily unavailable" : "No agencies listed yet"}</h2>
-      {current > 1 ? <Link className="text-link" href="/agencies">Back to agencies</Link> :
-        <p>Professional agencies can <Link className="text-link" href="/contact">contact us</Link> about joining the directory.</p>}
+      <Building2 size={30} aria-hidden />
+      <h2>{!list ? "Page unavailable" : query ? "No matching agencies" : "No agencies listed yet"}</h2>
+      {current > 1 || query ? <Link className="text-link" href="/agencies">All agencies</Link> :
+        <Link className="text-link" href="/contact">Ask about listing an agency</Link>}
     </section>}
     {(list?.next || list?.previous) && <nav className="pagination" aria-label="Agency pages">
-      {list.previous && <Link className="button button-secondary" href={`/agencies?page=${current - 1}`}>Previous page</Link>}
-      {list.next && <Link className="button button-secondary" href={`/agencies?page=${current + 1}`}>Next page</Link>}
+      {list.previous && <Link className="button button-secondary" href={`/agencies?${params(current - 1)}`}>Previous page</Link>}
+      <span>Page {current}</span>
+      {list.next && <Link className="button button-secondary" href={`/agencies?${params(current + 1)}`}>Next page</Link>}
     </nav>}
   </section>;
 }

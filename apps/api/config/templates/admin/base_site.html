@@ -4,11 +4,17 @@
 {% block bodyclass %}{{ block.super }} owner-console{% endblock %}
 {% block responsive %}
   {{ block.super }}
+  {% if console_brand.favicon_size %}<link rel="icon" href="{% url 'admin:settings-asset' 'favicon' %}">{% endif %}
   <link rel="stylesheet" href="{% static 'owner/console.css' %}?v=2">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="{% static 'owner/lists.css' %}?v=24">
   <link rel="stylesheet" href="{% static 'owner/forms.css' %}?v=5">
-  <script src="{% static 'owner/console.js' %}?v=4" defer></script>
+  {% if console_brand.primary_color or console_brand.dark_accent %}<style>
+    {% if console_brand.primary_color %}body.owner-console { --accent: {{ console_brand.primary_color }}; --accent-strong: color-mix(in srgb, var(--accent) 80%, black); }{% endif %}
+    {% if console_brand.dark_accent %}html[data-theme="dark"] body.owner-console { --accent: {{ console_brand.dark_accent }}; }
+    @media(prefers-color-scheme:dark) { html[data-theme="auto"] body.owner-console { --accent: {{ console_brand.dark_accent }}; } }{% endif %}
+  </style>{% endif %}
+  <script src="{% static 'owner/console.js' %}?v=5" defer></script>
 {% endblock %}
 {% block branding %}{% endblock %}
 {% block welcome-msg %}{% endblock %}

@@ -3,7 +3,8 @@
 <nav class="sticky" id="nav-sidebar" aria-label="Console">
   <div class="owner-brand-box">
     <a class="owner-brand" href="{% url 'admin:index' %}">
-      <span class="owner-mark" aria-hidden="true">{{ site_header|first }}</span>
+      {% if console_brand.logo_size %}<img width="34" height="34" style="object-fit:contain" src="{% url 'admin:settings-asset' 'logo' %}" alt="">
+      {% else %}<span class="owner-mark" aria-hidden="true">{{ site_header|first }}</span>{% endif %}
       <strong class="owner-brand-name">{{ site_header }}</strong>
     </a>
     <button type="button" id="sidebar-pin" class="owner-pin" aria-label="Collapse sidebar">

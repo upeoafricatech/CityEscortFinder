@@ -1,5 +1,6 @@
 "use client";
 
+import { MobileSearch } from "./mobile-search";
 import Link from "next/link";
 import { Building2, Globe2, MapPin, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -11,19 +12,30 @@ const countryOrder = new Map(["KE", "UG", "TZ", "ZA"].map((code, index) => [code
 
 const emptySelection = { country: "", city: "", area: "", localArea: "" };
 
-export function LocationFilter({ catalog, filters, compact = false, sidebar = false }: {
+type FilterProps = {
   catalog: LocationCatalog;
   filters: DirectoryFilters;
   compact?: boolean;
   sidebar?: boolean;
-}) {
+};
+
+export function LocationFilter(props: FilterProps) {
+  return <>
+    <MobileSearch catalog={props.catalog} filters={props.filters}>
+      {navigate => <FilterForm catalog={props.catalog} filters={props.filters} compact sheet={navigate} />}
+    </MobileSearch>
+    <FilterForm {...props} />
+  </>;
+}
+
+function FilterForm({ catalog, filters, compact = false, sidebar = false, sheet }: FilterProps & { sheet?: (url: string) => void }) {
   const id = useId();
   const [selection, setSelection] = useState(() => initialSelection(catalog, filters));
   const [liveCatalog, setLiveCatalog] = useState<{ source: LocationCatalog; value: LocationCatalog }>();
   const catalogRequest = useRef<AbortController | null>(null);
   const locations = liveCatalog?.source === catalog ? liveCatalog.value : catalog;
   const [open, setOpen] = useState<keyof typeof emptySelection | null>(null);
-  const [advanced, setAdvanced] = useState(Boolean(filters.q || filters.age_min || filters.age_max || filters.sort === "name"));
+  const [advanced, setAdvanced] = useState(Boolean(sheet || filters.q || filters.age_min || filters.age_max || filters.sort === "name"));
   const countries = [...locations.countries].sort((a, b) =>
     (countryOrder.get(a.code) ?? countryOrder.size) - (countryOrder.get(b.code) ?? countryOrder.size),
   );
@@ -31,6 +43,8 @@ export function LocationFilter({ catalog, filters, compact = false, sidebar = fa
   const towns = locations.cities.filter((item) => item.country === selection.country);
   const areas = locations.areas.filter((item) => item.city === selection.city && !item.parent);
   const localAreas = locations.areas.filter((item) => item.parent === selection.area && item.city === selection.city);
+  const [name, setName] = useState(filters.q);
+  const [sort, setSort] = useState(filters.sort);
   const [gender, setGender] = useState(filters.gender);
   const [ageMin, setAgeMin] = useState(filters.age_min);
   const [ageMax, setAgeMax] = useState(filters.age_max);
@@ -61,15 +75,24 @@ export function LocationFilter({ catalog, filters, compact = false, sidebar = fa
   );
 
   return (
-    <form action="/escorts" className="location-filter" id={compact ? undefined : "location-search"} aria-labelledby={`${id}-title`} onSubmit={(event) => {
+    <form action="/escorts" className={sheet ? "location-filter sheet-form" : "location-filter full-filter"} id={compact ? undefined : "location-search"} aria-labelledby={`${id}-title`} onSubmit={(event) => {
       if (ageMin && ageMax && Number(ageMin) > Number(ageMax)) {
         event.preventDefault();
         setAdvanced(true);
         setShowAgeError(true);
         event.currentTarget.querySelector<HTMLInputElement>('[name="age_max"]')?.focus();
+        return;
+      }
+      if (sheet) {
+        event.preventDefault();
+        const query = new URLSearchParams();
+        new FormData(event.currentTarget).forEach((value, key) => {
+          if (typeof value === "string" && value.trim()) query.set(key, value.trim());
+        });
+        sheet(`/escorts?${query}`);
       }
     }}>
-      {sidebar ? <h2 id={`${id}-title`}>Search the directory</h2> : (
+      {sheet ? <h2 className="sr-only" id={`${id}-title`}>Search the directory</h2> : sidebar ? <h2 id={`${id}-title`}>Search the directory</h2> : (
         <div className="filter-heading">
           <div className="filter-title">
             <span className="filter-symbol"><MapPin size={20} aria-hidden /></span>
@@ -82,6 +105,9 @@ export function LocationFilter({ catalog, filters, compact = false, sidebar = fa
       {selection.country && <input type="hidden" name="country" value={selection.country} />}
       {selection.city && <input type="hidden" name="city" value={selection.city} />}
       {selection.area && <input type="hidden" name="area" value={selection.localArea || selection.area} />}
+      {filters.region && !selection.city && locations.regions.some((region) =>
+        String(region.id) === filters.region && region.country === selection.country) &&
+        <input type="hidden" name="region" value={filters.region} />}
       <div className="cascade-grid">
         <LocationPicker label="Country" placeholder="Select a country" icon={Globe2} value={selection.country}
           open={open === "country"} onOpenChange={openCountries}
@@ -127,16 +153,32 @@ export function LocationFilter({ catalog, filters, compact = false, sidebar = fa
         <label>Maximum age<input type="number" name="age_max" min={18} max={120} placeholder="Any age" value={ageMax} onChange={(event) => setAgeMax(event.target.value)}
           aria-invalid={Boolean(ageError)} aria-describedby={ageError ? `${id}-age-error` : undefined} /></label>
         {ageError && <p className="field-error filter-age-error" role="alert" id={`${id}-age-error`}>Maximum age must be at least the minimum age.</p>}
-        <label>Profile name<input name="q" placeholder="Search by name" defaultValue={filters.q} maxLength={60} /></label>
-        <label>Sort by<select name="sort" defaultValue={filters.sort}><option value="recent">Recently created</option><option value="name">Name A–Z</option></select></label>
+        <label>Profile name<input name="q" placeholder="Search by name" value={name} onChange={event => setName(event.target.value)} maxLength={60} /></label>
+        <label>Sort by<select name="sort" value={sort} onChange={event => setSort(event.target.value)}><option value="recent">Recently created</option><option value="name">Name A–Z</option></select></label>
       </div>
-      <div className="filter-actions">
+      {sheet ? <>
+        {country && !country.enabled && <p className="market-note">Public listings in {country.name} are currently closed.</p>}
+        <div className="sheet-actions">
+          <button type="button" className="filter-reset" onClick={() => {
+            setName("");
+            setSort("recent");
+            setSelection(emptySelection);
+            setOpen(null);
+            setGender("");
+            setAgeMin("");
+            setAgeMax("");
+            setShowAgeError(false);
+          }}>Reset</button>
+          <button className="button button-primary">Apply filters</button>
+        </div>
+      </> : <div className="filter-actions">
         <button className="button button-primary directory-submit"><Search size={19} aria-hidden /> Search profiles</button>
         {(selection.country || gender || advanced || ageMin || ageMax) && (
           <div className="filter-status">
             {country && !country.enabled && <p>Public profiles in {country.name} are currently closed.</p>}
-            <Link className="filter-reset" href={filters.tier ? `/escorts?tier=${filters.tier}` : compact ? "/escorts" : "/"} onClick={(event) => {
-              event.currentTarget.closest("form")?.reset();
+            <Link className="filter-reset" href={filters.tier ? `/escorts?tier=${filters.tier}` : compact ? "/escorts" : "/"} onClick={() => {
+              setName("");
+              setSort("recent");
               setSelection(emptySelection);
               setOpen(null);
               setAdvanced(false);
@@ -147,7 +189,7 @@ export function LocationFilter({ catalog, filters, compact = false, sidebar = fa
             }}><RotateCcw size={15} aria-hidden /> Clear filters</Link>
           </div>
         )}
-      </div>
+      </div>}
     </form>
   );
 }

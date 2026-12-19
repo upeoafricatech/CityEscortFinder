@@ -1,4 +1,35 @@
 {% extends "admin/owner_sheet_change_form.html" %}
-{% load static %}
+{% load static tz %}
 
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/plans.css' %}">{% endblock %}
+{% block extrastyle %}{{ block.super }}
+  <link rel="stylesheet" href="{% static 'owner/range-calendar.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'owner/plans.css' %}?v=7">
+{% endblock %}
+{% block extrahead %}{{ block.super }}
+  <script src="{% static 'owner/range-calendar.js' %}?v=2" defer></script>
+  <script src="{% static 'owner/plan-offer-preview.js' %}?v=4" defer></script>
+  <script src="{% static 'owner/plan-features.js' %}" defer></script>
+{% endblock %}
+
+{% block field_sets %}
+  <div class="owner-sheet-editor">
+    {% for fieldset in adminform %}
+      {% if "offer-schedule" in fieldset.classes and has_change_permission or "offer-schedule" in fieldset.classes and add %}
+        {% include "admin/plan_offer_schedule.html" with form=adminform.form %}
+      {% else %}
+        {% include "admin/includes/fieldset.html" with heading_level=2 prefix="fieldset" id_prefix=0 id_suffix=forloop.counter0 %}
+      {% endif %}
+    {% endfor %}
+  </div>
+{% endblock %}
+
+{% block submit_buttons_bottom %}
+  {% if has_change_permission or add and has_add_permission %}
+    <div class="submit-row plan-actions">
+      <button type="submit" name="_draft" value="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zM7 3v6h9V3M7 21v-8h10v8"/></svg>Save draft</button>
+      {% if not original.archived %}<button type="submit" name="_publish" value="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 15v6h16v-6"/></svg>Publish</button>{% endif %}
+      {% include "admin/owner_form_cancel.html" %}
+      {% if original.published %}<span>Saving a draft removes this plan from public Pricing.</span>{% endif %}
+    </div>
+  {% endif %}
+{% endblock %}

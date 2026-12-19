@@ -12,6 +12,7 @@ from django.views.csrf import csrf_failure as django_csrf_failure
 
 from apps.accounts.roles import is_member_account
 
+from .platform_settings import platform_name
 from .staff_access import LEGACY_STAFF_SESSION, STAFF_SESSION, eligible_owner
 
 
@@ -96,7 +97,8 @@ def api_response_headers(get_response):
         response = get_response(request)
         if request.path.startswith(("/api/", "/health/")):
             response["Cache-Control"] = "private, no-store"
-            response["X-Request-ID"] = str(uuid.uuid4())
+            if not response.has_header("X-Request-ID"):
+                response["X-Request-ID"] = str(uuid.uuid4())
         return response
 
     return middleware
@@ -108,7 +110,6 @@ def csrf_failure(request, reason=""):
             {"detail": "Security token is invalid. Refresh and try again."}, status=403
         )
     if request.method == "POST" and request.path.rstrip("/") == "/admin/login":
-        from django.conf import settings
         from django.core.exceptions import NON_FIELD_ERRORS
         from django.middleware.csrf import get_token
         from django.shortcuts import render
@@ -126,7 +127,7 @@ def csrf_failure(request, reason=""):
             {
                 "form": form,
                 "next": "",
-                "site_header": settings.APP_NAME,
+                "site_header": platform_name(),
                 "first_owner": bootstrap_open(request),
             },
         )

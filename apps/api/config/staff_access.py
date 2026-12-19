@@ -9,6 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
+from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -19,7 +20,8 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from apps.accounts.models import OwnerBootstrap
+from apps.accounts.models import ApprovedStaffEmail, OwnerBootstrap
+from config.platform_settings import brand_settings, sender_address
 
 LEGACY_STAFF_SESSION = "owner_console_user"
 STAFF_SESSION = "owner_console_user_v2"
@@ -30,20 +32,45 @@ class OwnerExceptionReporterFilter(SafeExceptionReporterFilter):
         return True
 
     def cleanse_setting(self, key, value):
-        if key in {"ADMIN_EMAIL_DOMAINS", "ADMIN_BOOTSTRAP_EMAIL"}:
+        if key in {"ADMIN_EMAIL_DOMAINS", "ADMIN_BOOTSTRAP_EMAIL", "ADMIN_INVITE_EMAILS"}:
             return self.cleansed_substitute
         return super().cleanse_setting(key, value)
 
 
+PERSONAL_DOMAINS = frozenset({
+    "gmail.com", "googlemail.com", "yahoo.com", "hotmail.com", "outlook.com", "live.com",
+    "icloud.com", "aol.com", "proton.me", "protonmail.com", "msn.com", "me.com", "gmx.com",
+    "mail.com", "yahoo.co.uk", "hotmail.co.uk", "outlook.co.za",
+})
+
+
+def accepted_domains():
+    return settings.ADMIN_EMAIL_DOMAINS - PERSONAL_DOMAINS
+
+
 def eligible_email(email):
-    _, separator, domain = email.strip().rpartition("@")
-    return bool(separator and domain.lower() in settings.ADMIN_EMAIL_DOMAINS)
+    try:
+        validate_email(email.strip())
+    except ValidationError:
+        return False
+    return email.strip().rpartition("@")[2].lower() in accepted_domains()
+
+
+def invitation_approval(email, *, lock=False):
+    email = email.lower()
+    if not eligible_email(email):
+        return None
+    if email in settings.ADMIN_INVITE_EMAILS:
+        return "deployment"
+    records = ApprovedStaffEmail.objects.select_for_update() if lock else ApprovedStaffEmail.objects
+    return records.filter(email=email).values_list("pk", flat=True).first()
 
 
 def eligible_owner(user):
     return bool(
         user.is_authenticated
         and user.is_active
+        and user.trashed_at is None
         and user.is_staff
         and user.is_superuser
         and (user.console_access_granted or eligible_email(user.email))
@@ -54,10 +81,12 @@ def pending_owner(user):
     return (
         user is not None
         and not user.is_active
+        and user.sessions_revoked_at is None
+        and user.trashed_at is None
         and not user.has_usable_password()
         and user.is_staff
         and user.is_superuser
-        and (user.console_access_granted or eligible_email(user.email))
+        and bool(invitation_approval(user.email))
     )
 
 
@@ -79,12 +108,21 @@ class OwnerAuthenticationForm(AuthenticationForm):
 class OwnerInvitationToken(PasswordResetTokenGenerator):
     key_salt = "cityescortfinder.owner_invitation"
 
+    def _make_hash_value(self, user, timestamp):
+        approval = invitation_approval(user.email)
+        return f"{super()._make_hash_value(user, timestamp)}:{approval}"
+
 
 invitation_tokens = OwnerInvitationToken()
 
 
 @transaction.atomic
 def issue_owner_invitation(email):
+    email = email.strip().lower()
+    if not eligible_email(email):
+        raise ValidationError("Use a work email from an approved administrator domain.")
+    if not invitation_approval(email, lock=True):
+        raise ValidationError("Approve this exact address in Settings → Staff & sign-in first.")
     users = get_user_model().objects
     owner = users.select_for_update().filter(email__iexact=email).first()
     if owner is None:
@@ -143,6 +181,11 @@ class OwnerBootstrapForm(OwnerPasswordForm):
             is_superuser=True,
             console_access_granted=True,
         )
+        if not eligible_email(self.owner.email) or not (
+            self.owner.email == settings.ADMIN_BOOTSTRAP_EMAIL.strip().lower()
+            or invitation_approval(self.owner.email)
+        ):
+            self.add_error("email", "Use the approved work address configured for first-owner setup.")
         if users.filter(email__iexact=self.owner.email).exists():
             self.add_error("email", "Use an email without an existing account.")
         self.check_passwords(self.owner, data)
@@ -166,6 +209,8 @@ class OwnerSignupForm(OwnerPasswordForm):
         if self.errors:
             return data
         uid, _, token = data["invitation"].partition(":")
+        if not invitation_approval(data["email"], lock=True):
+            raise ValidationError("The email or invitation code could not be verified.")
         try:
             owner = get_user_model().objects.select_for_update().filter(pk=uid).first()
         except (ValueError, ValidationError):
@@ -234,10 +279,11 @@ def owner_signup(request):
             if first_owner
             else OwnerSignupForm()
         )
+    brand = brand_settings()
     return render(
         request,
         "admin/owner_signup.html",
-        {"form": form, "site_header": settings.APP_NAME, "first_owner": first_owner},
+        {"form": form, "console_brand": brand, "site_header": brand.get("brand_name") or settings.APP_NAME, "first_owner": first_owner},
     )
 
 
@@ -268,12 +314,12 @@ def owner_invite(request, site):
         else:
             context.update(invitee=email, invitation_code=code)
             if form.cleaned_data.get("send_email"):
-                url = settings.APP_BASE_URL + reverse("owner-signup")
+                url = request.build_absolute_uri(reverse("owner-signup"))
                 try:
                     send_mail(
-                        f"Your {settings.APP_NAME} console invitation",
+                        f"Your {context['site_header']} console invitation",
                         f"Activate console access at {url}\n\nInvitation code: {code}",
-                        None,
+                        sender_address(),
                         [email],
                     )
                     context["delivered"] = True

@@ -4,7 +4,8 @@ import { ArrowLeft, ArrowRight, ChevronDown, Download, ReceiptText } from "lucid
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, request, write, type BillingPreferences, type MembershipReceipt } from "@/lib/api";
 
-type Receipts = { results: MembershipReceipt[]; next: string | null; previous: string | null };
+type PendingPayment = Pick<MembershipReceipt, "reference" | "plan" | "amount" | "currency"> & { submitted_at: string };
+type Receipts = { results: MembershipReceipt[]; pending?: PendingPayment[]; next: string | null; previous: string | null };
 const receiptDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const receiptAmount = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -40,6 +41,16 @@ export function DashboardBilling({ accountEmail, membershipLink }: { accountEmai
       </header>
       <div className="billing-grid">
         <section className="panel billing-receipts" aria-labelledby="billing-receipts-title">
+          {!!receipts?.pending?.length && <section aria-label="Payments awaiting verification">
+            <h3>Awaiting payment verification</h3>
+            <p>We’ll issue a receipt once we match your payment. You can leave this page.</p>
+            <ul className="billing-receipt-list">{receipts.pending.map((payment) => (
+              <li key={payment.reference}>
+                <strong>{payment.plan} · {amountLabel(payment.currency, payment.amount)}</strong>
+                <p>{payment.reference} · <time dateTime={payment.submitted_at}>{receiptDate.format(new Date(payment.submitted_at))}</time></p>
+              </li>
+            ))}</ul>
+          </section>}
           <h3 id="billing-receipts-title"><ReceiptText size={19} aria-hidden /> Receipts</h3>
           {failed ? (
             <div className="billing-state">
@@ -105,7 +116,7 @@ function CheckoutPreferencesForm({ accountEmail }: { accountEmail: string }) {
     setSaving(true);
     setFeedback(null);
     try {
-      setPreferences(await write<BillingPreferences>("billing/me/preferences/", fields, "PUT"));
+      setPreferences(await write<BillingPreferences>("billing/me/preferences/", fields, "PUT", accountEmail));
       setFeedback({ text: "Checkout preferences saved." });
     } catch (error) {
       setFeedback({ text: errorMessage(error), error: true });

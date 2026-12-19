@@ -4,8 +4,15 @@ from decimal import Decimal
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
-from .models import MembershipPlan, MembershipRate, MembershipReceipt, Subscription
+from .models import (
+    MembershipPlan,
+    MembershipRate,
+    MembershipReceipt,
+    OfflinePaymentSubmission,
+    Subscription,
+)
 from .terms import membership_window
 
 
@@ -13,6 +20,7 @@ def manual_membership_rates(audience=MembershipPlan.Audience.INDIVIDUAL):
     return (
         MembershipRate.objects.filter(
             published=True,
+            archived=False,
             amount__gt=0,
             country__enabled=True,
             plan__published=True,
@@ -64,15 +72,24 @@ class ManualMembershipPaymentForm(forms.Form):
         now,
         *args,
         audience=MembershipPlan.Audience.INDIVIDUAL,
+        owner_id=None,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
         self.now = now
-        self.fields["rate"].queryset = (
-            manual_membership_rates(audience)
-            .filter(country_id=country_id)
-            .select_for_update(of=("self",))
-        )
+        rates = manual_membership_rates(audience).filter(country_id=country_id)
+        self.submission = None
+        if owner_id and self.is_bound:
+            reference = self.data.get(self.add_prefix("reference"), "").strip().upper()
+            self.submission = OfflinePaymentSubmission.objects.filter(
+                owner_id=owner_id, reference=reference, rate__country_id=country_id,
+                rate__plan__audience=audience,
+            ).first()
+        if self.submission:
+            rates = MembershipRate.objects.filter(
+                Q(pk__in=rates.values("pk")) | Q(pk=self.submission.rate_id)
+            ).select_related("plan", "country")
+        self.fields["rate"].queryset = rates.select_for_update(of=("self",))
 
     def clean_reference(self):
         from apps.locations.models import AgencyCapacityRequest
@@ -101,10 +118,13 @@ class ManualMembershipPaymentForm(forms.Form):
         values = super().clean()
         rate = values.get("rate")
         amount = values.get("amount")
-        if rate and amount is not None and amount != rate.amount:
-            self.add_error(
-                "amount", "The amount received must match the selected rate."
-            )
+        paid_at = values.get("paid_at")
+        if rate and paid_at and amount is not None:
+            submitted = self.submission
+            if submitted and submitted.rate_id != rate.pk:
+                self.add_error("rate", "Choose the membership rate for this submitted payment.")
+            elif amount != (submitted.amount if submitted else rate.price_at(paid_at)):
+                self.add_error("amount", "The amount received must match the selected rate or submitted quote.")
         return values
 
     def record(self, owner_id, *, starts_at=None, credit_until=None):

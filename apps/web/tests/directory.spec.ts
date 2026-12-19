@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function openEmail(page: Page) {
+  const email = page.getByLabel("Email address");
+  const switcher = page.getByRole("button", { name: "Use email instead" });
+  await expect(email.or(switcher)).toBeVisible();
+  if (await switcher.isVisible()) await switcher.click();
+  await expect(email).toBeVisible();
+}
 
 test("mobile navigation works at 320px without overflow", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 750 });
@@ -54,7 +62,7 @@ test("mobile navigation works at 320px without overflow", async ({ page }) => {
   await expect(top).toBeVisible();
   await toggle.click();
   await top.getByRole("link", { name: "Home" }).click();
-  await expect(page.getByRole("heading", { name: "Search the directory" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "City or neighbourhood" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(736);
   await page.setViewportSize({ width: 1131, height: 760 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1131);
@@ -94,9 +102,8 @@ test("account map previews towns and drills into neighbourhood pins", async ({ p
   await kiembeni.click();
   await expect(kiembeni).toHaveAttribute("aria-pressed", "true");
   await page.setViewportSize({ width: 390, height: 844 });
-  await map.getByRole("button", { name: "Towns", exact: true }).click();
-  await expect(map.getByRole("img", { name: "Kenya" })).toBeVisible();
-  await expect(map.getByRole("button", { name: "Nairobi", exact: true })).toBeVisible();
+  await expect(map).toBeHidden();
+  await openEmail(page);
 });
 
 test("signup initializes Google's button after confirming age and terms", async ({ page }) => {
@@ -134,6 +141,7 @@ test("signup initializes Google's button after confirming age and terms", async 
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
   await expect(page.getByRole("button", { name: "Sign up with Google" })).toBeDisabled();
   await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
+  await expect(page.getByRole("button", { name: "Sign up with Google" })).toBeEnabled();
   await expect(page.getByText("Opening Google sign-in…")).toBeHidden();
   await page.getByRole("button", { name: "Sign up with Google" }).click();
   await expect(page).toHaveURL(/\/onboarding$/);
@@ -142,8 +150,7 @@ test("signup initializes Google's button after confirming age and terms", async 
 
 test("registration, validation, private draft persistence, deletion and sign out", async ({ page }) => {
   await page.goto("/auth/register");
-  await expect(page.getByLabel("Email address")).toBeHidden();
-  await page.getByRole("button", { name: "Use email" }).click();
+  await openEmail(page);
   await expect(page.getByLabel("Email address")).toHaveAttribute("placeholder", "you@example.com");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Enter a valid email address.")).toBeVisible();
@@ -179,6 +186,7 @@ test("registration, validation, private draft persistence, deletion and sign out
   await page.reload();
   await expect(page.getByLabel("Display name")).toHaveValue("Test draft");
   await page.getByRole("tab", { name: "Manage account" }).click();
+  await page.getByText("Deletion and recovery", { exact: true }).click();
   await page.getByRole("button", { name: "Delete profile", exact: true }).click();
   const deletion = page.getByRole("dialog", { name: "Delete your profile?" });
   await expect(deletion.getByText(/within 30 days/)).toBeVisible();
@@ -189,7 +197,7 @@ test("registration, validation, private draft persistence, deletion and sign out
   await expect(page.getByRole("heading", { name: "Your listing is in Trash" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/auth\/login$/);
-  await expect(page.getByRole("button", { name: "Use email" })).toBeVisible();
+  await openEmail(page);
 });
 
 test("dashboard profile deletion preserves sign-in and account deletion signs out", async ({ page }) => {
@@ -217,6 +225,7 @@ test("dashboard profile deletion preserves sign-in and account deletion signs ou
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/dashboard?view=settings");
   await page.getByRole("tab", { name: "Manage account" }).click();
+  await page.getByText("Deletion and recovery", { exact: true }).click();
   await page.getByRole("button", { name: "Delete profile" }).click();
   const profileDialog = page.getByRole("dialog", { name: "Delete your profile?" });
   await expect(profileDialog.getByText(/still sign in and access billing/)).toBeVisible();
@@ -224,6 +233,7 @@ test("dashboard profile deletion preserves sign-in and account deletion signs ou
   await expect(page.getByText("Your profile is in Trash.", { exact: false })).toBeVisible();
   expect(profileDeleted).toBe(true);
   await page.getByRole("tab", { name: "Manage account" }).click();
+  await page.getByText("Deletion and recovery", { exact: true }).click();
   await page.getByRole("button", { name: "Delete account" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete your account?" });
   await expect(dialog.getByText(/within 30 days/)).toBeVisible();
@@ -233,9 +243,11 @@ test("dashboard profile deletion preserves sign-in and account deletion signs ou
   expect(requested).toBe(false);
   await page.getByRole("button", { name: "Delete account" }).click();
   await dialog.getByLabel("Confirm your account email").fill(email);
+  await page.evaluate(() => localStorage.setItem("directory-access-method", "google"));
   await dialog.getByRole("button", { name: "Move to Trash" }).click();
   await expect(page).toHaveURL(/\/auth\/login$/);
   expect(requested).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem("directory-access-method"))).toBeNull();
 });
 
 test("theme persists and manifest declares installable icon sizes", async ({ page, request }) => {
@@ -260,9 +272,10 @@ test("paid listing can be paused and resumed until its term ends", async ({ page
   const city = { id: randomUUID(), name: "Fixture town", country: "KE" };
   const draft = {
     id: randomUUID(), display_name: "Paid fixture", city: city.id, moderation_status: "approved",
-    contact_phone: "+254700000000", share_contact: false,
+    contact_phone: "+254700000000", share_contact: true,
     published: true, paused: false, active_membership: true, publication_ready: true,
     directory_tier: "vvip", membership_ends_at: new Date(time.getTime() + 120_000).toISOString(),
+    paid_plan: { slug: "vvip", name: "VVIP", country: "KE", days: 7, amount: null, currency: "" },
   };
   await page.clock.install({ time });
   await page.setViewportSize({ width: 360, height: 800 });
@@ -286,7 +299,8 @@ test("paid listing can be paused and resumed until its term ends", async ({ page
   for (const label of ["Days", "Hours", "Minutes", "Seconds"]) {
     await expect(timer.getByText(label, { exact: true })).toBeVisible();
   }
-  await expect(listing.getByText("VVIP", { exact: true })).toBeVisible();
+  await expect(listing.locator(".listing-card-plan").getByText("VVIP", { exact: true })).toBeVisible();
+  await expect(listing.locator(".listing-card-plan .lucide-award")).toBeVisible();
   await expect(listing.getByRole("link", { name: /^WhatsApp/ })).toHaveAttribute("href", "https://wa.me/254700000000");
   await expect(listing.getByRole("link", { name: /^Call/ })).toHaveAttribute("href", "tel:+254700000000");
   await expect(listing.getByText("Time left live")).toBeVisible();
@@ -300,7 +314,10 @@ test("paid listing can be paused and resumed until its term ends", async ({ page
     const box = await pause.boundingBox();
     expect(box).not.toBeNull();
     expect(Math.abs(box!.x + box!.width / 2 - viewport.width / 2)).toBeLessThan(2);
-    expect(Math.abs(box!.y + box!.height / 2 - viewport.height / 2)).toBeLessThan(2);
+    const alignment = viewport.width < 840
+      ? box!.y + box!.height - viewport.height
+      : box!.y + box!.height / 2 - viewport.height / 2;
+    expect(Math.abs(alignment)).toBeLessThan(2);
   }
   await pause.getByRole("button", { name: "Cancel" }).click();
   await expect(listing.getByText("Live", { exact: true })).toBeVisible();
@@ -378,7 +395,8 @@ test("dashboard distinguishes a paid membership from photo review and a payment 
     publication_override_ends_at: new Date(time.getTime() + 4 * day).toISOString(),
   });
   await page.clock.fastForward(15_000);
-  await expect(page.getByText("Owner authorized", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Membership Owner authorized" })).toBeVisible();
+  await expect(page.getByRole("complementary").getByText("Owner authorized", { exact: true })).toBeVisible();
   await expect(listing.getByRole("link", { name: "View public listing" })).toBeVisible();
   await expect(listing.getByRole("timer")).toBeVisible();
   await expect(listing.getByRole("timer")).toHaveAttribute("data-tone", "amber");
@@ -533,9 +551,10 @@ test("dashboard refreshes its private workspace when the signed-in account chang
   await page.clock.fastForward(15_000);
   await expect(page.getByRole("heading", { name: "Create your first listing" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "First account draft" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Verification" }).getByText(email)).toBeVisible();
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.getByRole("tab", { name: "Manage account" }).click();
-  await expect(page.getByText(email)).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "Manage account" }).getByText(email)).toBeVisible();
 });
 
 test("profile workspace submits the saved revision for review", async ({ page }) => {
@@ -549,6 +568,7 @@ test("profile workspace submits the saved revision for review", async ({ page })
   await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
     json: { account: { email: "fixture@example.test", email_verified_at: "2026-11-29T09:00:00Z" }, csrf_token: "test" },
   }));
+  await page.route("**/api/v1/auth/onboarding/", (route) => route.fulfill({ json: { kind: "individual", step: 5 } }));
   await page.route("**/api/v1/location-catalog/", (route) => route.fulfill({ json: { countries: [], cities: [city], areas: [] } }));
   await page.route("**/api/v1/profile/me/", (route) => {
     if (route.request().method() === "PUT") draft.introduction = route.request().postDataJSON().introduction;
@@ -582,7 +602,14 @@ test("production web serves an offline shell without caching profile or account 
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.goto("/escorts");
+  await page.goto("/auth/register");
+  await openEmail(page);
+  await page.goto("/onboarding");
+  await expect(page.getByRole("heading", { name: "Set up your listing" })).toBeVisible();
   await page.goto("/dashboard");
+  // Let the guest redirect finish before changing the network state.
+  await expect(page).toHaveURL("/auth/login");
+  await openEmail(page);
   const cachedPaths = await page.evaluate(async () => {
     const cachesList = await Promise.all((await caches.keys()).map((key) => caches.open(key)));
     const requests = (await Promise.all(cachesList.map((cache) => cache.keys()))).flat();
@@ -590,6 +617,12 @@ test("production web serves an offline shell without caching profile or account 
   });
   expect(cachedPaths).toEqual(["/offline.html"]);
   await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  for (const path of ["/auth/verify", "/auth/reset-password", "/onboarding"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "You’re offline" })).toBeVisible();
+    await expect(page.locator("form")).toHaveCount(0);
+  }
   await page.goto("/locations");
   await expect(page.getByRole("heading", { name: "You’re offline" })).toBeVisible();
   await expect(page.getByText("Reconnect, then try again to return to your page.")).toBeVisible();
@@ -598,14 +631,15 @@ test("production web serves an offline shell without caching profile or account 
   await expect(page.getByRole("link", { name: "Try again" })).toBeVisible();
   await context.setOffline(false);
   await page.getByRole("link", { name: "Try again" }).click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole("heading", { name: "Sign in to manage your profile" })).toBeVisible();
+  await expect(page).toHaveURL("/auth/login");
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });
 
 
 test("searchable location fields reveal progressively and reset dependent selections", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 820 });
   await page.goto("/");
+  await page.getByRole("button", { name: "More filters" }).click();
   const filter = page.getByRole("form", { name: "Search the directory" });
   const country = filter.getByRole("button", { name: /^Country / });
   const town = filter.getByRole("button", { name: /^City or town / });
@@ -635,15 +669,15 @@ test("searchable location fields reveal progressively and reset dependent select
   await local.click();
   await filter.getByRole("button", { name: "Kiembeni", exact: true }).click();
   await filter.getByRole("combobox", { name: "Gender" }).selectOption("woman");
-  await filter.getByRole("button", { name: "More filters" }).click();
   await filter.getByRole("spinbutton", { name: "Minimum age" }).fill("30");
   await filter.getByRole("spinbutton", { name: "Maximum age" }).fill("25");
-  await filter.getByRole("button", { name: "Search profiles" }).click();
+  await filter.getByRole("button", { name: "Apply filters" }).click();
   await expect(filter.getByRole("alert")).toHaveText("Maximum age must be at least the minimum age.");
   await filter.getByRole("spinbutton", { name: "Maximum age" }).fill("40");
-  await filter.getByRole("button", { name: "Search profiles" }).click();
+  await filter.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL(/\/escorts\?country=KE&city=[^&]+&area=/);
   await expect(page.getByRole("heading", { name: "Search results" })).toBeVisible();
+  await page.getByRole("button", { name: "More filters" }).click();
   await expect(area).toHaveAccessibleName("Neighbourhood Bamburi");
   await expect(local).toHaveAccessibleName("Local area Kiembeni");
   await expect(filter.getByRole("combobox", { name: "Gender" })).toHaveValue("woman");
@@ -675,7 +709,7 @@ test("searchable location fields reveal progressively and reset dependent select
 });
 
 
-test("pricing stays in the header and legal pages are linked from the footer", async ({ page }) => {
+test("mobile menu links to pricing and legal pages, desktop retains footer links", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
@@ -689,12 +723,13 @@ test("pricing stays in the header and legal pages are linked from the footer", a
     ["Terms of Use", "Terms of Use"],
     ["Disclaimer", "Disclaimer"],
   ]) {
-    await expect(nav.getByRole("link", { name: label, exact: true })).toHaveCount(0);
-    await legal.getByRole("link", { name: label, exact: true }).click();
+    await nav.getByRole("button", { name: "Menu", exact: true }).click();
+    await nav.getByRole("link", { name: label, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
   }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(legal.getByRole("link")).toHaveCount(4);
 });
-
 
 test("browse stays concise and the header links reach the renamed Agencies page and blog", async ({ page, request }) => {
   await page.goto("/escorts?tier=vvip");
@@ -767,7 +802,7 @@ test("local pricing preview switches durations and keeps the agency plan monthly
   await page.getByRole("button", { name: "KSh (Kenya)" }).click();
   await expect(individual.getByText("KES 1,500", { exact: true })).toBeVisible();
   await page.getByText("How do I pay for a plan?", { exact: true }).click();
-  await expect(page.getByText(/Online checkout is in development. You can create your profile now and save it as a draft/)).toBeVisible();
+  await expect(page.getByText(/If M-Pesa is offered, use the destination shown at checkout and submit your transaction code. Your receipt appears in Billing after verification/)).toBeVisible();
   await page.getByText("Can I edit or pause my ad?", { exact: true }).click();
   await expect(page.getByText(/Changes to reviewed profile details must be approved again/)).toBeVisible();
   const pricingSurface = page.locator(".advertising");
@@ -779,7 +814,7 @@ test("local pricing preview switches durations and keeps the agency plan monthly
 });
 
 
-test("homepage places filters beside the hero on desktop and stacks them on mobile", async ({ page }) => {
+test("desktop keeps sidebar while mobile starts with location search", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
   await page.goto("/");
   const hero = page.getByRole("heading", { name: "Find verified escorts" });
@@ -809,14 +844,14 @@ test("homepage places filters beside the hero on desktop and stacks them on mobi
   expect(narrowDesktopSidebar!.x + narrowDesktopSidebar!.width).toBeLessThan(narrowDesktopHero!.x);
 
   await page.setViewportSize({ width: 390, height: 850 });
-  const mobileHero = await hero.boundingBox();
+  const mobileHeader = await page.getByRole("banner").boundingBox();
   const mobileSidebar = await sidebar.boundingBox();
-  expect(mobileSidebar!.y).toBeGreaterThan(mobileHero!.y + mobileHero!.height);
+  expect(mobileSidebar!.y).toBeLessThan(mobileHeader!.height + 24);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.setViewportSize({ width: 320, height: 850 });
   const actions = page.getByRole("region", { name: "Escort listings" }).locator(".home-listing-actions");
-  await expect(actions.getByRole("link", { name: "Shuffle" })).toBeVisible();
+  await expect(actions.getByRole("link", { name: "All" })).toBeVisible();
   const mobileActions = await actions.boundingBox();
   expect(mobileActions!.x + mobileActions!.width).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
@@ -873,18 +908,18 @@ test("selected published-catalog identifiers preserve the checkout total through
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   const email = `test-${randomUUID()}@example.test`;
   const password = "morning-trail-amethyst-2321";
-  const googlePreparations: string[] = [];
+  const googleSubmissions: string[] = [];
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname === "/api/v1/auth/google/prepare/") googlePreparations.push(request.url());
+    if (new URL(request.url()).pathname === "/api/v1/auth/google/credential/") googleSubmissions.push(request.url());
   });
-  await page.getByRole("button", { name: "Use email" }).click();
+  await openEmail(page);
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
   await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/onboarding\?plan=vip&country=KE&days=15$/, { timeout: 15_000 });
-  expect(googlePreparations).toHaveLength(0);
+  expect(googleSubmissions).toHaveLength(0);
   await page.setViewportSize({ width: 360, height: 800 });
   const next = page.getByRole("button", { name: "Continue", exact: true });
   await next.click();
@@ -937,9 +972,9 @@ test("selected published-catalog identifiers preserve the checkout total through
   expect(savedDetails.generated_introduction).toContain("Dinner date");
   const publication = page.getByRole("checkbox", { name: /^I agree to publish/ });
   const contact = page.getByRole("checkbox", { name: /^Show my number/ });
-  for (const checkbox of [publication, contact]) await expect(checkbox).toBeChecked();
+  for (const checkbox of [publication, contact]) await expect(checkbox).not.toBeChecked();
   expect(savedDetails).toMatchObject({ publication_preferences_confirmed: false, publication_consent: false, share_contact: false });
-  await contact.uncheck();
+  await publication.check();
   await page.getByRole("button", { name: "Confirm and continue" }).click();
   await expect(page.getByRole("radio", { name: /^VIP / })).toBeChecked();
   expect(await (await page.request.get("/api/v1/profile/me/")).json()).toMatchObject({
@@ -990,16 +1025,18 @@ test("selected published-catalog identifiers preserve the checkout total through
   await expect(page.getByRole("textbox", { name: "Display name" })).toHaveValue("Directory test draft");
   await page.goBack();
   await listing.getByRole("link", { name: "Pay now" }).click();
-  await expect(page.getByText("Online payment is unavailable")).toBeVisible();
+  await expect(page.getByText("No payment method available for this selection")).toBeVisible();
   await expect(page.getByText(`Receipt email: ${email}`, { exact: true })).toBeVisible();
   await expect(quote.getByText("KES 1,950")).toBeVisible();
   await page.getByRole("link", { name: "Open profile workspace" }).click();
+  await dashboard.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("tab", { name: "Manage account" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/auth\/login$/);
   await page.goto(checkout + "&amount=1");
   await page.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(quote.getByText("KES 1,950")).toBeVisible();
-  await page.getByRole("button", { name: "Use email" }).click();
+  await openEmail(page);
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -1218,7 +1255,7 @@ test("agency onboarding saves a private draft and requires verified email for re
   test.skip(process.env.PLAYWRIGHT_PRICING_PREVIEW !== "1", "Requires the seeded local pricing preview");
   test.setTimeout(45_000);
   await page.goto("/auth/register?plan=agency-diamond&country=KE&days=30");
-  await page.getByRole("button", { name: "Use email" }).click();
+  await openEmail(page);
   await page.getByLabel("Email address").fill(`test-${randomUUID()}@example.test`);
   await page.getByLabel("Password", { exact: true }).fill("morning-trail-amethyst-2321");
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
@@ -1281,14 +1318,17 @@ test("route audit checks shared centered titles and responsive widths", async ({
     await expect(title, route).toHaveCount(1);
     for (const width of widths) {
       await page.setViewportSize({ width, height: 820 });
-      if (route === "/auth/register") {
+      const access = width < 840 && ["/auth/login", "/auth/register"].includes(route);
+      if (access && route === "/auth/login") {
+        await expect(title, route).toHaveCSS("font-size", "29.6px");
+      } else if (route === "/auth/register") {
         const size = await title.evaluate((heading) => getComputedStyle(heading).fontSize);
         expect(parseFloat(size), route).toBeLessThan(parseFloat(expected.get(width)!.size));
       } else {
         await expect(title, route).toHaveCSS("font-size", expected.get(width)!.size);
       }
       await expect(title, route).toHaveCSS("font-family", expected.get(width)!.family);
-      await expect(title, route).toHaveCSS("text-align", "center");
+      await expect(title, route).toHaveCSS("text-align", access ? "left" : "center");
       expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(width);
     }
   }

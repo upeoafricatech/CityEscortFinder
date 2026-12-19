@@ -442,44 +442,36 @@ def owner_overview(params):
                 "when": item.paid_at.astimezone(REPORTING_ZONE).strftime("%d %b %Y"),
             }
         )
-    status_counts = {
-        row["status"]: row["total"]
-        for row in Subscription.objects.filter(country_id=market_code)
-        .order_by()
-        .values("status")
+    plan_mix = list(
+        Subscription.objects.filter(
+            country_id=market_code,
+            status=Subscription.Status.ACTIVE,
+            starts_at__lte=now,
+            ends_at__gt=now,
+        )
+        .values("plan_id", "plan__name")
         .annotate(total=Count("pk"))
-    }
-    status_total = sum(status_counts.values())
-    status_meta = (
-        ("active", "Active", "#0ab39c"),
-        ("pending", "Pending", "#f7b84b"),
-        ("expired", "Expired", "#405189"),
-        ("cancelled", "Cancelled", "#878a99"),
-        ("failed", "Failed", "#f06548"),
-        ("suspended", "Suspended", "#299cdb"),
+        .order_by("-total", "plan__name", "plan_id")
     )
+    mix_total = sum(row["total"] for row in plan_mix)
+    palette = ("#405189", "#be185d", "#087c6f", "#c17d0a", "#8761bd", "#2786ad", "#b45138")
     segments = []
-    cursor = 0.0
-    present = [
-        (key, label, color, status_counts[key])
-        for key, label, color in status_meta
-        if status_counts.get(key)
-    ]
-    for index, (key, label, color, count) in enumerate(present):
-        share = round(count * 100 / status_total, 1) if status_total else 0
-        end = 100.0 if index == len(present) - 1 else cursor + share
+    counted = 0
+    for index, row in enumerate(plan_mix):
+        count = row["total"]
+        start = counted * 100 / mix_total
+        counted += count
+        end = counted * 100 / mix_total
         segments.append(
             {
-                "key": key,
-                "label": label,
-                "color": color,
+                "label": row["plan__name"] or "No plan assigned",
+                "color": palette[index % len(palette)],
                 "count": count,
-                "share": share,
-                "start": round(cursor, 1),
-                "end": round(end, 1),
+                "share": round(count * 100 / mix_total, 1),
+                "start": start,
+                "end": end,
             }
         )
-        cursor = end
     return {
         "markets": markets,
         "market_code": market_code,
@@ -547,9 +539,9 @@ def owner_overview(params):
         .count(),
         "recent": recent,
         "segments": segments,
-        "segment_total": status_total,
+        "segment_total": mix_total,
         "segment_gradient": ", ".join(
-            f"{item['color']} {item['start']}% {item['end']}%" for item in segments
+            f"{item['color']} {item['start']:.4f}% {item['end']:.4f}%" for item in segments
         )
-        or "#eef1f4 0% 100%",
+        or "var(--track) 0% 100%",
     }

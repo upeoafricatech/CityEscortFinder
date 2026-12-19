@@ -1,8 +1,8 @@
 import uuid
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
-from django.core.validators import MinValueValidator, RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -23,6 +23,20 @@ class MembershipPlan(models.Model):
         VIP = "vip", "VIP"
         VVIP = "vvip", "VVIP"
 
+    class Accent(models.TextChoices):
+        DEFAULT = "", "Default"
+        ROSE = "rose", "Rose"
+        PLUM = "plum", "Plum"
+        TEAL = "teal", "Teal"
+        GOLD = "gold", "Gold"
+
+    features = models.JSONField(null=True, blank=True, default=None)
+    accent = models.CharField(max_length=8, choices=Accent, blank=True, default="")
+    offer_title = models.CharField(max_length=100, blank=True)
+    discount_percent = models.PositiveSmallIntegerField(default=0, validators=[MaxValueValidator(90)])
+    offer_starts_at = models.DateTimeField(null=True, blank=True)
+    offer_ends_at = models.DateTimeField(null=True, blank=True)
+
     directory_tier = models.CharField(max_length=4, choices=DirectoryTier, blank=True)
     slug = models.SlugField(unique=True)
     name = models.CharField(max_length=80)
@@ -37,9 +51,41 @@ class MembershipPlan(models.Model):
 
     class Meta:
         ordering = ["display_order", "name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(discount_percent=0) | models.Q(
+                    discount_percent__lte=90,
+                    offer_starts_at__isnull=False, offer_ends_at__isnull=False,
+                    offer_ends_at__gt=models.F("offer_starts_at"),
+                ),
+                name="valid_membership_offer",
+            ),
+        ]
 
     def __str__(self):
         return self.name
+
+    @property
+    def display_features(self):
+        if self.features is not None:
+            return self.features
+        if self.audience == self.Audience.ORGANISATION:
+            return ["One business listing in the Agencies directory", "Agency description and location", "Optional business website link"]
+        placement = {
+            "vip": "VIP directory and homepage priority",
+            "vvip": "VVIP directory and placement above VIP",
+        }
+        return [
+            placement.get(self.directory_tier, "Standard city directory placement" if self.slug == "regular" else "City directory listing"),
+            "Edit your profile from your account",
+            "Pause visibility at any time",
+        ]
+
+    def active_offer(self, at):
+        return (
+            self.discount_percent > 0 and self.offer_starts_at and self.offer_ends_at
+            and self.offer_starts_at <= at < self.offer_ends_at
+        )
 
     @property
     def bonus_days(self):
@@ -58,6 +104,7 @@ class MembershipRate(models.Model):
         max_digits=12, decimal_places=2, validators=[MinValueValidator(0)]
     )
     published = models.BooleanField(default=False)
+    archived = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["country_id", "duration_days"]
@@ -71,6 +118,16 @@ class MembershipRate(models.Model):
                 name="valid_membership_rate",
             ),
         ]
+
+    @property
+    def current_price(self):
+        return self.price_at(timezone.now())
+
+    def price_at(self, at):
+        if not self.amount or not self.plan.active_offer(at):
+            return self.amount
+        discounted = self.amount * (100 - self.plan.discount_percent) / 100
+        return max(Decimal("0.01"), discounted.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
     def __str__(self):
         return f"{self.plan} / {self.country_id} / {self.duration_days} days"
@@ -159,11 +216,22 @@ class BillingConfiguration(models.Model):
         validators=[RegexValidator(r"^[0-9]{5,12}$", "Enter a valid M-Pesa Till number.")],
     )
     mpesa_enabled = models.BooleanField(default=False)
+    paybill_number = models.CharField(max_length=12, blank=True, validators=[
+        RegexValidator(r"^[0-9]{5,12}$", "Enter the bank-issued PayBill number."),
+    ])
+    paybill_account = models.CharField(max_length=32, blank=True, validators=[
+        RegexValidator(r"^[0-9]{4,32}$", "Enter the receiving bank account number."),
+    ])
+    paybill_enabled = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=models.Q(id=1), name="single_billing_configuration"),
+            models.CheckConstraint(
+                condition=models.Q(paybill_enabled=False) | (~models.Q(paybill_number="") & ~models.Q(paybill_account="")),
+                name="paybill_destination_required",
+            ),
             models.CheckConstraint(
                 condition=models.Q(mpesa_enabled=False) | ~models.Q(mpesa_till=""),
                 name="mpesa_till_required_when_enabled",
@@ -176,10 +244,20 @@ class OfflinePaymentSubmission(models.Model):
     rate = models.ForeignKey(MembershipRate, null=True, on_delete=models.SET_NULL)
     reference = models.CharField(max_length=20)
     till_number = models.CharField(max_length=12)
+    paybill_account = models.CharField(max_length=32, blank=True)
     plan_name = models.CharField(max_length=80)
     term_days = models.PositiveSmallIntegerField()
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     submitted_at = models.DateTimeField(auto_now_add=True)
+
+    @classmethod
+    def with_receipt_status(cls):
+        matching = MembershipReceipt.objects.filter(
+            reference=models.OuterRef("reference"), subscription__owner_id=models.OuterRef("owner_id"),
+            subscription__plan_id=models.OuterRef("rate__plan_id"), subscription__country_id="KE",
+            amount=models.OuterRef("amount"), term_days=models.OuterRef("term_days"), currency="KES",
+        )
+        return cls.objects.annotate(confirmed=models.Exists(matching))
 
     class Meta:
         constraints = [

@@ -1,19 +1,23 @@
 "use client";
 
+import Image from "next/image";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Building2, Check, Images, MapPin, Pencil, Phone, Plus, ShieldCheck, UserRound, X } from "lucide-react";
-import { ApiError, errorMessage, genders, languageLevels, listingGenderChoices, request, write, type Area, type City, type Draft, type Gender, type LocationCatalog, type MembershipPlan, type OnboardingSetup, type Session, type SpokenLanguage } from "@/lib/api";
-import { membershipAmount, membershipHref, membershipMarkets, type MembershipSelection } from "@/lib/membership";
+import { ApiError, errorMessage, genders, languageLevels, listingGenderChoices, request, write, type Account, type Area, type City, type Draft, type Gender, type LocationCatalog, type MembershipPlan, type OnboardingSetup, type Session, type SpokenLanguage } from "@/lib/api";
+import { catalogMarkets, membershipAmount, membershipHref, membershipMarkets, type MembershipSelection } from "@/lib/membership";
 import { MembershipOptions } from "./membership-options";
 import { MembershipPlanCard } from "./membership-plan-card";
 import { LocationPicker } from "./location-picker";
 import { ListingServices } from "./listing-services";
+import { VerificationChecks } from "./verification-checks";
 import { OnboardingMedia } from "./onboarding-media";
 
 type Props = {
   brandName: string;
+  brandLogo: string;
   catalog: LocationCatalog | null;
   plans: MembershipPlan[];
   preview: boolean;
@@ -43,7 +47,8 @@ const profileDefaults = {
 };
 
 export function Onboarding(props: Props) {
-  const [state, setState] = useState<{ setup: OnboardingSetup; profile: Draft | null; confirmed: boolean } | "guest" | "error" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<{ setup: OnboardingSetup; profile: Draft | null; initialAccount: Account } | "guest" | "error" | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -54,27 +59,33 @@ export function Onboarding(props: Props) {
       request<Draft | null>("profile/me/", options),
     ]).then(([session, setup, profile]) => {
       if (!controller.signal.aborted) setState(session.account
-        ? { setup, profile, confirmed: Boolean(session.account.email_verified_at) } : "guest");
+        ? { setup, profile, initialAccount: session.account } : "guest");
     }).catch((error) => {
       if (!controller.signal.aborted) setState(error instanceof ApiError && [401, 403].includes(error.status) ? "guest" : "error");
     });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
   return (
     <div className="onboarding-shell">
       {state && typeof state === "object" ? <Wizard {...props} {...state} /> : (
         <>
           <header className="onboarding-top">
-            <Link className="onboarding-brand" href="/"><MapPin size={20} aria-hidden /> {props.brandName}</Link>
+            <Link className="onboarding-brand" href="/">{props.brandLogo ? <Image unoptimized src={props.brandLogo} width={24} height={24} alt="" style={{objectFit:"contain"}} /> : <MapPin size={20} aria-hidden />} {props.brandName}</Link>
             <Link className="button button-secondary" href="/">Back to directory</Link>
           </header>
           <section className="wrap onboarding-empty">
             <h1>Set up your listing</h1>
-            {state === "guest" ? <><p className="onboarding-guide">Sign in to start or resume your private draft.</p><div className="hero-actions">
-              <Link className="button button-primary" href={props.initialSelection ? membershipHref("/auth/login", props.initialSelection) : "/auth/login"}>Sign in</Link>
-              <Link className="button button-secondary" href={props.initialSelection ? membershipHref("/auth/register", props.initialSelection) : "/auth/register"}>Create an account</Link>
-            </div></> : <p role="status">{state === "error" ? "Your draft couldn’t load. Refresh to try again." : "Loading your draft…"}</p>}
+            {state === "guest" ? <><p className="onboarding-guide">Start with a free private draft. Already have an account? Sign in to resume it.</p><div className="hero-actions">
+              <Link className="button button-primary" href={props.initialSelection ? membershipHref("/auth/register", props.initialSelection) : "/auth/register"}>Create an account</Link>
+              <Link className="button button-secondary" href={props.initialSelection ? membershipHref("/auth/login", props.initialSelection) : "/auth/login"}>Sign in</Link>
+            </div></> : state === "error" ? <div className="stack">
+              <p role="alert">Your draft couldn’t load. Check your connection and try again.</p>
+              <button type="button" className="button button-primary" onClick={() => {
+                setState(null);
+                setAttempt((value) => value + 1);
+              }}>Retry</button>
+            </div> : <p role="status">Loading your draft…</p>}
           </section>
         </>
       )}
@@ -82,10 +93,13 @@ export function Onboarding(props: Props) {
   );
 }
 
-function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSelection, edit, setup, profile, confirmed }: Props & {
-  setup: OnboardingSetup; profile: Draft | null; confirmed: boolean;
+function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview, initialSelection, edit, setup, profile, initialAccount }: Props & {
+  setup: OnboardingSetup; profile: Draft | null; initialAccount: Account;
 }) {
   const router = useRouter();
+  const [account, setAccount] = useState(initialAccount);
+  const confirmed = Boolean(account.email_verified_at);
+  const [savedStep, setSavedStep] = useState<number | null>(null);
   const editStep = profile && setup.kind === "individual" ? edit === "details" ? 3 : edit === "media" ? 4 : null : null;
   const [draft, setDraft] = useState(() => {
     if (editStep !== null) return { ...setup, step: editStep };
@@ -100,14 +114,17 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
     meeting_preferences: profile && (profile.meeting_preferences.length || profile.services.length)
       ? profile.meeting_preferences : profileDefaults.meeting_preferences,
   }));
-  const [publicationChoices, setPublicationChoices] = useState(() => profile?.publication_preferences_confirmed
-    ? { consent: profile.publication_consent, shareContact: profile.share_contact, shareViber: profile.share_viber ?? false }
-    : { consent: true, shareContact: true, shareViber: false });
+  const [publicationChoices, setPublicationChoices] = useState({
+    consent: profile?.publication_consent ?? false,
+    shareContact: profile?.share_contact ?? false,
+    shareViber: profile?.share_viber ?? false,
+  });
   const [selection, setSelection] = useState(setup.selected_plan ?? initialSelection);
-  const [emailNotice, setEmailNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [catalog, setCatalog] = useState(initialCatalog);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const [catalogError, setCatalogError] = useState(false);
   const [adding, setAdding] = useState<LocationLevel | null>(null);
   const [addingBusy, setAddingBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
@@ -115,6 +132,10 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
   const blocked = busy || addingBusy || mediaBusy || servicesBusy;
   const [locationNotice, setLocationNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
+  const errorNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (message) errorNotice.current?.focus();
+  }, [message]);
   const catalogRefresh = useRef<AbortController | null>(null);
   const agency = draft.kind === "organisation";
   const savedCity = catalog?.cities.find(({ id }) => id === (agency ? draft.agency_city : personal.city));
@@ -174,7 +195,8 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
   const payableSelection = !comparing && duration === currentSelection?.days ? currentSelection : null;
 
   useEffect(() => {
-    heading.current?.focus();
+    heading.current?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [draft.step]);
 
   useEffect(() => {
@@ -184,9 +206,11 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
       const controller = new AbortController();
       catalogRefresh.current = controller;
       request<LocationCatalog>("location-catalog/", { signal: controller.signal }).then((latest) => {
-        if (!controller.signal.aborted) setCatalog(latest);
+        if (controller.signal.aborted) return;
+        setCatalog(latest);
+        setCatalogError(false);
       }).catch(() => {
-        // The last successful catalogue remains available while the connection recovers.
+        if (!controller.signal.aborted) setCatalogError(true);
       });
     }
     function onVisibilityChange() {
@@ -198,7 +222,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
       catalogRefresh.current?.abort();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [draft.step]);
+  }, [draft.step, catalogAttempt]);
 
   function update<K extends keyof OnboardingSetup>(field: K, value: OnboardingSetup[K]) {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -216,6 +240,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
   }
 
   function goBack(step: number) {
+    setSavedStep(null);
     update("step", step);
     setAdding(null);
     setOpenPicker("");
@@ -258,7 +283,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
     else {
       setPersonal((current) => ({ ...current, contact_phone: "", share_contact: false, share_viber: false }));
       choosePublication("shareViber", false);
-      if (personal.publication_preferences_confirmed) choosePublication("shareContact", false);
+      choosePublication("shareContact", false);
     }
     setLocationNotice("");
   }
@@ -278,7 +303,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
         country,
         ...(level !== "city" && city ? { city: city.id } : {}),
         ...((level === "neighbourhood" || level === "nearby") ? { parent: selectedLocation } : {}),
-      });
+      }, "POST", account.email);
       setCatalog((current) => {
         if (!current) return current;
         const { city: addedCity, area } = result;
@@ -360,8 +385,11 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
             contact_email: personal.contact_email ?? "",
           },
         ][edit];
-        const saved = await write<Draft>("profile/me/", patch, "PUT");
+        const saved = await write<Draft>("profile/me/", patch, "PUT", account.email);
         setPersonal(saved);
+        if (edit === 6) {
+          setPublicationChoices((old) => ({ ...old, shareContact: saved.share_contact, shareViber: saved.share_viber }));
+        }
       }
       const saved = await write<OnboardingSetup>("auth/onboarding/", {
         kind: draft.kind, step: target,
@@ -376,7 +404,8 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
           agency_consent: draft.agency_consent,
         } : {}),
         ...(edit === 5 ? { selection: currentSelection } : {}),
-      }, "PUT");
+      }, "PUT", account.email);
+      setSavedStep(edit);
       setDraft(saved);
       if (target !== edit) {
         setAdding(null);
@@ -455,10 +484,17 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
     />;
   }
 
+  const verification = <VerificationChecks account={account} details={draft.step === 4 ? personal : null} agency={agency} disabled={blocked}
+    onChange={(current, checks) => {
+      setAccount(current);
+      if (checks) setPersonal((old) => ({ ...old, ...checks }));
+      if (current.email_verified_at && !confirmed) setMessage("");
+    }} />;
+
   return (
     <>
       <header className="onboarding-top">
-        <Link className="onboarding-brand" href="/"><MapPin size={20} aria-hidden /> {brandName}</Link>
+        <Link className="onboarding-brand" href="/">{brandLogo ? <Image unoptimized src={brandLogo} width={24} height={24} alt="" style={{objectFit:"contain"}} /> : <MapPin size={20} aria-hidden />} {brandName}</Link>
         <button form="listing-onboarding" type="button" className="button button-secondary" disabled={blocked} onClick={() => void save(draft.step, true, false, draft.step === 4)}>Save and exit</button>
       </header>
       <div className="onboarding-layout" data-plan-step={draft.step === 5 || undefined}>
@@ -484,7 +520,10 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
         <div className="onboarding-main">
           <form id="listing-onboarding" className="onboarding-form" onSubmit={next} noValidate>
             <header>
-              <p className="onboarding-step">Step {stepIndex + 1} of {steps.length}</p>
+              <div className="onboarding-progress">
+                <p className="onboarding-step">Step {stepIndex + 1} of {steps.length}</p>
+                <span role="status">{savedStep !== null && savedStep !== draft.step && <><Check size={15} aria-hidden /> Previous step saved</>}</span>
+              </div>
               <h1 ref={heading} tabIndex={-1}>
                 {SectionIcon && <SectionIcon size={23} aria-hidden />}
                 {draft.step === 0 ? "Set up your listing" : draft.step === 3 && !agency ? "About you" : draft.step === 4 && !agency ? "Media uploads" : stepLabels[draft.step]}
@@ -503,6 +542,13 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                 </div>
                 {draft.listing_kind_locked && <p className="onboarding-guide">Your listing already has a type. You can continue editing its details.</p>}
               </>}
+              {(draft.step === 6 || draft.step === 2) && !catalog && (catalogError ? <div className="stack">
+                <p role="alert">Locations couldn’t load. You can still save your draft.</p>
+                <button type="button" className="button button-secondary" onClick={() => {
+                  setCatalogError(false);
+                  setCatalogAttempt((value) => value + 1);
+                }}>Retry locations</button>
+              </div> : <p role="status">Loading locations…</p>)}
               {draft.step === 6 && <>
                 {picker("country", "Country", "Select a country", countryOptions, country, switchCountry, !catalog, true)}
                 {countryInfo && <div className="onboarding-reveal">
@@ -537,7 +583,6 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                 </div>
               </div>)}
               {draft.step === 2 && <>
-                {!catalog && <p role="status">Locations couldn’t load. Save your draft and try again later.</p>}
                 {countryInfo ? <p>{countryInfo.name}</p> : <button type="button" className="plain-button" onClick={() => goBack(6)}>Select your country</button>}
                 {countryInfo && <div className="onboarding-location-field onboarding-reveal">
                   {picker("city", "City or town", cities.length ? "Search for a city or town" : "No cities or towns listed yet", cityOptions, city?.id ?? "", (value) => { changeCity(value); setLocationNotice(""); }, !cities.length || !!adding, true)}
@@ -624,13 +669,20 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                     </section>
                   </div>
                 </details>
-                <ListingServices selected={personal.services} meeting={personal.meeting_preferences} confirmed={confirmed} onBusy={setServicesBusy}
+                <ListingServices accountEmail={account.email} selected={personal.services} meeting={personal.meeting_preferences} confirmed={confirmed} onBusy={setServicesBusy}
                   onSelection={(services) => setPersonal((current) => ({ ...current, services }))}
                   onMeeting={(meeting_preferences) => setPersonal((current) => ({ ...current, meeting_preferences }))} />
               </>)}
+              {!initialAccount.email_verified_at && [0, 2, 3].includes(draft.step) && (confirmed
+                ? <p role="status" className="success-text">Email confirmed.</p>
+                : <details className="onboarding-email">
+                  <summary>Confirm your email before review</summary>
+                  {verification}
+                </details>)}
               {draft.step === 4 && <>
+                {verification}
                 {!agency && <>
-                  <OnboardingMedia details={personal} confirmed={confirmed} onBusyChange={setMediaBusy} />
+                  <OnboardingMedia accountEmail={account.email} details={personal} confirmed={confirmed} onBusyChange={setMediaBusy} />
                   <h2 className="onboarding-subheading">Publication</h2>
                 </>}
                 {agency && <section className="onboarding-agency-preview" aria-label="Agency listing preview">
@@ -666,19 +718,11 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                     onChange={(event) => setPersonal((current) => ({ ...current, contact_email: event.target.value }))} />
                   <p id="onboarding-contact-email-help" className="onboarding-guide">Enter an address you want visitors to see on your listing.</p>
                 </div>}
-                {!confirmed && <div className="stack">
-                  <p className="onboarding-guide">Confirm your email before submitting a profile for review.</p>
-                  <button type="button" className="button button-secondary" onClick={async () => {
-                    try { await write("auth/verify/resend/"); setEmailNotice("Confirmation email requested."); }
-                    catch (error) { setEmailNotice(errorMessage(error)); }
-                  }}>Resend confirmation email</button>
-                  {emailNotice && <p role="status">{emailNotice}</p>}
-                </div>}
               </>}
               {draft.step === 5 && <>
                 <p className="onboarding-guide">{city ? `Choose a placement and how long it runs. Your listing is set up for ${countryInfo?.name ?? city.country}.` : "Add a location to choose a plan for your listing."}</p>
                 {agency && <Link href="/dashboard/agency" className="text-link">Open agency workspace</Link>}
-                <MembershipOptions market={market} onMarket={(code) => { setComparisonMarket(code === city?.country ? null : code); setComparisonDuration(null); }}
+                <MembershipOptions markets={catalogMarkets(plans)} market={market} onMarket={(code) => { setComparisonMarket(code === city?.country ? null : code); setComparisonDuration(null); }}
                   durations={durations} duration={duration} onDuration={selectDuration} />
                 {comparing && <p role="status">You’re viewing {marketName} pricing. Switch back to {countryInfo?.name ?? city?.country} to choose a plan for this listing.</p>}
                 {preview && rates.length > 0 && <p className="onboarding-guide">Local preview rates. Online payments are in development.</p>}
@@ -687,7 +731,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                     {rates.filter(({ rate }) => rate.duration_days === duration).map(({ plan, rate }) => {
                       const selected = payableSelection?.plan === plan.slug;
                       return (
-                        <MembershipPlanCard key={plan.slug} plan={plan} rate={rate} preview={preview} selected={selected}>
+                        <MembershipPlanCard key={plan.slug} plan={plan} rate={rate} selected={selected}>
                           {!comparing && city && <label className="onboarding-plan-choice">
                             <input type="radio" name="plan" aria-label={`${plan.name} ${membershipAmount(rate)}`} checked={selected}
                               onChange={() => setSelection({ plan: plan.slug, country: rate.country, days: rate.duration_days })} />
@@ -700,7 +744,7 @@ function Wizard({ brandName, catalog: initialCatalog, plans, preview, initialSel
                 ) : <p role="status">{marketName ? `No ${agency ? "agency" : "individual"} rates are available for ${marketName} yet.` : "No rates are available for this listing yet."} You can still save your draft.</p>}
               </>}
             </fieldset>
-            {message && <p role="alert" className="field-error">{message}</p>}
+            {message && <p role="alert" tabIndex={-1} ref={errorNotice} className="field-error">{message}</p>}
             <footer className="onboarding-actions">
               {stepIndex > 0 && <button type="button" className="button button-secondary" disabled={blocked} onClick={() => goBack(steps[stepIndex - 1])}><ArrowLeft size={16} aria-hidden /> Back</button>}
               {draft.step === 5 && <button type="button" className="button button-secondary onboarding-save-draft" disabled={blocked} onClick={() => void save(5, true)}>Save as draft</button>}

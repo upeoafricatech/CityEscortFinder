@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Image, Images, Upload, Video as VideoIcon } from "lucide-react";
-import { errorMessage, request, write, type Draft, type Session } from "@/lib/api";
+import { checkAccount, errorMessage, request, write, type Draft, type Session } from "@/lib/api";
 import { ProfilePhotoCrop } from "./profile-photo-crop";
 
 type Photo = { id: string; kind: "main" | "portfolio"; status: string };
@@ -12,7 +12,8 @@ const uploadTypes = [
 ] as const;
 type MediaKind = typeof uploadTypes[number]["kind"];
 
-export function OnboardingMedia({ details, confirmed, onBusyChange }: {
+export function OnboardingMedia({ accountEmail, details, confirmed, onBusyChange }: {
+  accountEmail: string;
   details: Pick<Draft, "video_uploads_enabled" | "age_verified_at" | "identity_verified_at">;
   confirmed: boolean;
   onBusyChange: (busy: boolean) => void;
@@ -94,6 +95,7 @@ export function OnboardingMedia({ details, confirmed, onBusyChange }: {
   function upload(kind: MediaKind, selected: File[], onUploaded?: () => void) {
     void perform(async () => {
       const session = await request<Session>("auth/session/");
+      checkAccount(session, accountEmail);
       for (const file of selected) {
         const data = new FormData();
         data.set("consent", "true");
@@ -160,7 +162,7 @@ export function OnboardingMedia({ details, confirmed, onBusyChange }: {
           )}
           {"title" in item ? item.title : `Photo ${index + 1}`} · {item.status === "pending" ? "Pending review" : item.status}
           <button type="button" disabled={busy} onClick={() => void perform(async () => {
-            await write(`profile/me/${kind === "video" ? "videos" : "photos"}/${item.id}/`, {}, "DELETE");
+            await write(`profile/me/${kind === "video" ? "videos" : "photos"}/${item.id}/`, {}, "DELETE", accountEmail);
             if (kind === "video") setVideos((current) => current.filter((clip) => clip.id !== item.id));
             else setPhotos((current) => current.filter((photo) => photo.id !== item.id));
             setMessage("Media removed.");

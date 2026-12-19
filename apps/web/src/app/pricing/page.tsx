@@ -1,38 +1,40 @@
+import { readSiteBrand } from "@/lib/public-api";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ChevronDown, CreditCard, FilePenLine, ShieldCheck } from "lucide-react";
+import { PricingOfferBanner } from "@/components/pricing-offers";
 import { PricingCatalog } from "@/components/pricing-catalog";
 import { readMembershipCatalog } from "@/lib/membership-catalog";
-import { brand } from "@/lib/brand";
 import "./pricing.css";
 
 export const metadata: Metadata = {
   title: "Advertising",
-  description: `Compare advertising plans on ${brand.name} for individual profiles and agencies.`,
+  description: "Compare advertising plans for individual profiles and agencies.",
   alternates: { canonical: "/pricing" },
 };
 
 const steps = [
   { title: "Create your ad", text: "Open a free account. Add your display name, introduction, city and neighbourhood, then save your draft.", icon: FilePenLine },
   { title: "Verify and submit", text: "Confirm your email, submit your ad for content review and give permission to publish it.", icon: ShieldCheck },
-  { title: "Choose a plan and pay", text: "Once self-service checkout is available, confirmed payment will activate eligible ads automatically for the duration you choose.", icon: CreditCard },
+  { title: "Choose a plan and pay", text: "Choose your country and duration. Sign in to see the payment options available for your listing.", icon: CreditCard },
 ];
 
 const questions = [
   { title: "How much does an ad cost?", answer: "Pick a duration to see each plan’s total price. Individual prices vary by plan and market. The Agency Diamond rate is shown separately and covers 30 days." },
   { title: "Where will my ad appear?", answer: "Regular covers standard directory placement in your location. VIP and VVIP have their own directories and appear ahead of standard profiles on the homepage. VVIP appears above VIP." },
-  { title: "How do I pay for a plan?", answer: "Online checkout is in development. You can create your profile now and save it as a draft while checkout is being built." },
-  { title: "When does my ad go live?", answer: "Once checkout is available, a confirmed payment will activate an ad that has passed review, has publication consent, is unpaused and is in an open market." },
+  { title: "How do I pay for a plan?", answer: "Choose a plan and sign in. If M-Pesa is offered, use the destination shown at checkout and submit your transaction code. Your receipt appears in Billing after verification." },
+  { title: "When does my ad go live?", answer: "Your dashboard shows when your membership, listing review, main photo and publication checks are complete. A paid listing awaiting photo review stays private until approval." },
   { title: "Can I edit or pause my ad?", answer: "Yes. Open your account to update your profile or pause visibility. Changes to reviewed profile details must be approved again before the updated listing can appear." },
   { title: "What happens when my plan expires?", answer: "Your ad leaves the public directory when its active membership ends. You can still access your saved profile in your account." },
   { title: "How does Agency Diamond work?", answer: "Agency Diamond is a 30-day plan for a business listing. It covers one agency or studio listing with its description, city and optional website link. Contact us about setting up your listing." },
 ];
 
 export default async function Pricing() {
-  const { plans, preview } = await readMembershipCatalog();
+  const [brand, { plans, preview }] = await Promise.all([readSiteBrand(), readMembershipCatalog()]);
 
   return (
     <div className="advertising">
+      {plans && <PricingOfferBanner plans={plans} />}
       <header className="pricing-hero">
         <div className="wrap pricing-hero-inner">
           <h1>Advertise on {brand.name}</h1>

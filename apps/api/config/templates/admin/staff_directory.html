@@ -1,0 +1,25 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block bodyclass %}{{ block.super }} staff-console{% endblock %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/staff.css' %}">{% endblock %}
+{% block breadcrumbs %}<nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › Admin</div></nav>{% endblock %}
+{% block content %}
+<section class="staff-sheet" aria-labelledby="team-heading">
+  <header class="staff-bar">
+    <h2 id="team-heading">Platform staff <small>{{ page.paginator.count }}</small></h2>
+    <form method="get" role="search">
+      <label class="staff-search"><input type="search" name="q" value="{{ query }}" aria-label="Search staff by email" placeholder="Search by email">
+      </label><button aria-label="Search staff" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
+    </form>
+    <a class="staff-primary" href="{% url 'admin:invite-owner' %}">Invite administrator</a>
+  </header>
+  <div class="staff-scroll"><table><thead><tr><th scope="col">Work email</th><th scope="col">Console access</th><th scope="col">Last signed in</th><th scope="col">Manage</th></tr></thead>
+  <tbody>{% for row in rows %}<tr>
+    <th scope="row">{{ row.person.email }}{% if row.person.pk == user.pk %} <small>You</small>{% endif %}</th>
+    <td><span class="staff-state" data-state="{{ row.state }}">{{ row.state }}</span></td>
+    <td>{% if row.person.last_login %}<time datetime="{{ row.person.last_login|date:'c' }}">{{ row.person.last_login|date:"j M Y · H:i T" }}</time>{% else %}Never signed in{% endif %}</td>
+    <td><div class="staff-actions">{% for key,label in row.actions %}<a data-action="{{ key }}" href="{% url 'admin:staff-action' row.person.pk key %}">{{ label }}</a>{% empty %}<a href="{% url 'admin:password_change' %}">Change password</a>{% endfor %}</div></td>
+  </tr>{% empty %}<tr><td colspan="4">No staff accounts match your search. <a href="{% url 'admin:staff-directory' %}">Clear search</a></td></tr>{% endfor %}</tbody></table></div>
+  {% if page.has_other_pages %}<nav class="staff-bar" aria-label="Staff pages">{% if page.has_previous %}<a href="?q={{ query|urlencode }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %} Page {{ page.number }} of {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?q={{ query|urlencode }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

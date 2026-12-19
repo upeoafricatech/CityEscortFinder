@@ -1,17 +1,29 @@
 from django import forms
-from django.contrib import admin
+from django.conf import settings
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.db import models, router
-from django.forms.formsets import DELETION_FIELD_NAME
-from django.forms.models import BaseInlineFormSet
+from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
-from django.urls import reverse
+from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.text import slugify
+from django.views.decorators.http import require_POST
 
 from config.owner_sheet import OwnerSheetAdmin, OwnerSheetFields
 
 from .models import MembershipPlan, MembershipRate, MembershipReceipt, Subscription
+
+
+class OfferScheduleWidget(forms.SplitDateTimeWidget):
+    def __init__(self, endpoint):
+        super().__init__(
+            date_format="%Y-%m-%d",
+            time_format="%H:%M:%S",
+            date_attrs={"type": "date", "data-offer-date": "", "aria-label": f"Offer {endpoint} date"},
+            time_attrs={"type": "time", "step": "1"},
+        )
 
 
 class RateCountryChoice(forms.ModelChoiceField):
@@ -19,42 +31,71 @@ class RateCountryChoice(forms.ModelChoiceField):
         return f"{country.name} ({country.currency})"
 
 
-class MembershipRateFormSet(BaseInlineFormSet):
-    def add_fields(self, form, index):
-        super().add_fields(form, index)
-        if DELETION_FIELD_NAME in form.fields:
-            form.fields[DELETION_FIELD_NAME].widget.attrs["aria-label"] = (
-                "Remove rate on save"
-            )
+class RateCountrySelect(forms.Select):
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        if value and hasattr(value, "instance"):
+            country = value.instance
+            option["attrs"].update({
+                "data-country-name": country.name,
+                "data-currency": country.currency,
+                "data-market-open": str(country.enabled and country.listed_in_directory).lower(),
+            })
+        return option
 
 
 class MembershipRateInline(OwnerSheetFields, admin.TabularInline):
     model = MembershipRate
-    formset = MembershipRateFormSet
+    can_delete = False
     verbose_name = "country rate"
     verbose_name_plural = "Country rates"
-    fields = ("country", "duration_days", "amount", "published")
+    fields = ("country", "duration_days", "amount", "published", "archived")
     extra = 0
     ordering = ("country__name", "duration_days")
 
     class form(forms.ModelForm):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            if self.instance.pk:
+                self.fields["country"].disabled = True
+                self.fields["duration_days"].disabled = True
+
         class Meta:
-            labels = {"duration_days": "Days"}
+            labels = {"duration_days": "Days", "published": "Include rate", "archived": "In trash"}
             widgets = {
-                "country": forms.Select(attrs={"aria-label": "Country"}),
+                "country": RateCountrySelect(attrs={"aria-label": "Country"}),
                 "duration_days": forms.NumberInput(
                     attrs={"aria-label": "Duration in days"}
                 ),
                 "amount": forms.NumberInput(
                     attrs={"aria-label": "Amount in country currency"}
                 ),
-                "published": forms.CheckboxInput(attrs={"aria-label": "Publish rate"}),
+                "published": forms.CheckboxInput(attrs={"aria-label": "Include rate"}),
+                "archived": forms.CheckboxInput(attrs={"aria-label": "Move rate to trash or restore it"}),
             }
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "country":
             kwargs["form_class"] = RateCountryChoice
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class PlanStateFilter(admin.SimpleListFilter):
+    title = "Plan status"
+    parameter_name = "state"
+
+    def lookups(self, request, model_admin):
+        return (("published", "Published"), ("draft", "Draft"), ("trash", "Trash"))
+
+    def queryset(self, request, queryset):
+        plans = queryset.filter(archived=self.value() == "trash")
+        if self.value() in {"published", "draft"}:
+            return plans.filter(published=self.value() == "published")
+        return plans
+
+    def choices(self, changelist):
+        for choice in super().choices(changelist):
+            yield {**choice, "display": "All plans" if choice["display"] == "All" else choice["display"]}
 
 
 @admin.register(MembershipPlan)
@@ -65,33 +106,101 @@ class MembershipPlanAdmin(OwnerSheetAdmin, admin.ModelAdmin):
     change_form_template = "admin/plan_change_form.html"
     list_display = (
         "name",
-        "directory_tier",
+        "eligible_rates",
         "audience",
         "display_order",
         "featured",
         "publication_status",
     )
-    column_labels = {"directory_tier": "Tier", "display_order": "Order"}
+    column_labels = {"name": "Plan", "display_order": "Order"}
     search_fields = ("name", "summary", "slug")
+    list_filter = (PlanStateFilter,)
     fieldsets = (
-        (None, {"fields": ("name", "summary")}),
+        ("Plan details", {"fields": ("name", "summary", "features")}),
         (
-            None,
+            "Display and availability",
+            {"fields": (("directory_tier", "audience"), ("display_order", "accent"), "featured")},
+        ),
+        (
+            "Scheduled offer",
             {
-                "fields": (
-                    ("directory_tier", "audience"),
-                    "display_order",
-                    ("featured", "published", "archived"),
-                )
+                "fields": (("offer_title", "discount_percent"), ("offer_starts_at", "offer_ends_at")),
+                "description": "The discount applies to this plan’s active rates. The announcement appears on the Pricing page.",
+                "classes": ("offer-schedule",),
             },
         ),
     )
     inlines = [MembershipRateInline]
 
-    @admin.display(description="Published", ordering="published")
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_urls(self):
+        return [
+            path(
+                "<int:pk>/retention/",
+                self.admin_site.admin_view(require_POST(self.change_retention)),
+                name="subscriptions_membershipplan_retention",
+            ),
+            *super().get_urls(),
+        ]
+
+    def change_retention(self, request, pk):
+        plan = get_object_or_404(self.get_queryset(request), pk=pk)
+        if not self.has_change_permission(request, plan):
+            raise PermissionDenied
+        restore = request.POST.get("_restore_plan") == "1"
+        archived = not restore
+        if plan.archived != archived:
+            plan.archived = archived
+            plan.save(update_fields=["archived"])
+            message = "Restored from trash." if restore else "Moved to trash."
+            self.log_change(request, plan, message)
+            self.message_user(request, message, messages.SUCCESS)
+        return redirect(self.admin_url("changelist") + ("?state=trash" if restore else ""))
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context)
+        if isinstance(response, TemplateResponse) and "cl" in response.context_data:
+            cl = response.context_data["cl"]
+            spec = next(item for item in cl.filter_specs if isinstance(item, PlanStateFilter))
+            context = response.context_data
+            context["plan_states"] = list(spec.choices(cl))
+            context["local_pricing_preview"] = settings.DEBUG and settings.PRICING_PREVIEW and not self.get_queryset(request).filter(
+                archived=False, published=True, eligible_count__gt=0
+            ).exists()
+            context["soft_delete"] = True
+            for obj, actions in zip(cl.result_list, context["row_actions"], strict=True):
+                if actions["edit_url"]:
+                    url = reverse("admin:subscriptions_membershipplan_retention", args=[obj.pk])
+                    actions["restore_url" if obj.archived else "delete_url"] = url
+            context["show_delete"] = any(actions["delete_url"] for actions in context["row_actions"])
+        return response
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            eligible_count=models.Count("rates", filter=models.Q(
+                rates__published=True, rates__archived=False, rates__country__enabled=True,
+                rates__country__listed_in_directory=True,
+            )),
+            rate_count=models.Count("rates", filter=models.Q(rates__archived=False)),
+        )
+
+    @admin.display(description="Eligible rates", ordering="eligible_count")
+    def eligible_rates(self, obj):
+        return f"{obj.eligible_count} of {obj.rate_count}"
+
+    def save_model(self, request, obj, form, change):
+        if "_publish" in request.POST and not obj.archived:
+            obj.published = True
+        elif "_draft" in request.POST:
+            obj.published = False
+        super().save_model(request, obj, form, change)
+
+    @admin.display(description="Status", ordering="published")
     def publication_status(self, obj):
         state = (
-            "Archived" if obj.archived else "Published" if obj.published else "Draft"
+            "In trash" if obj.archived else "Published" if obj.published else "Draft"
         )
         return format_html(
             '<span class="plan-state" data-published="{}">{}</span>',
@@ -100,9 +209,41 @@ class MembershipPlanAdmin(OwnerSheetAdmin, admin.ModelAdmin):
         )
 
     class form(forms.ModelForm):
+        features = forms.CharField(
+            required=False,
+            widget=forms.Textarea(attrs={"rows": 5}),
+            help_text="Up to 12 features, in display order. Enter one per line.",
+        )
+
         class Meta:
-            labels = {"directory_tier": "Tier", "display_order": "Order"}
-            widgets = {"summary": forms.Textarea(attrs={"rows": 3})}
+            labels = {"directory_tier": "Tier", "display_order": "Order", "accent": "Card colour"}
+            widgets = {
+                "summary": forms.Textarea(attrs={"rows": 3}),
+                "offer_starts_at": OfferScheduleWidget("start"),
+                "offer_ends_at": OfferScheduleWidget("end"),
+            }
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            if self.instance.pk:
+                self.initial["features"] = "\n".join(self.instance.display_features)
+
+        def clean_features(self):
+            items = [line.strip() for line in self.cleaned_data["features"].splitlines() if line.strip()]
+            if len(items) > 12 or any(len(line) > 160 for line in items):
+                raise forms.ValidationError("Use up to 12 features of 160 characters each.")
+            return list(dict.fromkeys(items))
+
+        def clean(self):
+            values = super().clean()
+            if self.instance.pk and "audience" in self.changed_data and (
+                self.instance.subscription_set.exists() or self.instance.rates.filter(listingonboarding__isnull=False).exists()
+            ):
+                self.add_error("audience", "Create a new plan to change the audience of a plan already in use.")
+            percent, start, end = (values.get(key) for key in ("discount_percent", "offer_starts_at", "offer_ends_at"))
+            if percent and (not start or not end or start >= end):
+                self.add_error("offer_ends_at", "Set an offer end after its start.")
+            return values
 
         def clean_name(self):
             name = self.cleaned_data["name"]

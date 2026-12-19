@@ -43,7 +43,7 @@
               <select name="manual-rate" required>
                 <option value="">Choose a rate</option>
                 {% for rate in action.manual_rates %}
-                  <option value="{{ rate.pk }}">{{ rate.plan.name }} · {{ rate.duration_days }} days · {{ rate.country.currency }} {{ rate.amount }}</option>
+                  <option value="{{ rate.pk }}">{{ rate.plan.name }} · {{ rate.duration_days }} days · {{ rate.country.currency }} {{ rate.current_price }}</option>
                 {% endfor %}
               </select>
             </label>

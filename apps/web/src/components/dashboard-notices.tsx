@@ -20,13 +20,12 @@ const inboxChanged = "dashboard-inbox-changed";
 const noticeDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const pageSize = 12;
 
-function useInbox(limit: number, offset: number, enabled = true) {
+function useInbox(limit: number, offset: number) {
   const [inbox, setInbox] = useState<Inbox | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!enabled) return;
     let controller: AbortController | undefined;
     function refresh() {
       if (document.hidden) return;
@@ -52,7 +51,7 @@ function useInbox(limit: number, offset: number, enabled = true) {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener(inboxChanged, refresh);
     };
-  }, [limit, offset, retry, enabled]);
+  }, [limit, offset, retry]);
 
   return {
     inbox, failed,
@@ -61,19 +60,19 @@ function useInbox(limit: number, offset: number, enabled = true) {
   };
 }
 
-function NoticeList({ inbox, failed, retryLoad }: Pick<ReturnType<typeof useInbox>, "inbox" | "failed" | "retryLoad">) {
+function NoticeList({ accountEmail, inbox, failed, retryLoad }: Pick<ReturnType<typeof useInbox>, "inbox" | "failed" | "retryLoad"> & { accountEmail: string }) {
   if (!inbox && failed) return <div className="dashboard-notices-empty">
     <p role="alert">Notifications couldn’t load.</p>
     <button type="button" className="button button-secondary" onClick={retryLoad}>Try again</button>
   </div>;
   if (!inbox) return <p className="dashboard-notices-empty" role="status">Loading notifications…</p>;
-  if (!inbox.results.length) return <p className="dashboard-notices-empty">You don’t have any notifications yet.</p>;
+  if (!inbox.results?.length) return <p className="dashboard-notices-empty">You don’t have any notifications yet.</p>;
   return <ul className="dashboard-notice-list">{inbox.results.map((notice) => (
-    <NoticeRow key={`${notice.kind}-${notice.id}`} notice={notice} />
+    <NoticeRow key={`${notice.kind}-${notice.id}`} notice={notice} accountEmail={accountEmail} />
   ))}</ul>;
 }
 
-function NoticeRow({ notice }: { notice: Notice }) {
+function NoticeRow({ notice, accountEmail }: { notice: Notice; accountEmail: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
   const Icon = notice.kind === "renewal" ? Clock3 : Megaphone;
@@ -82,7 +81,7 @@ function NoticeRow({ notice }: { notice: Notice }) {
     setPending(true);
     setError(false);
     try {
-      await write(`notifications/${notice.kind}/${notice.id}/read/`);
+      await write(`notifications/${notice.kind}/${notice.id}/read/`, {}, "POST", accountEmail);
       window.dispatchEvent(new Event(inboxChanged));
     } catch {
       setError(true);
@@ -111,8 +110,8 @@ function NoticeRow({ notice }: { notice: Notice }) {
   </li>;
 }
 
-export function DashboardNotices({ enabled }: { enabled: boolean }) {
-  const data = useInbox(3, 0, enabled);
+export function DashboardNotices({ accountEmail }: { accountEmail: string }) {
+  const data = useInbox(3, 0);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -137,7 +136,6 @@ export function DashboardNotices({ enabled }: { enabled: boolean }) {
     };
   }, [open]);
 
-  if (!enabled) return null;
   return (
     <div className="dashboard-notices" ref={root}>
       <button ref={trigger} type="button" className="theme-switch dashboard-notices-button"
@@ -148,7 +146,7 @@ export function DashboardNotices({ enabled }: { enabled: boolean }) {
       </button>
       {open && <div className="dashboard-notices-panel" id={panelId} role="region" aria-label="Latest notifications">
         <p className="dashboard-notices-title">Notifications</p>
-        <NoticeList {...data} />
+        <NoticeList {...data} accountEmail={accountEmail} />
         <Link className="dashboard-notices-all text-link" href="/dashboard?view=notifications" onClick={() => setOpen(false)}>
           View all notifications <ArrowRight size={16} aria-hidden />
         </Link>
@@ -157,7 +155,7 @@ export function DashboardNotices({ enabled }: { enabled: boolean }) {
   );
 }
 
-export function DashboardInboxPage() {
+export function DashboardInboxPage({ accountEmail }: { accountEmail: string }) {
   const [offset, setOffset] = useState(0);
   const data = useInbox(pageSize, offset);
   const lastStart = offset > 0 ? offset - pageSize : 0;
@@ -170,7 +168,7 @@ export function DashboardInboxPage() {
   return <section className="dashboard-inbox" aria-labelledby="dashboard-inbox-title">
     <h2 className="workspace-section-title" id="dashboard-inbox-title" tabIndex={-1} data-page-title="">Notifications</h2>
     <div className="panel">
-      <NoticeList {...data} />
+      <NoticeList {...data} accountEmail={accountEmail} />
       {(offset > 0 || data.inbox?.has_more) && <nav className="billing-pagination" aria-label="Notification pages">
         <button className="button button-secondary" type="button" disabled={!offset} onClick={() => changePage(lastStart)}><ArrowLeft size={16} aria-hidden /> Previous</button>
         <button className="button button-secondary" type="button" disabled={!data.inbox?.has_more} onClick={() => changePage(offset + pageSize)}>Next <ArrowRight size={16} aria-hidden /></button>

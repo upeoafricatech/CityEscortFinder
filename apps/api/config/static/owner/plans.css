@@ -19,19 +19,219 @@
     background: var(--oc-help);
   }
   & .plan-state[data-published="true"]::before { background: var(--oc-save); }
+  & .plan-state[data-published="true"] { background: #d5f5e9; color: #105b43; }
+  & .plan-states { flex-wrap: wrap; }
+  & .plan-preview-info { margin: 0; padding: .6rem .95rem; color: var(--oc-title); background: var(--oc-head); font-size: 13px; }
+  & #membershipplan_form textarea[name="features"][hidden] { display: none; }
+  & #content #membershipplan_form .plan-actions { align-items: center; flex-wrap: wrap; gap: .55rem; }
+  & .plan-actions svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+  & #content #membershipplan_form .plan-actions button,
+  & #content #rates-group .add-row a:any-link {
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+    min-height: 44px; padding: .5rem .9rem; border: 0; border-radius: 4px;
+    background: #405189; color: white; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  & #content #membershipplan_form .plan-actions button[name="_publish"] { background: #087c65; }
+  & #content #membershipplan_form .plan-actions button:is(:hover,:active),
+  & #content #rates-group .add-row a:is(:hover,:active) { filter: brightness(.85); }
+  & #content #rates-group .add-row a:any-link { background-color: #405189; }
+  & #content #membershipplan_form .plan-features { display: grid; gap: .45rem; }
+  & .plan-features > div { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: .4rem; }
+  & #content #membershipplan_form .plan-features input { width: 100%; margin: 0; min-height: 44px; }
+  & .plan-features button, & .plan-add-feature {
+    border: 1px solid var(--oc-line); border-radius: 4px; background: var(--oc-head);
+    color: var(--oc-link); min-height: 44px; cursor: pointer; font: inherit;
+  }
+  & .plan-features button { font-size: 21px; }
+  & .plan-add-feature { justify-self: start; align-self: start; padding-inline: .8rem; margin-top: .3rem; }
+  & :is(.plan-features button, .plan-add-feature):is(:hover,:active) { border-color: var(--oc-link); }
+  & #main > .content { min-width: 0; width: 100%; }
+  &.change-list #changelist.filtered { display: block; }
+  & .plan-states {
+    display: flex;
+    gap: 1rem;
+    padding-inline: .85rem;
+    border: 1px solid var(--o-line);
+    border-radius: 4px 4px 0 0;
+    background: var(--o-card);
+  }
+  & .plan-states a:any-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: 2px solid transparent;
+  }
+  & .plan-states a[aria-current="page"] { border-bottom-color: #be185d; font-weight: 600; }
+  & .plan-restore {
+    background: #087c6f;
+    color: white;
+    border: 0;
+    border-radius: 4px;
+    min-height: 38px;
+    padding-inline: .75rem;
+    cursor: pointer;
+  }
+  & .plan-restore:is(:hover, :active) { background: #065e55; }
+  & #content #result_list button.owner-sheet-delete { background: #9a294b; }
+  & #content #membershipplan_form .owner-sheet-editor .offer-schedule { grid-column: 1 / -1; }
+  & #content #membershipplan_form fieldset.offer-schedule { padding-block: 0; }
+  & #content #membershipplan_form .offer-disclosure > summary {
+    display: flex; justify-content: space-between; align-items: center;
+    min-height: 52px; font-size: 17px; font-weight: 600; color: var(--oc-title); cursor: pointer;
+  }
+  & .offer-disclosure > summary::-webkit-details-marker { display: none; }
+  & .offer-disclosure > summary::after {
+    content: ""; width: 8px; height: 8px; margin-inline: .5rem;
+    border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  & .offer-disclosure[open] > summary::after { transform: rotate(225deg); }
+  & .offer-disclosure[open] { padding-bottom: 1.25rem; }
+  & #content form .offer-description {
+    max-inline-size: 64ch;
+    margin: 0 0 1.25rem;
+    padding: 0;
+    color: var(--muted, var(--oc-title));
+  }
+  & .offer-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: clamp(1rem, 3cqi, 2rem);
+  }
+  & .offer-layout:has(.offer-preview[hidden]) { grid-template-columns: minmax(0, 1fr); }
+  & .offer-terms, & .offer-window {
+    display: grid;
+    align-items: start;
+    gap: .8rem 1rem;
+  }
+  & .offer-terms { grid-template-columns: minmax(0, 1fr) minmax(7rem, max-content); }
+  & .offer-window {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--oc-line);
+  }
+  & .offer-schedule-fields label { display: block; margin-bottom: .35rem; font-weight: 600; }
+  & .offer-percent { position: relative; inline-size: 7rem; }
+  & .offer-percent span {
+    position: absolute;
+    inset-inline-end: .7rem;
+    top: 50%;
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+  & #content form .offer-percent input { width: 100%; padding-inline-end: 1.9rem; }
+  & #content form .offer-schedule-fields :is(.vTextField, input[type="number"], input[type="date"], input[type="time"]) {
+    margin: 0;
+    min-width: 0;
+    width: 100%;
+    min-height: 44px;
+  }
+  & #content form .offer-window-heading h3,
+  & #content form .offer-preview h3 {
+    margin: 0;
+    padding: 0;
+    color: var(--oc-title);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+  & :is(.offer-window-heading, .offer-range-row) { grid-column: 1 / -1; }
+  & .offer-window-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+  & #offer-timezone { font-size: 12px; color: var(--muted, var(--oc-title)); }
+  & .offer-time input[type="time"] { cursor: pointer; }
+  & #content .offer-time input[type="time"]:is(:hover, :active) { border-color: var(--oc-link); }
+  & .offer-range-row:has(.month-field[hidden]) { display: none; }
+  & .offer-range-row .month-field { --title: var(--oc-title); min-height: 44px; height: auto; }
+  & .offer-range-row .month-label { flex: 1; min-width: 0; padding: .6rem .75rem; text-align: start; }
+  & .offer-range-row .month-label:is(:hover, :active) { background: var(--oc-head); }
+  & .offer-range-row .month-cal { flex: 0 0 44px; }
+  & .offer-range-row .month-cal:is(:hover, :active) { background: #34416d; }
+  & .offer-range-row .month-pop { max-inline-size: 100%; }
+  & .offer-schedule:has(.month-field:not([hidden])) [data-offer-date] { display: none; }
+  & .offer-preview {
+    min-width: 0;
+    align-content: center;
+    padding: clamp(1rem, 2.5cqi, 1.65rem);
+    border: 1px solid var(--oc-line);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--oc-card) 95%, #be185d);
+  }
+  & #content form .offer-preview p {
+    max-inline-size: 45ch;
+    margin: .65rem 0 0;
+    padding: 0;
+    color: var(--muted, var(--oc-title));
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  & .offer-price-example:not([hidden]) {
+    display: grid;
+    gap: .25rem;
+    margin-top: .85rem;
+    padding: .7rem .85rem;
+    border: 1px solid var(--oc-line);
+    border-radius: 4px;
+    background: var(--oc-card);
+    color: var(--oc-title);
+  }
+  & .offer-price-example > span { font-size: 12px; }
+  & .offer-price-example strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+  & .offer-price-example del { margin-inline-end: .35rem; font-size: 12px; }
+  & .offer-preview-banner:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .75rem;
+    align-items: start;
+    margin-top: .75rem;
+    padding: .95rem 1rem;
+    border-radius: 4px;
+    background: #351740;
+    color: #fff;
+    overflow-wrap: anywhere;
+  }
+  & .offer-preview-banner svg { color: #f9acd4; }
+  & .offer-preview-banner strong { display: block; font-size: 16px; }
+  & .offer-preview-banner span { display: block; color: #f1ddeb; }
+  & .offer-preview-end { margin-top: .45rem; font-size: 12px; font-variant-numeric: tabular-nums; }
+  & #content form .offer-range-row .cal-head :is(select, input) {
+    width: auto; height: auto; margin: 0; padding: 0; border: 0; background: transparent; color: #fff;
+  }
+  & #content form .offer-range-row .cal-head input { width: 3.4rem; }
+  & #content form .offer-range-row .cal-head select option { color: #212529; }
+  & #content form .offer-range-row .cal-days button { margin: 0; padding: 0; }
+  & #content #rates-group :is(.column-archived, .field-archived) { text-align: center; }
+  & #content #rates-group tr:has(.field-archived input:checked) { background: var(--oc-head); }
   & #result_list .field-display_order { font-variant-numeric: tabular-nums; }
+  & #membershipplan_form { container: plan-editor / inline-size; }
   & #content #membershipplan_form .owner-sheet-editor {
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, .8fr);
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: stretch;
     margin-bottom: 1rem;
   }
-  & #content #membershipplan_form .owner-sheet-editor fieldset { margin-bottom: 0; }
+  & #content #membershipplan_form .owner-sheet-editor > fieldset {
+    margin-bottom: 0;
+    padding: .45rem clamp(1rem, 2.4cqi, 1.65rem) clamp(1rem, 2.4cqi, 1.65rem);
+  }
+  & #content #membershipplan_form :is(.fieldset-heading, #rates-group > .inline-related h2) {
+    font-weight: 600;
+    font-size: 17px;
+  }
+  & #content #membershipplan_form .owner-sheet-editor .form-row {
+    padding: .55rem 0;
+  }
   & #content #membershipplan_form .owner-sheet-editor .form-multiline {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: start;
     gap: .65rem 1rem;
   }
-  & .owner-sheet-editor .form-multiline > div:has(select) { flex: 1 1 7rem; }
+  & .owner-sheet-editor .form-multiline > div:has(select) { flex: 1 1 7rem; min-width: 0; }
+  & #content #membershipplan_form .owner-sheet-editor .form-row:has(.checkbox-row) {
+    margin-top: .55rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--oc-line);
+  }
   & #content #membershipplan_form .owner-sheet-editor :is(.vTextField, textarea) { width: 100%; }
   & #content #membershipplan_form .owner-sheet-editor textarea { min-height: 5rem; }
   & #content #membershipplan_form .submit-row {
@@ -44,6 +244,7 @@
     overflow-x: auto;
   }
   & #content #rates-group :is(th, td).original { display: none; }
+  & #content #rates-group table { width: 100%; }
   & #content #rates-group :is(th, td) { padding: .5rem .65rem; }
   & #content #rates-group thead th {
     height: 2.75rem;
@@ -73,15 +274,19 @@
     background-image: none;
   }
   & #content #rates-group .add-row a::before { content: "+"; margin-inline-end: .4rem; }
-  & #content #rates-group :is(.add-row a, .inline-deletelink):is(:hover, :active) { background-color: var(--oc-head); }
+  & #content #rates-group .inline-deletelink:is(:hover, :active) { background-color: var(--oc-head); }
   & #content #rates-group .inline-deletelink { float: none; }
   & #content :is(.owner-sheet-tools, #result_list, #membershipplan_form) :focus-visible {
     outline: 2px solid var(--oc-link);
     outline-offset: 2px;
   }
 
-  @media (max-width: 800px) {
+  @container plan-editor (width < 42rem) {
     & #content #membershipplan_form .owner-sheet-editor { grid-template-columns: minmax(0, 1fr); }
+    & .offer-layout { grid-template-columns: minmax(0, 1fr); }
+  }
+  @container plan-editor (width < 21rem) {
+    & .offer-terms { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 640px) {
     & #content :is(.owner-sheet-search button, .owner-sheet-add, .owner-sheet-edit, .owner-sheet-delete),

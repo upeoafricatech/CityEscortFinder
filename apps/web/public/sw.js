@@ -1,4 +1,4 @@
-const SHELL = "directory-static-v3";
+const SHELL = "directory-static-v4";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {

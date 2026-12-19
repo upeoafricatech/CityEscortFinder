@@ -1,0 +1,8 @@
+{% extends "admin/staff_directory.html" %}
+{% block breadcrumbs %}<nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:staff-directory' %}">Admin</a> › {{ title }}</div></nav>{% endblock %}
+{% block content %}
+<form class="staff-sheet staff-confirm" method="post">
+  {% csrf_token %}<h2>{{ person.email }}</h2><p>{{ warning }}</p>
+  <div class="staff-actions"><a href="{% url 'admin:staff-directory' %}">Cancel</a><button type="submit" class="staff-primary" data-action="{{ action }}">{{ title }}</button></div>
+</form>
+{% endblock %}

@@ -3,7 +3,9 @@
 {% block bodyclass %}{{ block.super }} owner-overview{% endblock %}
 {% block responsive %}{{ block.super }}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="{% static 'owner/overview.css' %}">
+  <link rel="stylesheet" href="{% static 'owner/overview.css' %}?v=4">
+  <link rel="stylesheet" href="{% static 'owner/range-calendar.css' %}?v=1">
+  <script src="{% static 'owner/range-calendar.js' %}?v=2" defer></script>
 {% endblock %}
 {% block nav-breadcrumbs %}{% endblock %}
 {% block content_title %}{% endblock %}
@@ -30,26 +32,13 @@
             <option value="">No markets</option>
           {% endfor %}
         </select>
-        <div class="month-field" data-start="{{ metrics.range_start }}" data-end="{{ metrics.range_end }}" data-today="{{ metrics.today }}" data-min="{{ metrics.min_day }}">
-          <button type="button" class="month-label" aria-haspopup="dialog" aria-expanded="false" aria-controls="month-pop">{{ metrics.month_range }}</button>
-          <button type="button" class="month-cal" aria-label="Choose dates" aria-expanded="false" aria-controls="month-pop">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4 9.5h16M8 3.5v3M16 3.5v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-          </button>
+        <div class="month-field" data-range-calendar data-today="{{ metrics.today }}" data-min="{{ metrics.min_day }}">
+          {% include "admin/range_calendar.html" with calendar_id="month-pop" range_label=metrics.month_range only %}
           <input type="hidden" id="overview-month" name="month" value="{{ metrics.month }}">
           <input type="hidden" name="start" value="{{ metrics.range_start }}"{% if not metrics.custom_range %} disabled{% endif %}>
           <input type="hidden" name="end" value="{{ metrics.range_end }}"{% if not metrics.custom_range %} disabled{% endif %}>
-          <div class="month-pop" id="month-pop" hidden role="dialog" aria-label="Choose dates">
-            <div class="cal-head">
-              <button type="button" data-cal="prev" aria-label="Previous month">‹</button>
-              <select data-cal="month" aria-label="Month"></select>
-              <input data-cal="year" aria-label="Year" inputmode="numeric" maxlength="4">
-              <button type="button" data-cal="next" aria-label="Next month">›</button>
-            </div>
-            <div class="cal-week" aria-hidden="true"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
-            <div class="cal-days"></div>
-          </div>
         </div>
-        <a class="dash-add" href="{% url 'admin:invite-owner' %}">+ Invite owner</a>
+        <a class="dash-add" href="{% url 'admin:invite-owner' %}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="6.5" r="2.5"/><path d="M2.5 16v-1a3.5 3.5 0 0 1 3.5-3.5h2a3.5 3.5 0 0 1 3.5 3.5v1M15 7v6m-3-3h6"/></svg>Invite owner</a>
       </form>
     </header>
 
@@ -194,14 +183,16 @@
 
     <section class="split split-bottom">
       <article class="panel">
-        <header class="panel-head"><h2>Subscriptions</h2></header>
+        <header class="panel-head"><h2>Active subscriptions by plan</h2></header>
         <div class="mix">
-          <div class="donut" style="background: conic-gradient({{ metrics.segment_gradient }})"></div>
+          <div class="donut" aria-hidden="true" style="background: conic-gradient({{ metrics.segment_gradient }})">
+            <div class="donut-total"><strong>{{ metrics.segment_total }}</strong><span>Active now</span></div>
+          </div>
           <ul>
             {% for item in metrics.segments %}
-              <li><i style="background:{{ item.color }}"></i>{{ item.label }} <strong>{{ item.share }}%</strong></li>
+              <li><i aria-hidden="true" style="background:{{ item.color }}"></i>{{ item.label }} <strong>{{ item.share|floatformat:"-1" }}%</strong> <span>({{ item.count }})</span></li>
             {% empty %}
-              <li>No subscriptions</li>
+              <li>No active subscriptions in this market.</li>
             {% endfor %}
           </ul>
         </div>

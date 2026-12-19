@@ -1,0 +1,22 @@
+<svg class="settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {% if icon == "appearance" %}
+    <path d="M12 3a9 9 0 1 0 0 18h1a2.1 2.1 0 0 0 1.4-3.7 1.6 1.6 0 0 1 1-2.8h1.7A4.9 4.9 0 0 0 22 9.8C22 6 17 3 12 3Z"/>
+    <path d="M7.5 11h.01M10 7.5h.01M14.4 7.1h.01M17.8 9.4h.01" stroke-width="2.8"/>
+  {% elif icon == "messaging" %}
+    <rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>
+  {% elif icon == "measurement" %}
+    <path d="M4 3v17h17M8 16v-4m5 4V7m5 9v-6"/>
+  {% elif icon == "access" %}
+    <circle cx="9" cy="8" r="3"/><path d="M3 19v-1a6 6 0 0 1 12 0v1m.5-14a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3.5 5"/>
+  {% elif icon == "payments" %}
+    <rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M3 10h18M6 15h3"/>
+  {% elif icon == "operations" %}
+    <path d="M12 3c2.6 2 5.2 2.8 8 3v6c0 3.9-3.5 7.2-8 9-4.5-1.8-8-5.1-8-9V6c2.8-.2 5.4-1 8-3Z"/><path d="m8.6 12 2.2 2.2 4.8-5"/>
+  {% elif icon == "globe" %}
+    <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+  {% elif icon == "location" %}
+    <path d="M19.5 9.5c0 5.6-7.5 12-7.5 12s-7.5-6.4-7.5-12a7.5 7.5 0 0 1 15 0Z"/><circle cx="12" cy="9.5" r="2.5"/>
+  {% elif icon == "next" %}
+    <path d="m9 6 6 6-6 6"/>
+  {% endif %}
+</svg>

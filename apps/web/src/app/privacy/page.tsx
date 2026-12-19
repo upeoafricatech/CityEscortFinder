@@ -1,14 +1,15 @@
+import { readSiteBrand } from "@/lib/public-api";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { brand } from "@/lib/brand";
 
 export const metadata: Metadata = { title: "Privacy Policy", alternates: { canonical: "/privacy" } };
 
-export default function PrivacyPolicy() {
+export default async function PrivacyPolicy() {
+  const brand = await readSiteBrand();
   return <section className="wrap page content-page">
-    <header className="page-heading"><h1>Privacy Policy</h1><p>How {brand.name} handles account, listing, and media information.</p></header>
+    <header className="page-heading"><h1>Privacy Policy</h1><p>How {brand.name} handles account, listing, and media information.</p>{brand.operator && <p>Operated by {brand.operator}.</p>}</header>
     <section className="panel stack"><h2>Account information</h2><p>We use your email and sign-in information to operate and protect your account. The site uses session and security cookies for sign-in and form protection, and a preference cookie for your chosen theme.</p></section>
     <section className="panel stack"><h2>Public listings and media</h2><p>Eligible listings can show your display name, introduction, general locations, languages, interests, gender, availability and optional verified age. Sexual orientation, ethnicity and your WhatsApp number appear only when you choose to share them. Approved photos and introduction videos may appear on an eligible listing. Self-reported age, verification details, drafts and pending media stay private.</p></section>
-    <section className="panel stack"><h2>Your choices</h2><p>From your account you can turn off profile visibility, update which optional details you share, remove photos or videos, or delete your profile. Use the support page to ask about your information or request access, correction, or deletion.</p><Link className="text-link" href="/contact">Contact support</Link></section>
+    <section className="panel stack"><h2>Your choices</h2><p>From your account you can turn off profile visibility, update which optional details you share, remove photos or videos, or delete your profile. Use the support page to ask about your information or request access, correction, or deletion.</p>{brand.privacyEmail ? <a className="text-link" href={"mailto:" + brand.privacyEmail}>{brand.privacyEmail}</a> : <Link className="text-link" href="/contact">Contact support</Link>}</section>
   </section>;
 }

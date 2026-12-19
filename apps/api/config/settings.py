@@ -12,6 +12,7 @@ if APP_ENV not in {"development", "test", "production"}:
 
 PRODUCTION = APP_ENV == "production"
 DEBUG = APP_ENV == "development"
+PRICING_PREVIEW = os.environ.get("PRICING_PREVIEW") == "1"
 VIDEO_UPLOADS_ENABLED = DEBUG
 PAYMENT_SANDBOX_MODE = os.environ.get("PAYMENT_SANDBOX_MODE", "0") == "1"
 DARAJA_SANDBOX_KEY = os.environ.get("DARAJA_SANDBOX_KEY", "")
@@ -20,6 +21,14 @@ SECRET_KEY = os.environ.get(
     "SECRET_KEY", "django-insecure-local-only-replace-before-deployment"
 )
 APP_NAME = os.environ.get("APP_NAME", "CityEscortFinder")
+BRAND_PLACEHOLDERS = {
+    "short_name": os.environ.get("APP_SHORT_NAME") or "CityEscort",
+    "tagline": os.environ.get("APP_TAGLINE") or "Find verified escorts",
+    "description": os.environ.get("APP_DESCRIPTION") or "A consent-first social directory for adults.",
+    "primary_color": os.environ.get("BRAND_PRIMARY") or "#be185d",
+    "dark_accent": os.environ.get("BRAND_ACCENT") or "#f472b6",
+}
+
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:3000").rstrip("/")
 ADMIN_EMAIL_DOMAINS = frozenset(
     domain.strip().lower()
@@ -27,6 +36,9 @@ ADMIN_EMAIL_DOMAINS = frozenset(
     if domain.strip()
 )
 DEFAULT_EXCEPTION_REPORTER_FILTER = "config.staff_access.OwnerExceptionReporterFilter"
+ADMIN_INVITE_EMAILS = frozenset(
+    email.strip().lower() for email in os.environ.get("ADMIN_INVITE_EMAILS", "").split(",") if email.strip()
+)
 ADMIN_BOOTSTRAP_ENABLED = DEBUG and os.environ.get("ADMIN_BOOTSTRAP_ENABLED") == "1"
 ADMIN_BOOTSTRAP_EMAIL = os.environ.get("ADMIN_BOOTSTRAP_EMAIL", "")
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
@@ -106,6 +118,7 @@ INSTALLED_APPS = [
     "apps.subscriptions",
     "apps.profiles",
     "apps.announcements",
+    "apps.activity",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -115,6 +128,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "config.middleware.member_session_boundary",
+    "apps.activity.context.activity_middleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -241,3 +255,6 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {"DirectoryTierEnum": "apps.subscriptions.models.MembershipPlan.DirectoryTier"},
 }
+
+WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
+GA_REPORT_ACCESS_TOKEN = os.environ.get("GA_REPORT_ACCESS_TOKEN", "")

@@ -26,7 +26,12 @@ from apps.subscriptions.manual_payment import (
     ManualMembershipPaymentForm,
     manual_membership_rates,
 )
-from apps.subscriptions.models import MembershipPlan, Subscription
+from apps.subscriptions.models import (
+    MembershipPlan,
+    MembershipReceipt,
+    OfflinePaymentSubmission,
+    Subscription,
+)
 from apps.subscriptions.terms import continuous_membership_window
 from config.owner_sheet import OwnerSheetAdmin
 
@@ -277,6 +282,13 @@ class ProfileAdmin(ReadOnlyAdmin):
             profile_id=models.OuterRef("pk"), status=AgencyRosterEntry.Status.ACTIVE,
         )
         selected_plan = "owner__listingonboarding__rate__plan"
+        recorded_till = MembershipReceipt.objects.filter(
+            subscription__owner_id=models.OuterRef("owner_id"),
+            reference=models.OuterRef("reference"),
+        )
+        pending_till = OfflinePaymentSubmission.objects.filter(rate__isnull=False).exclude(
+            models.Exists(recorded_till)
+        ).select_related("rate__country", "rate__plan")
         return (
             super()
             .get_queryset(request)
@@ -291,6 +303,7 @@ class ProfileAdmin(ReadOnlyAdmin):
                 "owner__listingonboarding__agency_area",
             )
             .prefetch_related(
+                Prefetch("owner__offlinepaymentsubmission_set", queryset=pending_till, to_attr="pending_till_submissions"),
                 Prefetch("photos", queryset=ProfilePhoto.objects.defer("data")),
                 Prefetch("videos", queryset=ProfileVideo.objects.defer("data")),
                 Prefetch(
@@ -741,14 +754,17 @@ class ProfileAdmin(ReadOnlyAdmin):
                 ),
             ]
             if obj.city_id:
-                rates = obj.city.region.country.manual_rates
+                rates = {rate.pk: rate for rate in obj.city.region.country.manual_rates}
+                for submission in obj.owner.pending_till_submissions:
+                    if submission.rate.country_id == obj.city.region.country_id:
+                        rates.setdefault(submission.rate_id, submission.rate)
                 if rates:
                     actions.append(action(
                         "record-payment",
                         "Record renewal" if obj.membership_ends or obj.publication_override_ends_at else "Record payment",
                         "approve",
                         "Record a payment already received. This issues a receipt and adds the chosen term to any time remaining. A paused listing stays paused.",
-                        manual_rates=rates,
+                        manual_rates=rates.values(),
                         payment_timezone=timezone.get_current_timezone_name(),
                         payment_only=True,
                         payment_time=timezone.localtime().strftime("%Y-%m-%dT%H:%M"),
@@ -1037,7 +1053,9 @@ class ProfileAdmin(ReadOnlyAdmin):
                 return JsonResponse({"profile_id": str(profile.pk)})
 
     def _record_membership_payment(self, request, profile, now):
-        form = ManualMembershipPaymentForm(profile.city.region.country_id, now, request.POST, prefix="manual")
+        form = ManualMembershipPaymentForm(
+            profile.city.region.country_id, now, request.POST, prefix="manual", owner_id=profile.owner_id,
+        )
         if not form.is_valid():
             errors = (
                 f"{form.fields[field].label}: {error}" if field in form.fields else str(error)

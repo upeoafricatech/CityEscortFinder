@@ -25,11 +25,11 @@
   {% owner_sheet_results cl %}
   {% if show_delete %}
     <dialog id="owner-sheet-delete" aria-labelledby="owner-sheet-delete-title" aria-describedby="owner-sheet-delete-description">
-      <h2 id="owner-sheet-delete-title">Delete this {{ record_name }}?</h2>
-      <p id="owner-sheet-delete-description"><strong id="owner-sheet-delete-name"></strong>. This cannot be undone.</p>
+      <h2 id="owner-sheet-delete-title">{% if soft_delete %}Move this {{ record_name }} to trash?{% else %}Delete this {{ record_name }}?{% endif %}</h2>
+      <p id="owner-sheet-delete-description"><strong id="owner-sheet-delete-name"></strong>.{% if soft_delete %} It will be removed from pricing and onboarding. You can restore it from Trash.{% else %} This cannot be undone.{% endif %}</p>
       <div class="owner-sheet-dialog-actions">
         <button type="button" id="owner-sheet-cancel" autofocus>Cancel</button>
-        <button type="submit" id="owner-sheet-confirm" name="_sheet_delete" value="1" form="changelist-form">Delete</button>
+        <button type="submit" id="owner-sheet-confirm" name="_sheet_delete" value="1" form="changelist-form">{% if soft_delete %}Move to trash{% else %}Delete{% endif %}</button>
       </div>
     </dialog>
   {% endif %}

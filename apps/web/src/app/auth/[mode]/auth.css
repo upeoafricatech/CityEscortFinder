@@ -77,11 +77,12 @@
 .account-entry-tabs a[aria-current="page"] { box-shadow: inset 0 -2px var(--accent); }
 .account-entry-content .membership-total { padding: .85rem 1rem; border-radius: 0; }
 .account-entry .auth-form, .account-entry .auth-form form { gap: .85rem; }
-.auth-google { display: grid; gap: .35rem; }
+.auth-google { display: grid; gap: .45rem; min-width: 0; }
 .auth-google .auth-method-note { text-align: center; }
 .auth-google-placeholder {
   display: grid;
-  grid-template-columns: 18px 1fr 18px;
+  grid-template-columns: 18px auto;
+  justify-content: center;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -99,30 +100,12 @@
 .google-access, .google-access-error { display: grid; gap: .35rem; }
 .google-render-target { display: grid; justify-items: center; }
 .google-render-target[hidden] { display: none; }
+/* The SDK measures width before replacing the loading button. */
+.google-render-target[aria-hidden="true"] { visibility: hidden; height: 0; overflow: hidden; }
 .google-render-target iframe { max-width: 100%; }
 .auth-consent { display: grid; gap: .35rem; padding-block: .1rem; }
 .auth-consent .checkbox-label { min-height: 1.7rem; font-size: .84rem; }
 .auth-consent .checkbox-label label { display: inline; font: inherit; }
-.auth-email-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .45rem;
-  min-height: 2.65rem;
-  padding-inline: .65rem;
-  border: 0;
-  border-top: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: .84rem;
-  font-weight: 700;
-}
-.auth-email-toggle:hover { color: var(--accent); }
-.auth-email-toggle[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
-.auth-email-options { display: grid; gap: .75rem; }
-.auth-email-options[hidden] { display: none; }
-.auth-email-options input::placeholder { color: color-mix(in srgb, var(--muted) 77%, var(--surface)); opacity: 1; }
 .auth-password { position: relative; }
 .auth-password input { padding-inline-end: 3rem; }
 .auth-password-toggle { display: grid; place-items: center; position: absolute; inset: .15rem .15rem .15rem auto; width: 2.45rem; border: 0; background: transparent; color: var(--muted); }
@@ -130,11 +113,103 @@
 .account-entry .form-field input, .account-entry form .button { border-radius: .2rem; }
 .account-entry .auth-form .form-links { justify-content: center; font-size: .87rem; }
 
-@media (max-width: 740px) {
-  .account-entry { grid-template-columns: minmax(0, 1fr); width: min(100% - 2 * var(--page-gutter), 34rem); gap: 2rem; }
+.auth-form, .auth-signed-in, .auth-result { overflow-wrap: anywhere; }
+.auth-form small { color: var(--muted); }
+.auth-form .checkbox-label { min-height: 44px; align-items: center; }
+.auth-form .checkbox-label input { flex: none; }
+.auth-consent { gap: 0; }
+.auth-last-used {
+  display: inline-flex; align-items: center; gap: .32rem; justify-self: end;
+  color: var(--muted); font-weight: 650; font-size: .77rem;
+}
+.auth-alternative { display: grid; gap: .6rem; }
+.auth-switch {
+  justify-self: center; display: inline-flex; align-items: center; gap: .55rem;
+  min-height: 46px; padding-inline: .85rem; font-size: .93rem;
+  border: none; background: transparent; color: var(--text); font-weight: 750;
+}
+.auth-switch:hover { text-decoration: underline; text-underline-offset: .25em; }
+.auth-last-used { margin-bottom: -.65rem; }
+.account-entry .auth-form form .button-primary { gap: .55rem; }
+.auth-divider {
+  display: flex; align-items: center; gap: .8rem; color: var(--muted); font-size: .84rem;
+}
+.auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.access-back { display: none; }
+
+.google-access-error .plain-button {
+  min-height: 44px; justify-self: center; color: var(--accent); font-weight: 700;
+}
+.account-entry .auth-form form .form-links { justify-content: flex-end; margin-top: -.6rem; }
+.auth-retry { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: .875rem; }
+.auth-retry button, .auth-form .form-links a, .auth-signed-in button {
+  min-height: 44px; display: inline-flex; align-items: center;
+}
+.auth-password-toggle { width: 44px; inset-block: 0; }
+.auth-form .form-field input:not([type="checkbox"]) { min-height: 48px; }
+.auth-result > svg { color: var(--accent); }
+.auth-recovery { max-width: 30rem; }
+:is(.auth-form, .account-entry-tabs, .auth-recovery) :is(a, button):active { opacity: .75; }
+
+@media (max-width: 839px) {
+  body:has(.account-entry, .auth-recovery) > :is(.site-footer, .site-announcements) { display: none; }
+  .account-entry, .auth-recovery {
+    width: min(100% - 2 * var(--page-gutter), 26rem);
+    margin: 1.25rem auto;
+    padding-block: 0 max(1rem, env(safe-area-inset-bottom));
+  }
+  body:has(.account-entry) {
+    color-scheme: dark;
+    --ink: #260b39;
+    --surface: #37194b;
+    --text: #fff;
+    --muted: #d4c6de;
+    --border: #ffffff42;
+    --accent: #ffc2dc;
+    --secondary: #36164b;
+    --danger: #ffadba;
+    background: var(--ink);
+  }
+  body:has(.account-entry) .site-header { background: transparent; border: 0; }
+  body:has(.account-entry) .site-header :is(.header-actions, .escort-nav) { display: none; }
+  body:has(.account-entry) .header-inner, .account-entry {
+    width: min(calc(100% - clamp(2rem, 12vw, 3rem)), 25rem);
+  }
+  body:has(.account-entry) .header-inner { min-height: 5rem; }
+  .account-entry { grid-template-columns: minmax(0, 1fr); margin-block: clamp(.5rem, 3dvh, 2rem) 0; }
   .account-entry-main { grid-column: 1; }
-  .account-map { grid-row: 2; }
-  .account-map-header, .account-map-directory { padding-inline: .7rem; }
-  .account-map-markets { padding-inline: .7rem; }
-  .account-map-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-entry-content { gap: clamp(1rem, 3dvh, 1.6rem); min-width: 0; }
+  .account-entry[data-mode="register"] { margin-top: .35rem; }
+  .account-entry-tabs { padding: 4px; border: 0; border-radius: .8rem; background: #ffffff17; }
+  .account-entry-tabs a { min-height: 44px; color: #eee6f4; font-size: .85rem; border-radius: .58rem; }
+  .account-entry-tabs a[aria-current="page"] { background: white; color: var(--ink); box-shadow: 0 2px 7px #12041b55; }
+  .account-entry .page-heading h1 { text-align: left; letter-spacing: -.04em; }
+  .account-entry .page-heading p { display: none; }
+  .account-entry .form-field { gap: .5rem; }
+  .account-entry .form-field label { font-size: .87rem; }
+  .account-entry .auth-form form, .account-entry .auth-form { gap: 1.1rem; }
+  .account-entry .form-field input:not([type="checkbox"]) {
+    padding-left: .9rem; min-height: 50px; background: #ffffff06; border: 1px solid #b6a2c5; border-radius: .65rem;
+  }
+  .account-entry input::placeholder { color: #c0aecf; }
+  .account-entry .auth-form form .form-links { margin-block: -.9rem -.6rem; font-size: .82rem; }
+  .account-entry .form-links a { color: white; }
+  .account-entry .auth-form form .button-primary {
+    border-radius: .55rem; background: white; color: var(--ink); border: none;
+  }
+  .account-entry .auth-google-placeholder { min-height: 44px; }
+  .account-entry .auth-last-used { color: #9debcf; }
+  .account-entry .auth-google-placeholder:disabled { opacity: .78; }
+  .account-entry .auth-method-note { font-size: .8rem; color: var(--muted); }
+  .account-entry .access-back {
+    justify-self: start; display: inline-flex; align-items: center; min-height: 44px; gap: .45rem;
+    color: var(--muted); font-size: .86rem; font-weight: 650;
+  }
+  .account-entry[data-mode="login"] .page-heading h1 { font-size: clamp(1.85rem, 8.5vw, 2.25rem); }
+  .auth-recovery .panel { padding: 0; border: 0; background: transparent; box-shadow: none; }
+  .auth-recovery .page-heading { margin-bottom: 1.25rem; }
+  .auth-form .form-field input { font-size: 1rem; scroll-margin-block: 5rem; border-radius: .7rem; }
+  .account-entry .auth-form form .button, .auth-recovery .button { min-height: 50px; border-radius: .75rem; }
+  .auth-form .form-links { justify-content: center; }
+  .auth-form .checkbox-label { padding-block: .35rem; }
 }

@@ -3,7 +3,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
-import { BadgeCheck, CircleCheck, Mail, Star, TriangleAlert } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CircleCheck, Flag, Mail, Phone, Star, TriangleAlert, Video } from "lucide-react";
+import { PublicClip } from "@/components/public-clip";
+import { DirectoryRetry } from "@/components/directory-retry";
+import { ProfileIntroduction } from "@/components/profile-introduction";
 import { ProfileOwnerLink } from "@/components/profile-owner-link";
 import { ProfileFeedback } from "@/components/profile-report";
 import { ProfileCards } from "@/components/directory-results";
@@ -22,7 +25,8 @@ export const metadata: Metadata = { title: "Public profile", robots: { index: fa
 export default async function Profile({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!slugProfileKey.test(id)) notFound();
-  const profile = await publicRead<PublicProfileDetail>(publicProfileEndpoint(id));
+  const profile = await publicRead<PublicProfileDetail>(publicProfileEndpoint(id)).catch(() => undefined);
+  if (profile === undefined) return <DirectoryRetry message="Profile temporarily unavailable." />;
   if (!profile) notFound();
   if (uuidProfileKey.test(id) && profile.slug) permanentRedirect(publicProfileHref(profile));
 
@@ -58,6 +62,11 @@ export default async function Profile({ params }: { params: Promise<{ id: string
 
   return (
     <article className="wrap page public-profile-page">
+      <nav className="profile-bar" aria-label="Profile navigation">
+        <Link href="/escorts"><ArrowLeft size={19} aria-hidden />Directory</Link>
+        <a href="#report-profile" aria-label="Go to reporting"><Flag size={18} aria-hidden /></a>
+        <PublicProfileShare name={name} />
+      </nav>
       <nav className="public-profile-breadcrumbs" aria-label="Breadcrumb">
         <Link href="/escorts">Escorts</Link>
         <Link href={countryHref}>{country}</Link>
@@ -76,7 +85,7 @@ export default async function Profile({ params }: { params: Promise<{ id: string
           </div>
           <div className="public-profile-badges">
             {badgeTier && <TierBadge tier={badgeTier} />}
-            <span className="public-profile-reviewed" title="Content reviewed by CityEscortFinder">VERIFIED</span>
+            <span className="public-profile-reviewed" title="Profile verified">Verified</span>
           </div>
         </div>
         <PublicProfileShare name={name} />
@@ -86,27 +95,36 @@ export default async function Profile({ params }: { params: Promise<{ id: string
         </div>}
       </header>
 
-      {(photos.length > 0 || videos.length > 0) && <div className="public-profile-media">
-          {videos.length > 0 && <section id="profile-videos" aria-labelledby="profile-video-heading">
-            <h2 id="profile-video-heading">Videos</h2>
-            <div className="public-profile-videos">{videos.map(({ id, title }) => <figure key={id}>
-              <video controls preload="none" aria-label={title} src={`/api/v1/videos/${id}/file/`} />
-              <figcaption>{title}</figcaption>
-            </figure>)}</div>
-          </section>}
-          {photos.length > 0 && <PublicProfileGallery name={name} photos={photos} />}
+      {photos.length > 0 && <div className="public-profile-media">
+        <PublicProfileGallery key={profile.id} name={name} photos={photos} />
       </div>}
+      <div className="profile-quick-actions">
+        {phone && <>
+          <a className="button button-primary" href={`tel:${phone}`}><Phone size={17} aria-hidden />Call</a>
+          <a className="button button-secondary" href={`https://wa.me/${phone.slice(1)}`} rel="noreferrer"><WhatsAppIcon size={19} />WhatsApp</a>
+        </>}
+        {profile.contact_email && !phone && <a className="button button-primary" href={`mailto:${encodeURIComponent(profile.contact_email).replace("%40", "@")}`}><Mail size={17} aria-hidden />Email</a>}
+        {!!videos.length && <a className="button button-secondary" href="#profile-videos"><Video size={18} aria-hidden />Videos</a>}
+      </div>
 
       <section className="public-profile-about">
-        <h2>ABOUT ME:</h2>
+        <h2>About me</h2>
         <p className="public-profile-summary">
           {age != null ? `${age}-year-old ${escortLabel.toLowerCase()}` : escortLabel} in{" "}
           {locations.map(({ href, name: place }, index) => <span key={href}>
             {index > 0 && ", "}<Link href={href}>{place}</Link>
           </span>)}
         </p>
-        {profile.introduction && <p className="profile-introduction">{profile.introduction}</p>}
+        {profile.introduction && <ProfileIntroduction text={profile.introduction} />}
       </section>
+
+      {videos.length > 0 && <section className="public-profile-media" id="profile-videos" aria-labelledby="profile-video-heading">
+        <h2 id="profile-video-heading">Videos</h2>
+        <div className="public-profile-videos">{videos.map(({ id, title }) => <figure key={id}>
+          <PublicClip id={id} title={title} poster={profile.card_photo_id} />
+          <figcaption>{title}</figcaption>
+        </figure>)}</div>
+      </section>}
 
       <div className="public-profile-layout">
         <aside className="public-profile-details" aria-label="Profile details">
@@ -119,11 +137,11 @@ export default async function Profile({ params }: { params: Promise<{ id: string
             {facts.length > 0 && <dl>{facts.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}
           </section>
           {!!profile.languages?.length && <section className="public-profile-languages">
-            <h2>LANGUAGES SPOKEN:</h2>
+            <h2>Languages</h2>
             <dl>{profile.languages.map(({ name, level }) => <div key={name}><dt>{name}:</dt><dd>{languageLevels[level]}</dd></div>)}</dl>
           </section>}
           <section className="public-profile-contact-info">
-            <h2>CONTACT INFO:</h2>
+            <h2>Contact and location</h2>
             <dl>
               {profile.area && <div><dt>Area:</dt><dd>{profile.area.name}</dd></div>}
               <div><dt>City / Town:</dt><dd><Link href={cityHref}>{profile.city.name}</Link></dd></div>
@@ -151,7 +169,7 @@ export default async function Profile({ params }: { params: Promise<{ id: string
 
         <div className="public-profile-content">
           {!!profile.services?.length && <section>
-            <h2>SERVICES:</h2>
+            <h2>Services</h2>
             <ul className="public-profile-services">{profile.services.map((service) => <li key={service}>
               <CircleCheck className="public-profile-service-check" size={16} aria-hidden />{service}
             </li>)}</ul>
@@ -163,7 +181,7 @@ export default async function Profile({ params }: { params: Promise<{ id: string
         </div>
       </div>
       <section className="public-profile-reviews" aria-labelledby="profile-reviews-heading">
-        <h2 id="profile-reviews-heading">REVIEWS:</h2>
+        <h2 id="profile-reviews-heading">Reviews</h2>
         <ProfileFeedback id={profile.id} name={name} />
         {!reviewCount && <p className="public-profile-review-empty">No reviews yet. If you’ve met {name} in person, you can add a review.</p>}
         {!!reviews?.recent.length && <ol className="public-profile-review-list">
@@ -203,7 +221,7 @@ async function MoreProfiles({ profileId, countryCode, country, countryHref }: {
   if (!profiles.length) return null;
 
   return <section className="public-profile-related" aria-labelledby="profile-related-heading">
-    <h2 id="profile-related-heading">MORE ESCORTS IN {country.toUpperCase()}</h2>
+    <h2 id="profile-related-heading">More profiles in {country}</h2>
     <ProfileCards profiles={profiles} />
     <Link href={countryHref}>Explore escorts in {country}</Link>
   </section>;

@@ -1,4 +1,13 @@
 {% extends "admin/owner_sheet_change_list.html" %}
 {% load static %}
 
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/plans.css' %}">{% endblock %}
+{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/plans.css' %}?v=6">{% endblock %}
+
+{% block search %}
+  <nav class="plan-states" aria-label="Plan availability">
+    {% for choice in plan_states %}
+      <a href="{{ choice.query_string }}"{% if choice.selected %} aria-current="page"{% endif %}>{{ choice.display }}</a>
+    {% endfor %}
+  </nav>
+  {% if local_pricing_preview %}<p class="plan-preview-info">Public Pricing has no published plans with eligible rates. Local Pricing can show drafts for preview.</p>{% endif %}
+{% endblock %}

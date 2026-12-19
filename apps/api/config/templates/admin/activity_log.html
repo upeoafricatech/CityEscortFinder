@@ -1,0 +1,39 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block bodyclass %}{{ block.super }} owner-activity{% endblock %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/activity.css' %}">{% endblock %}
+{% block breadcrumbs %}<nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › Activity logs</div></nav>{% endblock %}
+{% block content %}
+<div class="activity-sheet">
+  <form method="get" class="activity-search" aria-label="Search activity logs">
+    <div class="activity-query">
+      <label for="{{ form.q.id_for_label }}">Find activity</label>
+      <div>{{ form.q }}<button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg> Search</button></div>
+    </div>
+    <div class="activity-filters">
+      <label>Event{{ form.action }}</label><label>Actor{{ form.source }}</label>
+      <label>From (UTC){{ form.start }}</label><label>Through (UTC){{ form.end }}</label>
+    </div>
+    {% if form.errors %}<div class="activity-error" role="alert">{{ form.errors }}</div>{% endif %}
+  </form>
+  <header class="activity-caption"><h2>Event history</h2>{% if filtered %}<a href="{% url 'admin:activity-log' %}">Clear filters</a>{% endif %}</header>
+  <div class="activity-scroll" tabindex="0" role="region" aria-label="Activity history">
+    <table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Actor</th><th scope="col">Event</th><th scope="col">Record or operation</th><th scope="col">Details</th></tr></thead>
+    <tbody>{% for event in events %}<tr>
+      <td><time datetime="{{ event.occurred_at|date:'c' }}"><strong>{{ event.occurred_at|date:"H:i:s" }}</strong><small>{{ event.occurred_at|date:"j M Y" }}</small></time></td>
+      <td><strong>{{ event.actor }}</strong>{% if event.actor_key %}<small>{{ event.source_label }}</small>{% endif %}</td>
+      <td><span class="activity-kind" data-kind="{{ event.action }}">{{ event.action_label }}</span></td>
+      <td>{{ event.label }}{% if event.record_key %}<small class="activity-id">{{ event.record_key }}</small>{% endif %}</td>
+      <td><details><summary aria-label="Details for event {{ event.pk }}">Inspect</summary><dl>
+        <dt>Event ID</dt><dd>{{ event.pk }}</dd>
+        {% if event.subject %}<dt>Affected account</dt><dd>{{ event.subject }}</dd>{% endif %}
+        {% if event.field_names %}<dt>Fields changed</dt><dd>{{ event.field_names }}</dd>{% endif %}
+        {% if event.operation %}<dt>Operation</dt><dd>{{ event.operation }}</dd>{% endif %}
+        {% if event.http_status %}<dt>Response</dt><dd>HTTP {{ event.http_status }} · {{ event.duration_ms }} ms</dd>{% endif %}
+        {% if event.request_key %}<dt>Related events</dt><dd><a href="?q={{ event.request_key }}&amp;action=all">{{ event.request_key }}</a></dd>{% endif %}
+      </dl></details></td>
+    </tr>{% empty %}<tr><td class="activity-empty" colspan="5">{% if filtered %}No events match these filters.{% else %}Recorded activity will appear here.{% endif %}</td></tr>{% endfor %}</tbody></table>
+  </div>
+  {% if newer or older %}<nav class="activity-pages" aria-label="Event history pages">{% if newer %}<a href="{{ newer }}">← Newer</a>{% endif %}{% if older %}<a href="{{ older }}">Older →</a>{% endif %}</nav>{% endif %}
+</div>
+{% endblock %}

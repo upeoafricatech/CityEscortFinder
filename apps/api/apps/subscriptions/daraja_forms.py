@@ -57,7 +57,7 @@ class DarajaTestPaymentForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["rate"].queryset = manual_membership_rates().filter(country_id="KE", country__currency="KES")
-        self.fields["rate"].label_from_instance = lambda rate: f"{rate.plan.name} · {rate.duration_days} days · KES {rate.amount:g}"
+        self.fields["rate"].label_from_instance = lambda rate: f"{rate.plan.name} · {rate.duration_days} days · KES {rate.current_price:g}"
 
     def clean_email(self):
         email = self.cleaned_data["email"].lower()

@@ -1,8 +1,10 @@
 from django import forms
 from django.contrib import messages
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Exists, OuterRef, Subquery
+from django.db import transaction
+from django.db.models import OuterRef, Subquery
 from django.shortcuts import redirect, render
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
@@ -15,7 +17,6 @@ from .models import (
     BillingConfiguration,
     DarajaSandboxConfiguration,
     DarajaSandboxPayment,
-    MembershipReceipt,
     OfflinePaymentSubmission,
 )
 
@@ -34,16 +35,46 @@ class BillingConfigurationForm(forms.ModelForm):
         return values
 
 
-@sensitive_post_parameters("consumer_key", "consumer_secret", "passkey", "phone")
+class PayBillForm(forms.ModelForm):
+    class Meta:
+        model = BillingConfiguration
+        fields = ("paybill_number", "paybill_account", "paybill_enabled")
+        labels = {"paybill_number": "PayBill business number", "paybill_account": "Receiving account number",
+                  "paybill_enabled": "Offer bank PayBill at checkout"}
+
+    def clean(self):
+        values = super().clean()
+        if values.get("paybill_enabled"):
+            for name in ("paybill_number", "paybill_account"):
+                if not values.get(name) and name not in self.errors:
+                    self.add_error(name, "Required to offer PayBill at checkout.")
+        return values
+
+
+@sensitive_post_parameters("consumer_key", "consumer_secret", "passkey", "phone", "paybill_account")
 @require_http_methods(["GET", "POST"])
 def owner_billing(request, site):
     if not request.user.is_superuser:
         raise PermissionDenied
     action = request.POST.get("action", "save-till") if request.method == "POST" else ""
-    method = request.GET.get("method", "daraja")
-    if method not in {"daraja", "till", "south-africa"}:
+    method = request.GET.get("method", "paybill")
+    if action in {"connect-daraja", "test-daraja"}:
+        method = "daraja"
+    if method not in {"daraja", "till", "paybill", "paypal", "south-africa"}:
         method = "daraja"
     till_settings = BillingConfiguration.objects.filter(pk=1).first()
+    bank_form = PayBillForm(request.POST if action == "save-paybill" else None, instance=till_settings)
+    if action == "save-paybill":
+        method = "paybill"
+        if bank_form.is_valid():
+            with transaction.atomic():
+                config, _ = BillingConfiguration.objects.update_or_create(pk=1, defaults=bank_form.cleaned_data)
+                LogEntry.objects.log_actions(
+                    user_id=request.user.pk, queryset=[config], action_flag=CHANGE,
+                    change_message="Updated bank PayBill checkout settings.",
+                )
+            messages.success(request, "Bank PayBill settings saved.")
+            return redirect(f"{request.path}?method=paybill")
     form = BillingConfigurationForm(
         request.POST if action == "save-till" else None, instance=till_settings,
     )
@@ -66,20 +97,16 @@ def owner_billing(request, site):
     origin = callback_origin()
     connection = DarajaSandboxConfiguration.objects.filter(pk=1).first() if sandbox else None
     attempts = DarajaSandboxPayment.objects.select_related("owner", "receipt").order_by("-created_at")[:12] if sandbox_enabled() else []
-    matched_receipts = MembershipReceipt.objects.filter(
-        reference=OuterRef("reference"), subscription__owner_id=OuterRef("owner_id"),
-        subscription__country_id="KE", amount=OuterRef("amount"),
-        term_days=OuterRef("term_days"), currency="KES",
-    )
     profiles = Profile.objects.available().filter(owner_id=OuterRef("owner_id"))
     submissions = (
-        OfflinePaymentSubmission.objects.select_related("owner")
-        .annotate(confirmed=Exists(matched_receipts), profile_id=Subquery(profiles.values("pk")[:1]))
+        OfflinePaymentSubmission.with_receipt_status().select_related("owner")
+        .annotate(profile_id=Subquery(profiles.values("pk")[:1]))
         .order_by("confirmed", "-submitted_at", "-pk")
     )
     return render(request, "admin/owner_billing.html", {
         **site.each_context(request), "title": "Billing", "form": form,
         "method": method,
+        "bank_form": bank_form, "paybill_enabled": bool(till_settings and till_settings.paybill_enabled),
         "mpesa_enabled": bool(till_settings and till_settings.mpesa_enabled),
         "sandbox_enabled": sandbox_enabled(),
         "sandbox_key_ready": encryption() is not None,

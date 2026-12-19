@@ -4,6 +4,7 @@ import Script from "next/script";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { rememberMethod } from "@/lib/access-method";
 import { ApiError, request } from "@/lib/api";
 import type { MembershipSelection } from "@/lib/membership";
 
@@ -21,7 +22,7 @@ type GoogleIdentity = {
     size: "large";
     text: "signin_with" | "signup_with";
     shape: "rectangular";
-    logo_alignment: "left";
+    logo_alignment: "center";
     width: number;
   }): void;
 };
@@ -33,7 +34,7 @@ function identity() {
 export function GoogleButtonPlaceholder({ signup, description }: { signup: boolean; description?: string }) {
   return (
     <button className="auth-google-placeholder" type="button" aria-describedby={description} disabled>
-      <Image src="/google-g.png" width={18} height={18} alt="" />
+      <Image unoptimized src="/google-g.png" width={18} height={18} alt="" />
       <span>{signup ? "Sign up with Google" : "Sign in with Google"}</span>
     </button>
   );
@@ -46,7 +47,8 @@ const messages: Record<string, string> = {
   register: "This Google account is new here. Create an account to continue.",
 };
 
-export function GoogleSignIn({ signup, csrf, membership }: {
+export function GoogleSignIn({ signup, csrf, membership, onPending }: {
+  onPending: (pending: boolean) => void;
   signup: boolean;
   csrf: string;
   membership: MembershipSelection | null;
@@ -76,6 +78,7 @@ export function GoogleSignIn({ signup, csrf, membership }: {
     let observer: ResizeObserver | undefined;
     function fail(cause: unknown) {
       if (controller.signal.aborted) return;
+      onPending(false);
       const reason = cause instanceof ApiError ? cause.fields.reason : undefined;
       setError(typeof reason === "string" ? messages[reason] ?? messages.failed : "Google sign-in couldn’t load. Try again or use email.");
       setState("error");
@@ -90,9 +93,14 @@ export function GoogleSignIn({ signup, csrf, membership }: {
         callback: ({ credential }) => {
           if (controller.signal.aborted || submitted) return;
           submitted = true;
+          onPending(true);
           setState("signing-in");
           void request<{ next: string }>("auth/google/credential/", post({ credential }))
-            .then(({ next }) => { if (!controller.signal.aborted) router.replace(next); })
+            .then(({ next }) => {
+              if (controller.signal.aborted) return;
+              rememberMethod("google");
+              router.replace(next);
+            })
             .catch(fail);
         },
       });
@@ -102,9 +110,10 @@ export function GoogleSignIn({ signup, csrf, membership }: {
         if (!width || width === previousWidth) return;
         previousWidth = width;
         element.replaceChildren();
+        // Keep the large, standard FedCM button so Google can show an approved returning account.
         google.renderButton(element, {
-          type: "standard", size: "large", shape: "rectangular", logo_alignment: "left",
-          theme: document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline",
+          type: "standard", size: "large", shape: "rectangular", logo_alignment: "center",
+          theme: window.matchMedia("(max-width: 839px)").matches ? "outline" : document.documentElement.dataset.theme === "dark" ? "filled_black" : "outline",
           text: signup ? "signup_with" : "signin_with", width,
         });
       };
@@ -118,7 +127,7 @@ export function GoogleSignIn({ signup, csrf, membership }: {
       observer?.disconnect();
       element.replaceChildren();
     };
-  }, [loaded, signup, csrf, plan, country, days, router, attempt]);
+  }, [loaded, signup, csrf, plan, country, days, router, attempt, onPending]);
 
   return (
     <div className="google-access">
@@ -126,7 +135,8 @@ export function GoogleSignIn({ signup, csrf, membership }: {
         if (identity()) setLoaded(true);
         else setState("error");
       }} onError={() => setState("error")} />
-      <div ref={container} className="google-render-target" hidden={state === "error" || state === "signing-in"} />
+      <div ref={container} className="google-render-target" aria-hidden={state === "loading" || undefined}
+        hidden={state === "error" || state === "signing-in"} />
       {state === "loading" && <>
         <GoogleButtonPlaceholder signup={signup} description="google-loading" />
         <p id="google-loading" className="auth-method-note" role="status">Opening Google sign-in…</p>

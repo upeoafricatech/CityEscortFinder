@@ -19,3 +19,37 @@
 .agency-page-header h1 { margin: 0; overflow-wrap: anywhere; }
 .agency-page-about { max-width: 68ch; margin: 0; }
 .agency-roster-total { margin-inline-start: .35rem; color: var(--muted); font-size: .9rem; }
+
+.agency-bar { display: flex; align-items: center; justify-content: space-between; }
+.agency-bar .public-profile-share { position: relative; }
+.agency-bar .public-profile-share span:not(:empty) {
+  position: absolute;
+  inset: 100% 0 auto auto;
+  width: max-content;
+  max-width: 15rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  padding: .55rem;
+  font-size: .875rem;
+}
+.agency-bar :is(a,button) { min-height: 44px; min-width: 44px; }
+.agency-bar button { display: grid; place-items: center; color: var(--accent); background: var(--secondary); border-radius: 50%; }
+.agency-title { min-width: 0; }
+.agency-title p, .agency-page-about, .featured-agency-copy { overflow-wrap: anywhere; }
+.agency-title svg, .featured-agency-copy svg { flex: none; }
+.agency-page > section { min-width: 0; }
+@media (max-width: 839px) {
+  .agency-page { padding-top: .65rem; grid-template-columns: minmax(0,1fr); gap: 1rem; }
+  .agency-page-header { background: #260b39; color: #fff; border: none; padding: 1.25rem; border-radius: 1.1rem; }
+  .agency-title p { font-size: .9rem; color: #f9e2ef; }
+  .agency-title h1 { margin-block: .75rem; }
+  .agency-page-header .button { min-height: 48px; gap: .5rem; background: var(--brand-primary); color: var(--on-primary); border: 0; }
+  .agency-page h2 { font-size: 1.3rem; margin-bottom: .9rem; }
+  .featured-agencies-grid { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
+  .featured-agency { flex: 0 0 min(84%, 19rem); scroll-snap-align: start; border-radius: 1rem; }
+  .featured-agency:only-child { flex-basis: 100%; }
+  .featured-agencies-heading a { min-height: 44px; }
+  .featured-agency-copy { padding: .75rem; }
+  .agency-page :is(a,button):active, .featured-agency-link:active { opacity: .75; }
+}

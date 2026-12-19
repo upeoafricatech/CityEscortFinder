@@ -6,12 +6,13 @@ from tempfile import TemporaryDirectory
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import OuterRef, Subquery
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_safe
 from drf_spectacular.utils import extend_schema
-from rest_framework import generics, serializers
+from rest_framework import filters, generics, serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny
@@ -147,6 +148,7 @@ class PrivateVideoSerializer(serializers.ModelSerializer):
 
 
 class PublicVideoSerializer(serializers.ModelSerializer):
+    poster_id = serializers.UUIDField(read_only=True, allow_null=True)
     profile_id = serializers.UUIDField()
     profile_slug = serializers.CharField(source="profile.slug", read_only=True)
     display_name = serializers.CharField(source="profile.display_name")
@@ -154,7 +156,7 @@ class PublicVideoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProfileVideo
-        fields = ["id", "title", "profile_id", "profile_slug", "display_name", "city"]
+        fields = ["id", "title", "profile_id", "profile_slug", "display_name", "city", "poster_id"]
 
 
 class PublicVideoList(generics.ListAPIView):
@@ -162,9 +164,17 @@ class PublicVideoList(generics.ListAPIView):
     serializer_class = PublicVideoSerializer
     pagination_class = DirectoryPagination
     queryset = ProfileVideo.objects.none()
+    filter_backends = [filters.SearchFilter]
+    search_fields = ["title", "profile__display_name", "profile__city__name"]
 
     def get_queryset(self):
-        return ProfileVideo.published().defer("data").select_related("profile__city")
+        poster = Profile.objects.filter(pk=OuterRef("profile_id")).with_card_photo()
+        return (
+            ProfileVideo.published()
+            .annotate(poster_id=Subquery(poster.values("card_photo_id")[:1]))
+            .defer("data")
+            .select_related("profile__city")
+        )
 
 
 def can_upload(owner, profile):

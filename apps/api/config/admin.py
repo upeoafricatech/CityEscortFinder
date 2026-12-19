@@ -55,7 +55,20 @@ class OwnerAdminSite(AdminSite):
         return redirect("admin:login")
 
     def get_urls(self):
+        from apps.activity.views import activity_log
+
+        from .platform_settings import asset, workspace
+        from .staff_directory import staff_action, staff_directory
+
         return [
+            path("settings/", self.admin_view(lambda request: workspace(request, self)), name="platform-settings"),
+            path("settings/assets/<slug:kind>/", self.admin_view(asset), name="settings-asset"),
+            path("settings/<slug:section>/", self.admin_view(lambda request, section: workspace(request, self, section)), name="settings-section"),
+            path("staff/", self.admin_view(lambda request: staff_directory(request, self)), name="staff-directory"),
+            path("staff/<uuid:pk>/<slug:action>/", self.admin_view(
+                lambda request, pk, action: staff_action(request, self, pk, action)
+            ), name="staff-action"),
+            path("activity/", self.admin_view(lambda request: activity_log(request, self)), name="activity-log"),
             path("billing/", self.admin_view(self.billing), name="billing"),
             path("invite/", self.admin_view(self.invite), name="invite-owner"),
             *super().get_urls(),
@@ -67,6 +80,14 @@ class OwnerAdminSite(AdminSite):
         return super().index(
             request, {"metrics": owner_overview(request.GET), **(extra_context or {})}
         )
+
+    def each_context(self, request):
+        from .platform_settings import brand_settings
+
+        context = super().each_context(request)
+        context["console_brand"] = brand_settings()
+        context["site_header"] = context["console_brand"].get("brand_name") or self.site_header
+        return context
 
     def billing(self, request):
         from apps.subscriptions.owner_billing import owner_billing

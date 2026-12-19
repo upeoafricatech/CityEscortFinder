@@ -127,13 +127,14 @@ def configured_sandbox():
 
 
 def start_payment(sandbox, member, rate, phone):
+    amount = rate.price_at(timezone.now())
     if not (sandbox_enabled() and callback_origin() and member and is_member_account(member)
             and member.email.endswith("@example.test") and rate.country_id == "KE"
-            and rate.amount > 0 and rate.amount == int(rate.amount)):
+            and amount > 0 and amount == int(amount)):
         raise DarajaError("Use a Kenya test member, a whole-shilling rate, and a configured sandbox callback.")
     payment, created = DarajaSandboxPayment.objects.get_or_create(
         owner=member, status__in=(DarajaSandboxPayment.Status.STARTING, DarajaSandboxPayment.Status.PENDING),
-        defaults={"plan": rate.plan, "plan_name": rate.plan.name, "amount": rate.amount, "term_days": rate.duration_days},
+        defaults={"plan": rate.plan, "plan_name": rate.plan.name, "amount": amount, "term_days": rate.duration_days},
     )
     if not created:
         raise DarajaError("This test member already has a payment awaiting confirmation.")

@@ -2,6 +2,7 @@
 
 {% block content %}
   <div class="owner-module owner-invite">
+    <p><a href="{% url 'admin:staff-directory' %}">← Platform staff</a></p>
     {% if invitation_code %}
       <h2>Invitation for {{ invitee }}</h2>
       {% if delivered %}<p>The invitation was sent.</p>{% endif %}
@@ -11,6 +12,8 @@
       <input id="owner-invitation-code" type="text" class="vTextField" value="{{ invitation_code }}" readonly>
       <p><a href="{% url 'admin:invite-owner' %}">Invite another owner</a></p>
     {% else %}
+      <p>Invite an approved work address. The recipient gets full owner access after acceptance.</p>
+      <p><a href="{% url 'admin:settings-section' 'access' %}">Manage approved addresses</a></p>
       <form method="post">
         {% csrf_token %}
         {{ form.as_p }}

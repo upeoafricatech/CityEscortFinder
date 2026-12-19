@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, errorMessage, request, type Session, write } from "@/lib/api";
+import { ApiError, checkAccount, errorMessage, request, type Session, write } from "@/lib/api";
 
 type Clip = { id: string; title: string; status: "pending" | "approved" | "rejected" };
 const labels = { pending: "Pending review", approved: "Approved", rejected: "Rejected" };
 
-export function VideoDashboard({ canUpload, uploadsEnabled }: { canUpload: boolean; uploadsEnabled: boolean }) {
+export function VideoDashboard({ accountEmail, canUpload, uploadsEnabled }: { accountEmail: string; canUpload: boolean; uploadsEnabled: boolean }) {
   const [clips, setClips] = useState<Clip[] | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(null);
   const [pending, setPending] = useState(false);
@@ -70,7 +70,7 @@ export function VideoDashboard({ canUpload, uploadsEnabled }: { canUpload: boole
       {removing === clip.id ? <div className="hero-actions">
         <button type="button" className="button button-secondary" onClick={() => setRemoving(null)} disabled={pending}>Cancel</button>
         <button type="button" className="button button-secondary danger" disabled={pending} onClick={() => void act(async () => {
-          await write(`profile/me/videos/${clip.id}/`, {}, "DELETE");
+          await write(`profile/me/videos/${clip.id}/`, {}, "DELETE", accountEmail);
           setClips((current) => current?.filter((item) => item.id !== clip.id) ?? null);
           setRemoving(null);
           setFeedback({ text: "Video removed.", error: false });
@@ -85,6 +85,7 @@ export function VideoDashboard({ canUpload, uploadsEnabled }: { canUpload: boole
         data.set("consent", data.has("consent") ? "true" : "false");
         void act(async () => {
           const session = await request<Session>("auth/session/");
+          checkAccount(session, accountEmail);
           const clip = await request<Clip>("profile/me/videos/", {
             method: "POST", body: data, headers: { "X-CSRFToken": session.csrf_token },
           });

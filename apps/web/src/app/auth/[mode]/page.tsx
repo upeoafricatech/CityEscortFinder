@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
-import { AccountLocationMap } from "@/components/account-location-map";
+import { DesktopAccountMap } from "@/components/desktop-account-map";
 import { AuthForm, type AuthMode } from "@/components/auth-form";
 import { MembershipTotal } from "@/components/membership-total";
 import { membershipHref, readMembershipSelection } from "@/lib/membership";
 import { readMembershipQuote } from "@/lib/membership-catalog";
-import { brand } from "@/lib/brand";
-import type { LocationCatalog } from "@/lib/api";
-import { publicRead } from "@/lib/public-api";
+import { readSiteBrand } from "@/lib/public-api";
 import "./auth.css";
 
 const modes: Record<AuthMode, { title: string; description: string }> = {
@@ -40,9 +39,9 @@ export default async function AuthPage({ params, searchParams }: {
   const googleError = typeof query.google === "string" && Object.hasOwn(googleErrors, query.google)
     ? googleErrors[query.google as keyof typeof googleErrors] : undefined;
   if (kind === "login" || kind === "register") {
-    const [quote, catalog] = await Promise.all([
+    const [brand, quote] = await Promise.all([
+      readSiteBrand(),
       selection ? readMembershipQuote(selection) : null,
-      publicRead<LocationCatalog>("location-catalog/").catch(() => null),
     ]);
     const membership = quote ? selection : null;
     const href = (path: "/auth/login" | "/auth/register") => membership ? membershipHref(path, membership) : path;
@@ -57,16 +56,17 @@ export default async function AuthPage({ params, searchParams }: {
             <header className="page-heading"><h1>{modes[kind].title}</h1><p>{modes[kind].description}</p></header>
             {quote && <MembershipTotal quote={quote} />}
             <AuthForm key={kind} mode={kind} membership={membership} googleError={googleError} />
+            <Link className="access-back" href="/"><ArrowLeft size={16} aria-hidden />Back to directory</Link>
           </div>
         </div>
-        <AccountLocationMap catalog={catalog} brandName={brand.name} />
+        <DesktopAccountMap brandName={brand.name} />
       </section>
     );
   }
   return (
-    <section className="wrap page form-page">
+    <section className="wrap page form-page auth-recovery">
       <div className="page-heading"><h1>{modes[kind].title}</h1><p>{modes[kind].description}</p></div>
-      <div className="panel"><AuthForm mode={kind} membership={null} /></div>
+      <div className="panel"><AuthForm key={kind} mode={kind} membership={null} /></div>
     </section>
   );
 }

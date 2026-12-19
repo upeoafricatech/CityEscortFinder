@@ -1,15 +1,17 @@
 "use client";
 
+import { VerificationChecks } from "./verification-checks";
 import { DashboardMembership } from "@/components/dashboard-membership";
 import { DashboardBilling } from "@/components/dashboard-billing";
-import { DashboardInboxPage } from "@/components/dashboard-notices";
+import { DashboardInboxPage, DashboardNotices } from "@/components/dashboard-notices";
 import { DashboardSettings } from "@/components/dashboard-settings";
 import { VideoDashboard } from "@/components/video-dashboard";
+import { MembershipTierIcon } from "@/components/membership-perks";
 import { ListingPreviewCard } from "@/components/listing-preview-card";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { redirect, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { ArrowRight, ArrowUpRight, Building2, Clock3, CreditCard, Eye, EyeOff, FileText, Images, LayoutDashboard, LockKeyhole, LogOut, Pencil, ReceiptText, Settings, ShieldCheck } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Building2, Clock3, Compass, CreditCard, Eye, EyeOff, FileText, Images, LayoutDashboard, LogOut, Pencil, ReceiptText, Settings, ShieldCheck } from "lucide-react";
 import { type Account, type Draft, type Locations, type MembershipPlan, type OnboardingSetup, type Session, errorMessage, request, write } from "@/lib/api";
 import { findMembershipOffer, membershipAmount, membershipHref } from "@/lib/membership";
 import { publicProfileHref } from "@/lib/profile-links";
@@ -18,7 +20,9 @@ type DashboardState =
   | { status: "loading" | "guest" | "unavailable" }
   | { status: "ready"; account: Account; draft: Draft | null; locations: Locations | null; onboarding: OnboardingSetup | null };
 
-export function AccountDashboard({ plans, hasSessionCookie }: { plans: MembershipPlan[]; hasSessionCookie: boolean }) {
+export function AccountDashboard({ plans, hasSessionCookie, brand, theme }: {
+  plans: MembershipPlan[]; hasSessionCookie: boolean; brand: React.ReactNode; theme: React.ReactNode;
+}) {
   const [state, setState] = useState<DashboardState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const activeEmail = useRef<string | null>(null);
@@ -65,29 +69,44 @@ export function AccountDashboard({ plans, hasSessionCookie }: { plans: Membershi
       }
       const [draft, locations, onboarding] = await (pendingData ?? loadData());
       if (draft.status === "rejected") throw draft.reason;
+      // An unavailable setup cannot safely be treated as an individual account.
+      if (onboarding.status === "rejected") throw onboarding.reason;
       if (controller.signal.aborted) return;
       activeEmail.current = session.account.email;
       setState({
         status: "ready", account: session.account, draft: draft.value,
         locations: locations.status === "fulfilled" ? locations.value : null,
-        onboarding: onboarding.status === "fulfilled" ? onboarding.value : null,
+        onboarding: onboarding.value,
       });
     }
     load().catch(() => { if (!controller.signal.aborted) setState({ status: "unavailable" }); });
     return () => controller.abort();
   }, [attempt, hasSessionCookie]);
 
-  if (state.status === "loading") return <div className="dashboard-entry panel" role="status"><h1>Dashboard</h1><p>Loading your account…</p></div>;
-  if (state.status === "guest") return <div className="dashboard-entry empty-state"><LockKeyhole size={24} aria-hidden /><h1>Sign in to manage your profile</h1><div className="hero-actions"><Link className="button button-primary" href="/auth/login">Sign in</Link><Link className="button button-secondary" href="/auth/register">Create an account</Link></div></div>;
-  if (state.status !== "ready") return <div className="dashboard-entry panel">
-    <h1>Dashboard</h1>
-    <p role="alert">Your account couldn’t load. Check your connection and try again.</p>
-    <button className="button button-secondary" type="button" onClick={() => {
-      setState({ status: "loading" });
-      setAttempt((previous) => previous + 1);
-    }}>Try again</button>
-  </div>;
-  return <DraftWorkspace account={state.account} onAccountChange={updateAccount} initialDraft={state.draft} locations={state.locations} onboarding={state.onboarding} plans={plans} />;
+  const header = <header className="dashboard-bar">
+    {brand}
+    <div className="dashboard-bar-actions">
+      <Link href="/" className="dashboard-directory" aria-label="View directory"><span>View directory</span><Compass size={18} aria-hidden /></Link>
+      {state.status === "ready" && <DashboardNotices key={state.account.email} accountEmail={state.account.email} />}
+      {theme}
+    </div>
+  </header>;
+
+  return <>{header}{content()}</>;
+
+  function content() {
+    if (state.status === "loading") return <div className="dashboard-entry panel" role="status"><h1>Dashboard</h1><p>Loading your account…</p></div>;
+    if (state.status === "guest") redirect("/auth/login");
+    if (state.status !== "ready") return <div className="dashboard-entry panel">
+      <h1>Dashboard</h1>
+      <p role="alert">Your account couldn’t load. Check your connection and try again.</p>
+      <button className="button button-secondary" type="button" onClick={() => {
+        setState({ status: "loading" });
+        setAttempt((previous) => previous + 1);
+      }}>Try again</button>
+    </div>;
+    return <DraftWorkspace key={state.account.email} account={state.account} onAccountChange={updateAccount} initialDraft={state.draft} locations={state.locations} onboarding={state.onboarding} plans={plans} />;
+  }
 }
 
 const reviewLabels = { draft: "Draft", pending: "In review", approved: "Approved", rejected: "Needs changes", restricted: "Restricted" };
@@ -179,7 +198,7 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
   const visibilityDialog = useRef<HTMLDialogElement>(null);
   const [pausing, setPausing] = useState(false);
   const [visibilityError, setVisibilityError] = useState("");
-  const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean; view: DashboardSection } | null>(null);
   const [unsavedChanges, setUnsavedChanges] = useState(false);
   const [formRevision, setFormRevision] = useState(0);
   const membershipRevision = useRef(0);
@@ -196,8 +215,10 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
   useEffect(() => {
     if (lastSection.current === section.id) return;
     lastSection.current = section.id;
-    const target = section.id === "overview" ? heading.current : document.querySelector<HTMLElement>("[data-page-title]");
-    target?.focus();
+    const target = section.id === "overview" ? heading.current
+      : document.querySelector<HTMLElement>("[data-page-title]:not([hidden] *)");
+    target?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [section.id]);
   const canSubmit = Boolean(!unsavedChanges && account.email_verified_at && draft?.display_name && draft.city);
   const agency = onboarding?.kind === "organisation";
@@ -215,8 +236,9 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
   const overrideEnd = !agency && draft?.publication_payment_override ? draft.publication_override_ends_at : null;
   const runClock = Boolean((draft?.active_membership && paidEnd) || overrideEnd);
   const now = useSyncExternalStore(runClock ? subscribeClock : idleClock, runClock ? readClock : serverClock, serverClock);
-  const membershipActive = Boolean(!agency && draft?.active_membership && (!paidEnd || now < Date.parse(paidEnd)));
-  const paidPlan = membershipActive ? draft?.paid_plan : null;
+  const membershipActive = agency ? onboarding?.agency_listing?.status === "live"
+    : Boolean(draft?.active_membership && (!paidEnd || now < Date.parse(paidEnd)));
+  const paidPlan = membershipActive && !agency ? draft?.paid_plan : null;
   const selection = paidPlan?.slug ? { country: paidPlan.country, days: paidPlan.days, plan: paidPlan.slug } : savedSelection;
   const offer = selection && selection.country === market ? findMembershipOffer(plans, selection) : null;
   const plan = offer?.plan.audience === (agency ? "organisation" : "individual") ? offer : null;
@@ -237,18 +259,23 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
       const revision = membershipRevision.current;
       try {
         const options = { signal: controller.signal };
-        const [session, profile] = await Promise.allSettled([
+        const [session, profile, agencySetup] = await Promise.allSettled([
           request<Session>("auth/session/", options),
           publicationProfile || account.profile_in_trash ? request<Draft | null>("profile/me/", options) : Promise.resolve(null),
+          agency ? request<OnboardingSetup>("auth/onboarding/", options) : null,
         ]);
         if (controller.signal.aborted) return;
-        if (session.status === "fulfilled") {
-          onAccountChange(session.value.account);
-          if (session.value.account?.email !== account.email) return;
-        }
+        if (session.status !== "fulfilled") return;
+        onAccountChange(session.value.account);
+        if (session.value.account?.email !== account.email) return;
         if (profile.status !== "fulfilled" || revision !== membershipRevision.current) return;
+        if (agencySetup.status === "fulfilled" && agencySetup.value?.kind === "organisation") {
+          const refreshed = agencySetup.value;
+          setOnboarding((saved) => saved?.kind === "organisation"
+            ? { ...saved, agency_listing: refreshed.agency_listing } : saved);
+        }
         const current = profile.value;
-        if (account.profile_in_trash && session.status === "fulfilled" && !session.value.account?.profile_in_trash) {
+        if (account.profile_in_trash && !session.value.account.profile_in_trash) {
           if (current) updateDraft(current);
           else setOnboarding((setup) => setup?.kind === "individual" ? { ...setup, step: 0, selected_plan: null } : setup);
           return;
@@ -299,7 +326,7 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
       window.removeEventListener("focus", refreshPublication);
       document.removeEventListener("visibilitychange", refreshPublication);
     };
-  }, [publicationProfile, onAccountChange, account.email, account.profile_in_trash]);
+  }, [agency, publicationProfile, onAccountChange, account.email, account.profile_in_trash]);
   const agencyListing = agency ? onboarding?.agency_listing : null;
   const agencyStatus = { live: "Live", consent_needed: "Publication consent needed", approved: "Approved · private", pending: "Awaiting review" };
   const live = agency ? agencyListing?.status === "live" : Boolean(draft?.published && hasPublicationAccess);
@@ -316,38 +343,52 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
     else if (draft.paused) listingStatus = "Paused";
     else listingStatus = "Approved · private";
   }
-  const membershipStatus = membershipActive ? "Active" : ownerAuthorized ? "Owner authorized" : expiredPublication ? "Expired" : plan ? "Plan selected" : "Inactive";
-  const bonus = membershipActive ? draft?.membership_bonus : null;
+  const planSelected = plan && !membershipActive && !ownerAuthorized && !expiredPublication;
+  const membershipStatus = membershipActive ? "Active" : ownerAuthorized ? "Owner authorized" : expiredPublication ? "Expired" : plan ? "Plan selected" : agency ? "View plans" : "Inactive";
+  const bonus = membershipActive && !agency ? draft?.membership_bonus : null;
   const bonusAction = bonus && !bonus.claimed && <button type="button" className="button button-secondary" disabled={pending}
     onClick={() => void act(async () => {
-      const updated = await write<Draft>("profile/me/membership-bonus/", { receipt_id: bonus.receipt_id });
+      const updated = await write<Draft>("profile/me/membership-bonus/", { receipt_id: bonus.receipt_id }, "POST", account.email);
       setDraft(updated);
       return `${bonus.days} free days added to your membership.`;
     })}>Activate {bonus.days} free days</button>;
-  const previewTier = plan?.plan.slug === "vip" || plan?.plan.slug === "vvip" ? plan.plan.slug : undefined;
-  const listingTier = membershipActive ? draft?.directory_tier : previewTier;
+  const previewTier = plan?.plan.directory_tier || (plan?.plan.slug === "vip" || plan?.plan.slug === "vvip" ? plan.plan.slug : undefined);
+  const listingTier = agency ? undefined : membershipActive ? draft?.directory_tier : previewTier;
+  const planIcon = agency && plan ? "agency-diamond" : listingTier || paidPlan?.slug || plan?.plan.slug;
+  const membershipIcon = planIcon ? <MembershipTierIcon plan={planIcon} /> : <CreditCard size={19} aria-hidden />;
   const checkoutHref = plan && selection ? membershipHref("/checkout", selection) : "/onboarding";
   const publishRequiresRenewal = expiredPublication && draft?.moderation_status === "approved";
-  const paymentLabel = publishRequiresRenewal ? "Publish listing" : renewalDue ? "Renew membership" : plan ? "Pay now" : "Choose a plan";
+  const paymentLabel = publishRequiresRenewal ? "Publish listing" : renewalDue ? <>Renew<span className="renew-detail"> membership</span></> : plan ? "Pay now" : "Choose a plan";
   const showPaymentAction = paymentAllowed && (!hasPublicationAccess || renewalDue);
   const planName = paidPlan?.name ?? (plan ? plan.plan.name : selection ? "Saved plan unavailable" : "No plan selected");
   const planDays = paidPlan?.days ?? plan?.rate.duration_days;
   const planDetail = planDays ? `${planDays} days` : selection ? "Choose a currently available plan." : "Continue setup to choose your plan.";
   const planPrice = paidPlan ? (paidPlan.amount === null ? null : membershipAmount({ amount: paidPlan.amount, currency: paidPlan.currency }))
     : plan ? membershipAmount(plan.rate) : null;
+  const publicLink = listingHref && <Link className="text-link listing-public-link" href={listingHref}>View public listing <ArrowUpRight size={16} aria-hidden /></Link>;
   const accountVerified = Boolean(!agency && account.email_verified_at && draft?.age_verified_at && draft.identity_verified_at);
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  const firstName = draft?.display_name.trim().split(/\s+/)[0];
+  const firstName = agency ? onboarding?.agency_name?.trim() : draft?.display_name?.trim().split(/\s+/)[0];
+
+  useEffect(() => {
+    if (!unsavedChanges) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsavedChanges]);
 
   async function act(action: () => Promise<string>) {
     setPending(true);
     setFeedback(null);
     try {
-      setFeedback({ message: await action() });
+      setFeedback({ view: section.id, message: await action() });
     } catch (error) {
-      setFeedback({ message: errorMessage(error), error: true });
+      setFeedback({ view: section.id, message: errorMessage(error), error: true });
     } finally {
       setPending(false);
     }
@@ -358,11 +399,11 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
     setFeedback(null);
     setVisibilityError("");
     try {
-      const saved = await write<Draft>("profile/me/", { paused: pausing }, "PUT");
+      const saved = await write<Draft>("profile/me/", { paused: pausing }, "PUT", account.email);
       setDraft(saved);
       setFormRevision((revision) => revision + 1);
       visibilityDialog.current?.close();
-      setFeedback({ message: saved.published ? "Your listing is live again." : saved.paused ? "Your listing is paused." : "Visibility saved. Your listing will appear when it’s eligible." });
+      setFeedback({ view: section.id, message: saved.published ? "Your listing is live again." : saved.paused ? "Your listing is paused." : "Visibility saved. Your listing will appear when it’s eligible." });
     } catch (error) {
       setVisibilityError(errorMessage(error));
     } finally {
@@ -370,25 +411,43 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
     }
   }
 
+  function updateSetup(saved: OnboardingSetup | null) {
+    membershipRevision.current += 1;
+    setOnboarding(saved);
+  }
+
+  const signOut = () => void act(async () => {
+    await write("auth/logout/", {}, "POST", account.email);
+    window.location.replace("/auth/login");
+    return "Signed out.";
+  });
+
   return (
-    <div className="dashboard-shell">
+    <div className="dashboard-shell" data-section={section.id}>
       <aside className="dashboard-rail">
         <nav aria-label="Dashboard">
           {dashboardSections.map(({ id, label, icon: Icon }) => (
             <DashboardLink key={id} section={id} current={section.id === id}><Icon size={19} aria-hidden />{label}</DashboardLink>
           ))}
         </nav>
-        <button type="button" className="dashboard-signout" aria-label="Sign out" disabled={pending} onClick={() => void act(async () => {
-          await write("auth/logout/");
-          window.location.replace("/auth/login");
-          return "Signed out.";
-        })}><LogOut size={18} aria-hidden /> <span>Sign out</span></button>
+        <button type="button" className="dashboard-signout" disabled={pending || unsavedChanges} onClick={signOut}>
+          <LogOut size={18} aria-hidden /> Sign out
+        </button>
       </aside>
       <div className="workspace">
       {overview && <header className="workspace-header" data-greeting>
         <h1 ref={heading} tabIndex={-1}>{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
       </header>}
-      {feedback && <p className={`notice ${feedback.error ? "field-error" : "success-text"}`} role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
+      {!overview && <div className="dashboard-section-bar">
+        <DashboardLink section="overview" className="dashboard-back"><ArrowRight size={20} aria-hidden />Overview</DashboardLink>
+        <h1 aria-hidden={section.id === "notifications" || section.id === "billing" || undefined}>
+          {section.id === "notifications" ? "Notifications" : section.label}
+        </h1>
+      </div>}
+      {unsavedChanges && section.id !== "settings" && <DashboardLink className="dashboard-unsaved" section="settings">
+        Unsaved profile changes <span>Return to edit <ArrowRight size={16} aria-hidden /></span>
+      </DashboardLink>}
+      {feedback?.view === section.id && <p className={`notice ${feedback.error ? "field-error" : "success-text"}`} role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
       {overview && <div className="workspace-summary">
         <div className="workspace-listing-summary">
           <DashboardLink section="listings">
@@ -397,8 +456,8 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
             <ArrowRight size={16} aria-hidden />
           </DashboardLink>
         </div>
-        <DashboardLink section="membership"><CreditCard size={19} aria-hidden /><div><span>Membership</span><strong>{membershipStatus}</strong></div><ArrowRight size={16} aria-hidden /></DashboardLink>
-        <DashboardLink section="settings"><ShieldCheck size={19} aria-hidden /><div><span>Account checks</span><strong>{!account.email_verified_at ? "Verify email" : !agency && draft?.age_verified_at && draft.identity_verified_at ? "Verified" : "Email confirmed"}</strong></div><ArrowRight size={16} aria-hidden /></DashboardLink>
+        <DashboardLink section="membership" className="summary-membership">{membershipIcon}<div><span>Membership</span><strong>{planSelected ? `${planName} selected` : membershipStatus}</strong></div><ArrowRight size={16} aria-hidden /></DashboardLink>
+        <a href="#verification" data-confirmed={Boolean(account.email_verified_at)}>{account.email_verified_at ? <ShieldCheck size={19} aria-hidden /> : <Clock3 size={19} aria-hidden />}<div><span>Account checks</span><strong>{!account.email_verified_at ? "Verify email" : accountVerified ? "Verified" : "Email confirmed"}</strong></div><ArrowRight size={16} aria-hidden /></a>
       </div>}
       <div className="workspace-grid" data-view={section.id}>
         <div className="workspace-listings" hidden={!overview && section.id !== "listings"}>
@@ -407,16 +466,17 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
             <section className="panel listing-card" aria-label={agency ? "Agency listing" : "Individual listing"}>
               <header className="listing-card-header">
                 <p>{agency ? "Agency listing" : live ? "Public listing" : "Listing preview"}</p>
+                {overview && !agency && publicLink}
                 <span className="listing-card-status" data-live={listingStatus === "Live"}>{listingStatus}</span>
               </header>
               <div className="listing-card-body">
-              <ListingPreviewCard name={listingName} place={place} tier={listingTier} age={agency ? null : draft?.age} verified={accountVerified}
-                phone={agency ? onboarding?.agency_contact_phone : draft?.contact_phone}
+              <ListingPreviewCard name={listingName} place={place} tier={listingTier} age={agency || !draft?.show_age ? null : draft.age} verified={accountVerified}
+                phone={agency ? onboarding?.agency_contact_phone : draft?.share_contact ? draft.contact_phone : null}
                 photo={!agency && draft?.card_photo_id ? `/api/v1/profile/me/photos/${draft.card_photo_id}/` : undefined}
                 href={listingHref} />
               <div className="listing-card-management">
-              <div className="listing-card-plan">
-                <CreditCard size={19} aria-hidden />
+              <div className="listing-card-plan" data-plan={planIcon}>
+                {membershipIcon}
                 <div>
                   <strong>{planName}</strong>
                   <p>{planDetail}</p>
@@ -430,7 +490,7 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
                 {bonus && (bonus.claimed ? <p>{bonus.days} free days added</p> : bonusAction)}
               </div>}
               {publishRequiresRenewal && <p className="listing-visibility-note">Your membership expired. Renew to publish your listing again.</p>}
-              {hasPublicationAccess && draft?.photos_pending_review && draft.moderation_status !== "restricted" && <p className="listing-visibility-note">{draft.main_photo_status === "pending" ? (membershipActive ? "Membership is active. Your main photo is awaiting review." : "Your main photo is awaiting review.") : "Some photos are awaiting review."}</p>}
+              {!agency && hasPublicationAccess && draft?.photos_pending_review && draft.moderation_status !== "restricted" && <p className="listing-visibility-note">{draft.main_photo_status === "pending" ? (membershipActive ? "Membership is active. Your main photo is awaiting review." : "Your main photo is awaiting review.") : "Some photos are awaiting review."}</p>}
               {showCountdown && !live && !draft?.photos_pending_review && <p className="listing-visibility-note">{draft?.publication_ready && draft.paused ? "Your listing is hidden. The countdown still runs." : "Your term is active. Check your listing status for the remaining publication steps."}</p>}
               {ownerAuthorized && !membershipActive && !overrideEnd && <p className="listing-visibility-note">The owner authorized publication. No end date is recorded.</p>}
               <footer className="listing-card-actions">
@@ -445,7 +505,7 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
                     <CreditCard size={16} aria-hidden /> <span>{paymentLabel}</span>
                   </Link>
                 )}
-                {hasPublicationAccess && draft?.publication_ready && (live || draft.paused) && <button type="button" aria-haspopup="dialog" className={`button ${live ? "listing-action-unpublish" : "listing-action-publish"}`} disabled={pending} onClick={() => {
+                {!agency && hasPublicationAccess && draft?.publication_ready && (live || draft.paused) && <button type="button" aria-haspopup="dialog" className={`button ${live ? "listing-action-unpublish" : "listing-action-publish"}`} disabled={pending || unsavedChanges} onClick={() => {
                   setPausing(live);
                   setVisibilityError("");
                   visibilityDialog.current?.showModal();
@@ -470,7 +530,8 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
               </dialog>
               {(!agency && draft || listingHref) && <div className="listing-card-links">
                 {!agency && draft && <Link className="text-link" href="/onboarding?edit=media"><Images size={16} aria-hidden /> Manage media</Link>}
-                {listingHref && <Link className="text-link" href={listingHref}>View public listing <ArrowUpRight size={16} aria-hidden /></Link>}
+                {overview && !agency && draft && <DashboardLink section="settings" className="text-link"><Settings size={16} aria-hidden /> Profile settings</DashboardLink>}
+                {publicLink}
               </div>}
               </div>
               </div>
@@ -489,44 +550,44 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
               </>}
             </section>
           )}
-          {section.id === "listings" && draft && <VideoDashboard uploadsEnabled={draft.video_uploads_enabled} canUpload={Boolean(account.email_verified_at && draft.age_verified_at && draft.identity_verified_at)} />}
-          {overview && (!agency || draft) && <DashboardLink section="settings" className="text-link">Profile settings <ArrowRight size={15} aria-hidden /></DashboardLink>}
+          {section.id === "listings" && !agency && draft && <VideoDashboard accountEmail={account.email} uploadsEnabled={draft.video_uploads_enabled} canUpload={Boolean(account.email_verified_at && draft.age_verified_at && draft.identity_verified_at)} />}
+          {overview && !hasListing && !agency && <DashboardLink section="settings" className="text-link">Profile settings <ArrowRight size={15} aria-hidden /></DashboardLink>}
         </div>
         {section.id === "membership" && <>
-          <DashboardMembership plans={plans} market={market} selection={selection} hasCurrentTerm={hasPublicationAccess} renewalDue={renewalDue} paymentAllowed={paymentAllowed} agency={agency} locations={locations} onUpgraded={setOnboarding} />
+          <DashboardMembership accountEmail={account.email} plans={plans} market={market} selection={selection} hasCurrentTerm={hasPublicationAccess} renewalDue={renewalDue} paymentAllowed={paymentAllowed} agency={agency} locations={locations} canUpgrade={!onboarding?.listing_kind_locked && !unsavedChanges && !account.profile_in_trash} onUpgraded={updateSetup} />
           <DashboardLink section="billing" className="button button-secondary workspace-billing-link"><ReceiptText size={16} aria-hidden /> View billing and receipts</DashboardLink>
         </>}
         {section.id === "billing" && <DashboardBilling accountEmail={account.email} membershipLink={
           <DashboardLink section="membership" className="text-link billing-membership-link">Membership options <ArrowUpRight size={15} aria-hidden /></DashboardLink>
         } />}
-        {section.id === "notifications" && <DashboardInboxPage />}
-        {section.id === "settings" && <DashboardSettings account={account} onAccountChange={onAccountChange} draft={draft} setDraft={setDraft} locations={locations} onboarding={onboarding} setOnboarding={setOnboarding} agency={agency} pending={pending} act={act} setUnsavedChanges={setUnsavedChanges} formRevision={formRevision} setFormRevision={setFormRevision} />}
-        <aside className="panel stack workspace-status" hidden={!overview}>
-          <h2><ShieldCheck size={20} aria-hidden /> Verification</h2>
-          <dl className="status-list">
-            <div><dt>Email</dt><dd>{account.email_verified_at ? "Confirmed" : "Confirmation required"}</dd></div>
-            {agency ? <div><dt>Publication consent</dt><dd>{onboarding?.agency_consent ? "Confirmed" : "Not confirmed"}</dd></div> : <>
-            <div><dt>Adult age</dt><dd>{draft?.age_verified_at ? "Verified" : "Pending verification"}</dd></div>
-            <div><dt>Identity</dt><dd>{draft?.identity_verified_at ? "Verified" : "Pending verification"}</dd></div>
-            </>}
-          </dl>
+        {section.id === "notifications" && <DashboardInboxPage accountEmail={account.email} />}
+        {(section.id === "settings" || unsavedChanges) && <div hidden={section.id !== "settings"}>
+          <DashboardSettings signOut={signOut} unsavedChanges={unsavedChanges} account={account} onAccountChange={onAccountChange} draft={draft} setDraft={setDraft} locations={locations} onboarding={onboarding} setOnboarding={updateSetup} agency={agency} pending={pending} act={act} setUnsavedChanges={setUnsavedChanges} formRevision={formRevision} setFormRevision={setFormRevision} />
+        </div>}
+        <aside id="verification" tabIndex={-1} className="panel stack workspace-status" hidden={!overview}>
+          <VerificationChecks account={account} details={draft} agency={agency} disabled={pending}
+            onChange={(current, checks) => {
+              onAccountChange(current);
+              if (checks) updateDraft((old) => old && ({ ...old, ...checks }));
+            }} />
+          {hasListing && <dl className="status-list">
+            <div><dt>Publication consent</dt><dd>{(agency ? onboarding?.agency_consent : draft?.publication_consent) ? "Confirmed" : "Not confirmed"}</dd></div>
+            <div><dt>{agency ? "Agency listing" : "Listing review"}</dt><dd>{agency ? agencyListing ? agencyStatus[agencyListing.status] : "Draft" : draft ? reviewLabels[draft.moderation_status] : "Draft"}</dd></div>
+            <div><dt>Membership</dt><dd>{membershipStatus}</dd></div>
+          </dl>}
           {!agency && draft?.moderation_status === "draft" && (
             <>
               {!canSubmit && <p>{unsavedChanges
                 ? "Save your changes before submitting."
                 : "Confirm your email and save a display name and town to submit your draft."}</p>}
               <button className="button button-secondary" disabled={pending || !canSubmit} onClick={() => void act(async () => {
-                setDraft(await write<Draft>("profile/me/submit/"));
+                setDraft(await write<Draft>("profile/me/submit/", {}, "POST", account.email));
                 return "Profile submitted for review.";
               })}>Submit for review</button>
             </>
           )}
           {!agency && draft?.moderation_status === "rejected" && <p>Revise your draft and save it before submitting again.</p>}
           {agency && <Link className="text-link" href="/contact">Agency support</Link>}
-          {!account.email_verified_at && <button className="button button-secondary" disabled={pending} onClick={() => void act(async () => {
-            await write("auth/verify/resend/");
-            return "Verification link requested. Check your email.";
-          })}>Resend confirmation email</button>}
         </aside>
       </div>
       </div>

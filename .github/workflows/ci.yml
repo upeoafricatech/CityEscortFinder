@@ -68,6 +68,7 @@ jobs:
     env:
       PLAYWRIGHT_VERIFY_OFFLINE: "1"
       PLAYWRIGHT_PRICING_PREVIEW: "1"
+      PRICING_PREVIEW: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

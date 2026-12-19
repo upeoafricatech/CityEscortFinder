@@ -175,7 +175,10 @@ def test_owner_invitation_is_required_bound_to_email_and_single_use(settings):
     settings.ADMIN_EMAIL_DOMAINS = {"example.test"}
     with pytest.raises(CommandError):
         call_command("invite_owner", "invalid-email")
-    email = "invited@other.test"
+    with pytest.raises(CommandError):
+        call_command("invite_owner", "invited@other.test")
+    email = "invited@example.test"
+    settings.ADMIN_INVITE_EMAILS = {email}
     output = StringIO()
     call_command("invite_owner", email, stdout=output)
     code = output.getvalue().splitlines()[-1]
@@ -209,8 +212,8 @@ def test_owner_invitation_is_required_bound_to_email_and_single_use(settings):
 def test_local_first_owner_setup_closes_and_owner_can_email_invitations(settings):
     settings.ROOT_URLCONF = "config.owner_urls"
     settings.ADMIN_BOOTSTRAP_ENABLED = True
-    settings.ADMIN_BOOTSTRAP_EMAIL = "preferred@example.test"
-    settings.ADMIN_EMAIL_DOMAINS = set()
+    settings.ADMIN_BOOTSTRAP_EMAIL = "first@any-domain.test"
+    settings.ADMIN_EMAIL_DOMAINS = {"any-domain.test"}
     settings.EMAIL_HOST = "mail.example.test"
     settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
     client = Client(enforce_csrf_checks=True, headers={"host": "localhost"})
@@ -219,13 +222,14 @@ def test_local_first_owner_setup_closes_and_owner_can_email_invitations(settings
     invite = "/admin/invite/"
     assert client.get(invite).status_code == 302
     assert b"Create account" in client.get(login).content
-    assert b"preferred@example.test" in client.get(signup).content
+    assert b"first@any-domain.test" in client.get(signup).content
     fields = {
         "email": "first@any-domain.test",
         "password": PASSWORD,
         "confirmation": PASSWORD,
         "csrfmiddlewaretoken": client.cookies["owner_csrftoken"].value,
     }
+    assert client.post(signup, {**fields, "email": "someone@any-domain.test"}).status_code == 200
     assert client.post(signup, fields).status_code == 302
     assert OwnerBootstrap.objects.get(pk=1).claimed_at
     assert b"Invitation code" in client.get(signup).content
@@ -246,6 +250,7 @@ def test_local_first_owner_setup_closes_and_owner_can_email_invitations(settings
         == 302
     )
     email = "second@any-domain.test"
+    settings.ADMIN_INVITE_EMAILS = {email}
     response = client.post(
         invite,
         {
