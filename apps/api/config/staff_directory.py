@@ -51,13 +51,21 @@ def staff_directory(request, site):
     people = User.objects.filter(STAFF_IDENTITIES).order_by("email")
     if query:
         people = people.filter(email__icontains=query)
+    states = ("Active", "Invited", "Suspended", "Restricted")
+    state = request.GET.get("access")
+    if request.GET.get("order") == "recent":
+        people = people.filter(last_login__isnull=False).order_by("-last_login", "email")
+    elif request.GET.get("order") == "never":
+        people = people.filter(last_login__isnull=True)
+    if state in states:
+        people = [person for person in people if access_state(person) == state]
     page = Paginator(people, 35).get_page(request.GET.get("page"))
     rows = [{
         "person": person, "state": access_state(person),
         "actions": [(key, ACTIONS[key][0]) for key in available_actions(person, request.user)],
     } for person in page]
     return render(request, "admin/staff_directory.html", {
-        **site.each_context(request), "title": "Admin", "rows": rows, "page": page, "query": query,
+        **site.each_context(request), "title": "Admin", "rows": rows, "states": states, "page": page, "query": query,
     })
 
 

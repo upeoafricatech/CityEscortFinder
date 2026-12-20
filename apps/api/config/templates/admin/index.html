@@ -3,7 +3,7 @@
 {% block bodyclass %}{{ block.super }} owner-overview{% endblock %}
 {% block responsive %}{{ block.super }}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="{% static 'owner/overview.css' %}?v=4">
+  <link rel="stylesheet" href="{% static 'owner/overview.css' %}?v=5">
   <link rel="stylesheet" href="{% static 'owner/range-calendar.css' %}?v=1">
   <script src="{% static 'owner/range-calendar.js' %}?v=2" defer></script>
 {% endblock %}
@@ -14,14 +14,15 @@
   {% url 'admin:profiles_profile_changelist' as profiles_url %}
   {% url 'admin:accounts_user_changelist' as accounts_url %}
   {% url 'admin:subscriptions_subscription_changelist' as subscriptions_url %}
-  {% url 'admin:locations_city_changelist' as cities_url %}
-  {% url 'admin:locations_area_changelist' as areas_url %}
+  {% url 'admin:locations_massageagency_changelist' as agencies_url %}
+  {% url 'admin:finance' as finance_url %}
+  {% with market=metrics.market_code|default:"none" %}
+  {% with period="?market="|add:market|add:"&ledger=collected&paid_from="|add:metrics.range_start|add:"&paid_to="|add:metrics.last_day dates="?period_from="|add:metrics.range_start|add:"&period_to="|add:metrics.last_day %}
   <div class="overview-board">
     <header class="dash-head">
       <div>
-        {% now "H" as hour %}
-        <h1>{% if hour < "12" %}Good morning{% elif hour < "17" %}Good afternoon{% else %}Good evening{% endif %}{% if user.first_name %}, {{ user.first_name }}{% endif %}</h1>
-        <p>{{ metrics.market_name }} · {{ metrics.month_label }}</p>
+        <h1>Overview</h1>
+        <p>{{ metrics.market_name|default:"No listed market" }} · {{ metrics.as_of }}</p>
       </div>
       <form method="get" class="dash-tools">
         <label for="overview-market">Market</label>
@@ -33,7 +34,7 @@
           {% endfor %}
         </select>
         <div class="month-field" data-range-calendar data-today="{{ metrics.today }}" data-min="{{ metrics.min_day }}">
-          {% include "admin/range_calendar.html" with calendar_id="month-pop" range_label=metrics.month_range only %}
+          {% include "admin/range_calendar.html" with calendar_id="month-pop" range_label=metrics.range_caption only %}
           <input type="hidden" id="overview-month" name="month" value="{{ metrics.month }}">
           <input type="hidden" name="start" value="{{ metrics.range_start }}"{% if not metrics.custom_range %} disabled{% endif %}>
           <input type="hidden" name="end" value="{{ metrics.range_end }}"{% if not metrics.custom_range %} disabled{% endif %}>
@@ -42,102 +43,90 @@
       </form>
     </header>
 
-    <section class="kpi-row" aria-label="{{ metrics.month_label }}">
-      <article class="kpi">
-        <header>
-          <h2>Net revenue</h2>
-          {% if metrics.revenue_change is not None %}<strong data-change="{% if metrics.revenue_change > 0 %}up{% elif metrics.revenue_change < 0 %}down{% else %}flat{% endif %}">{% if metrics.revenue_change > 0 %}↑{% elif metrics.revenue_change < 0 %}↓{% endif %} {% if metrics.revenue_change > 0 %}+{% endif %}{{ metrics.revenue_change }} %</strong>{% endif %}
-        </header>
-        <p><small>{{ metrics.currency }}</small>{{ metrics.net_receipts }}</p>
-        <a href="{{ receipts_url }}">View receipts</a>
-        <span class="kpi-icon tone-green" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M16.5 7.5c0-1.5-1.8-2.7-4.5-2.7S7.5 6 7.5 7.8 9.4 10.2 12 10.2s4.5 1.1 4.5 2.7-1.8 2.8-4.5 2.8-4.5-1.2-4.5-2.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
-      </article>
-      <article class="kpi">
-        <header>
-          <h2>New listings</h2>
-          {% if metrics.listing_change is not None %}<strong data-change="{% if metrics.listing_change > 0 %}up{% elif metrics.listing_change < 0 %}down{% else %}flat{% endif %}">{% if metrics.listing_change > 0 %}↑{% elif metrics.listing_change < 0 %}↓{% endif %} {% if metrics.listing_change > 0 %}+{% endif %}{{ metrics.listing_change }} %</strong>{% endif %}
-        </header>
-        <p>{{ metrics.new_listings }}</p>
-        <a href="{{ profiles_url }}">View listings</a>
-        <span class="kpi-icon tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8 9h8M8 13h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
-      </article>
-      <article class="kpi">
-        <header>
-          <h2>Signups</h2>
-          {% if metrics.signup_change is not None %}<strong data-change="{% if metrics.signup_change > 0 %}up{% elif metrics.signup_change < 0 %}down{% else %}flat{% endif %}">{% if metrics.signup_change > 0 %}↑{% elif metrics.signup_change < 0 %}↓{% endif %} {% if metrics.signup_change > 0 %}+{% endif %}{{ metrics.signup_change }} %</strong>{% endif %}
-        </header>
-        <p>{{ metrics.signups }}</p>
-        <a href="{{ accounts_url }}">View accounts</a>
-        <span class="kpi-icon tone-amber" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="2.3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4.8 17.4c.7-2.1 2.2-3.2 4.2-3.2s3.5 1.1 4.2 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16.4" cy="9.2" r="1.7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></span>
-      </article>
-      <article class="kpi" data-mrr="{{ metrics.mrr }}" data-arr="{{ metrics.arr }}">
-        <header>
-          <div class="rate-switch" role="tablist" aria-label="Run rate">
-            <button type="button" role="tab" data-rate="mrr" aria-selected="true">MRR</button>
-            <button type="button" role="tab" data-rate="arr" aria-selected="false">ARR</button>
-          </div>
-        </header>
-        <p><small>{{ metrics.currency }}</small><span data-rate-figure>{{ metrics.mrr }}</span></p>
-        <a href="{{ subscriptions_url }}">View subscriptions</a>
-        <span class="kpi-icon tone-sky" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 10h17" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></span>
-      </article>
+    <section class="kpi-row" aria-label="Market overview">
+      <a class="kpi cash" href="{{ receipts_url }}{{ period }}">
+        <h2>Payments received</h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg>
+        <p><small>{{ metrics.currency }}</small>{{ metrics.received }}</p>
+        <span>{{ metrics.receipt_count }} receipt{{ metrics.receipt_count|pluralize }} · Selected period</span>
+      </a>
+      <a class="kpi terms" href="{{ subscriptions_url }}?market={{ market }}&amp;state=active">
+        <h2>Active memberships</h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8 11l3 3 5-5"/></svg>
+        <p>{{ metrics.segment_total }}</p><span>Current subscriptions</span>
+      </a>
+      <a class="kpi people" href="{{ profiles_url }}?market={{ market }}&amp;publication=live">
+        <h2>Live escorts</h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v2M16 4q6 4 0 8M18 14q4 1 4 6"/></svg>
+        <p>{{ metrics.live_total }}</p><span>Public profiles now</span>
+      </a>
+      <a class="kpi agencies" href="{{ agencies_url }}?market={{ market }}&amp;publication=live">
+        <h2>Live agencies</h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V3h11v18M15 9h5v12M2 21h20M8 7h3M8 11h3M8 15h3"/></svg>
+        <p>{{ metrics.live_agencies }}</p><span>Public agencies now</span>
+      </a>
     </section>
-
+    <nav class="queue-strip" aria-label="Finance queues across all markets">
+      <strong>Finance · All markets</strong>
+      <a href="{{ finance_url }}?tab=unpaid">Awaiting payment <b>{{ metrics.waiting }}</b></a>
+      <a href="{{ finance_url }}?state=pending">Verify payments <b>{{ metrics.pending }}</b></a>
+      <a href="{{ finance_url }}?tab=stk&amp;state=review">{% if metrics.sandbox %}Sandbox {% endif %}STK review <b>{{ metrics.stk_review }}</b></a>
+      <a href="{{ finance_url }}">Finance centre ↗</a>
+    </nav>
     <section class="split split-chart">
       <article class="panel">
         <header class="panel-head">
-          <h2>Revenue</h2>
-          <span>{{ metrics.month_range }}</span>
+          <h2>Cash flow · {{ metrics.currency }}</h2>
+          <span>{{ metrics.range_caption }}</span>
         </header>
         <dl class="stat-strip">
-          <div><dd>{{ metrics.receipt_count }}</dd><dt>Receipts</dt></div>
-          <div><dd>{{ metrics.currency }} {{ metrics.received }}</dd><dt>Received</dt></div>
-          <div><dd>{{ metrics.signups }}</dd><dt>Signups</dt></div>
+          <div><dd>{{ metrics.received }}</dd><dt>Received</dt></div>
+          <div><dd>{{ metrics.refunded }}</dd><dt>Refunds</dt></div>
+          <div><dd>{{ metrics.net_receipts }}</dd><dt>Net revenue{% if metrics.revenue_change is not None %} <span class="delta" title="Compared with {{ metrics.comparison_label }}">{% if metrics.revenue_change > 0 %}+{% endif %}{{ metrics.revenue_change }}%</span>{% endif %}</dt></div>
         </dl>
-        <div class="chart-box">
-          {% if metrics.chart_max != "0" %}<div class="yaxis" aria-hidden="true"><span>{{ metrics.chart_max }}</span><span>0</span></div>{% endif %}
-          <svg class="rev-chart" viewBox="0 0 640 180" role="img" aria-label="Twelve month receipts for {{ metrics.month_range }}">
-          <g class="grid">
-            <line x1="0" y1="16" x2="640" y2="16"/><line x1="0" y1="60" x2="640" y2="60"/>
-            <line x1="0" y1="104" x2="640" y2="104"/><line x1="0" y1="148" x2="640" y2="148"/>
-          </g>
+        <div class="plot-frame">
+        {% if metrics.has_cash %}<div class="scale" aria-hidden="true"><span>{{ metrics.chart_max }}</span><span>0</span></div>{% endif %}
+        <div class="plot" aria-label="Monthly payments and refunds through {{ metrics.month }}">
           {% for item in metrics.trend %}
-            {% if item.h %}<rect x="{{ item.x }}" y="{{ item.y }}" width="{{ item.w }}" height="{{ item.h }}" rx="2"{% if item.selected %} class="is-selected"{% endif %}></rect>{% endif %}
+            <a href="?market={{ market }}&amp;month={{ item.month }}" {% if item.selected %}class="selected"{% endif %}
+               aria-label="{{ item.date }} · Received {{ item.received }}, refunds {{ item.refunded }}, net {{ item.net }} {{ metrics.currency }}">
+              <span class="bars"><i style="height:{{ item.receipt_bar }}%"></i><i style="height:{{ item.refund_bar }}%"></i></span>
+              <span class="month-name">{{ item.label }}</span>
+              <span class="point-info" aria-hidden="true"><b>{{ item.date }}</b>Received {{ item.received }}<br>Refunds {{ item.refunded }}<br>Net {{ item.net }}</span>
+            </a>
           {% endfor %}
-          {% for item in metrics.trend %}
-            <text x="{{ item.cx }}" y="170" text-anchor="middle">{{ item.label }}</text>
-          {% endfor %}
-          </svg>
+          {% if not metrics.has_cash %}<span class="no-cash">No payments or refunds in these 12 months</span>{% endif %}
         </div>
-        <ul class="legend">
-          <li><i class="swatch swatch-bar"></i>Received</li>
-        </ul>
+        </div>
+        <div class="plot-key"><span>Received</span><span>Refunds</span><small>12 months to {{ metrics.trend_end }}</small></div>
       </article>
       <article class="panel panel-loc">
-        <header class="panel-head">
-          <h2>Cities</h2>
-          <a href="{{ cities_url }}">Open cities</a>
-        </header>
-        <p class="loc-summary"><strong>{{ metrics.new_listings }}</strong><span>New listings</span></p>
+        <header class="panel-head"><h2>New escort profiles</h2><a href="{{ profiles_url }}{{ dates }}&amp;market={{ market }}">View profiles ↗</a></header>
+        <dl class="stat-strip">
+          <div><dd>{{ metrics.new_listings }}</dd><dt>Profiles</dt></div>
+          <div><dd>{{ metrics.active_cities }}</dd><dt>Cities</dt></div>
+          <div><dd>{{ metrics.active_areas }}</dd><dt>Areas</dt></div>
+        </dl>
         <ol class="loc-list">
           {% for row in metrics.cities|slice:":6" %}
-            <li>
-              <span>{{ row.name }}</span>
-              <span class="loc-track"><b style="width:{{ row.rate }}%"></b></span>
-              <strong>{{ row.rate }}%</strong>
-            </li>
-          {% empty %}
-            <li class="loc-empty">No new listings</li>
-          {% endfor %}
+            <li><a href="{{ profiles_url }}{{ dates }}&amp;market={{ market }}&amp;city__id__exact={{ row.id }}">
+              <span>{{ row.name }}</span><span class="loc-track"><b style="width:{{ row.rate }}%"></b></span>
+              <strong>{{ row.current }}</strong><small>{{ row.rate }}%</small></a></li>
+          {% empty %}<li class="loc-empty">No new profiles in this period</li>{% endfor %}
         </ol>
+        <a class="signup-link" href="{{ accounts_url }}{{ dates }}">
+          <span>New accounts <small>All markets</small></span>
+          <span class="signup-trend" aria-label="Account signups over 12 months">{% for item in metrics.trend %}<i style="height:{{ item.signup_bar }}%" title="{{ item.date }} · {{ item.joined }} signups"></i>{% endfor %}</span>
+          <strong>{{ metrics.signups }} ↗</strong>
+        </a>
       </article>
     </section>
 
     <section class="split split-tables">
       <article class="panel">
         <header class="panel-head">
-          <h2>Plans</h2>
-          <span>{{ metrics.month_range }}</span>
+          <h2>Revenue by plan</h2>
+          <a href="{{ receipts_url }}{{ period }}">Receipts ↗</a>
         </header>
         <div class="table-scroll">
           <table class="data">
@@ -147,7 +136,7 @@
             <tbody>
               {% for row in metrics.plans %}
                 <tr>
-                  <td class="name">{{ row.name }}</td>
+                  <td class="name"><a href="{{ receipts_url }}{{ period }}&amp;tier={{ row.slug|default:'__unassigned__' }}&amp;term={{ row.days }}">{{ row.name }} ↗</a></td>
                   <td>{{ row.term }}</td>
                   <td>{{ row.total }}</td>
                   <td>{{ row.paid }}</td>
@@ -163,13 +152,13 @@
       <article class="panel">
         <header class="panel-head">
           <h2>Neighbourhoods</h2>
-          <a href="{{ areas_url }}">Open neighbourhoods</a>
+          <a href="{{ profiles_url }}{{ dates }}&amp;market={{ market }}">All new profiles ↗</a>
         </header>
         <ol class="seller-list">
           {% for row in metrics.areas|slice:":5" %}
             <li>
               <span class="avatar" aria-hidden="true">{{ row.name|first }}</span>
-              <span class="seller-name">{{ row.name }} <small>{{ row.context }}</small></span>
+              <a class="seller-name" href="{{ profiles_url }}{{ dates }}&amp;market={{ market }}&amp;area__id__exact={{ row.id }}">{{ row.name }} <small>{{ row.context }}</small></a>
               <span class="seller-count">{{ row.current }}</span>
               <span class="seller-share">{{ row.rate }}% <i><b style="width:{{ row.rate }}%"></b></i></span>
             </li>
@@ -190,34 +179,35 @@
           </div>
           <ul>
             {% for item in metrics.segments %}
-              <li><i aria-hidden="true" style="background:{{ item.color }}"></i>{{ item.label }} <strong>{{ item.share|floatformat:"-1" }}%</strong> <span>({{ item.count }})</span></li>
+              <li><i aria-hidden="true" style="background:{{ item.color }}"></i><a href="{{ subscriptions_url }}?market={{ market }}&amp;state=active&amp;tier={{ item.slug|default:'__unassigned__' }}">{{ item.label }}</a> <strong>{{ item.share|floatformat:"-1" }}%</strong> <span>({{ item.count }})</span></li>
             {% empty %}
               <li>No active subscriptions in this market.</li>
             {% endfor %}
           </ul>
+          <small>Estimated run rate · {{ metrics.currency }} {{ metrics.mrr }} / month · {{ metrics.arr }} / year</small>
         </div>
       </article>
       <article class="panel">
         <header class="panel-head">
           <h2>Recent subscriptions</h2>
-          <a class="report" href="{{ subscriptions_url }}">Open subscriptions</a>
+          <a class="report" href="{{ subscriptions_url }}?market={{ market }}">All subscriptions ↗</a>
         </header>
         <div class="table-scroll">
-          <table class="data">
+          <table class="data recent">
             <thead>
               <tr><th>Reference</th><th>Account</th><th>Plan</th><th>Amount</th><th>Status</th></tr>
             </thead>
             <tbody>
               {% for row in metrics.recent %}
-                <tr>
-                  <td class="ref">{{ row.reference }}</td>
-                  <td>{{ row.account }}</td>
-                  <td>{{ row.plan }} <small>{{ row.when }}</small></td>
-                  <td>{{ metrics.currency }} {{ row.amount }}</td>
-                  <td><span class="badge badge-{{ row.status }}">{{ row.status }}</span></td>
+                <tr class="payment-row">
+                  <td class="ref"><a href="{% url 'admin:subscriptions_membershipreceipt_change' row.id %}">{{ row.reference }}</a></td>
+                  <td class="account">{{ row.account }}</td>
+                  <td class="package"><a href="{% url 'admin:subscriptions_subscription_change' row.subscription_id %}">{{ row.plan }}</a> <small>{{ row.when }}</small></td>
+                  <td class="paid">{{ metrics.currency }} {{ row.amount }}</td>
+                  <td class="term-state"><span class="badge badge-{{ row.status }}">{{ row.status }}</span></td>
                 </tr>
               {% empty %}
-                <tr><td class="empty" colspan="5">No subscriptions</td></tr>
+                <tr><td class="empty" colspan="5">No payments in this period</td></tr>
               {% endfor %}
             </tbody>
           </table>
@@ -225,4 +215,5 @@
       </article>
     </section>
   </div>
+  {% endwith %}{% endwith %}
 {% endblock %}

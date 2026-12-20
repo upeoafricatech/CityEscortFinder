@@ -6,7 +6,7 @@ from django.db import transaction
 from apps.locations.models import Country
 from apps.subscriptions.models import MembershipPlan, MembershipRate
 
-# Launch rates are owner-review drafts.
+# Launch rates are drafts awaiting review.
 # CBK commercial-bank averages at the 2 December 2026 close, in local units per KES.
 REFERENCE_FX = {"UG": Decimal("32.92"), "TZ": Decimal("20.58")}
 SA_RATES = {
@@ -19,7 +19,7 @@ PREVIOUS_REFERENCE_RATES = {
     "regular": {7: (399, 450, 600), 15: (699, 1100), 30: (1199, 1800)},
     "vip": {7: (1250, 999, 1500), 15: (2300, 1899, 2750), 30: (3600, 2999, 4200)},
     "vvip": {7: (1750, 1399), 15: (3200, 2599), 30: (4900, 3999)},
-    "agency-diamond": {30: (10999, 16500)},
+    "agency-diamond": {30: (10999, 14000, 16500)},
 }
 PREVIOUS_SUMMARIES = {
     "regular": "Standard directory listing.",
@@ -50,7 +50,7 @@ PLANS = (
         "agency-diamond",
         "Agency Diamond",
         "A monthly listing for your agency or studio with its description, location and website link.",
-        ((30, 14000),),
+        ((30, 9500),),
     ),
 )
 
@@ -60,7 +60,7 @@ def converted_rate(amount, factor):
 
 
 class Command(BaseCommand):
-    help = "Add local-currency draft listing rates for owner review."
+    help = "Add local-currency draft listing rates for review."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -162,5 +162,5 @@ class Command(BaseCommand):
                         local_rate.amount = local_amount
                         local_rate.save(update_fields=["amount"])
         self.stdout.write(
-            f"Draft membership plans are ready for owner review. UGX/KES {fx['UG']}, TZS/KES {fx['TZ']}."
+            f"Draft membership plans are ready for review. UGX/KES {fx['UG']}, TZS/KES {fx['TZ']}."
         )

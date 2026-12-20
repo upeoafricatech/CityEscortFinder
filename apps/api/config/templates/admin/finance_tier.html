@@ -1,0 +1,7 @@
+<span class="tier" data-tier="{{ plan.slug }}" data-tone="{{ plan.accent }}">
+<svg viewBox="0 0 24 24" aria-hidden="true">
+{% if plan.audience == "organisation" %}<path d="M6 3h12l4 7-10 11L2 10zM2 10h20M9 3l-2 7 5 11 5-11-2-7"/>
+{% elif plan.slug == "vip" %}<path d="M3 6l4 4 5-7 5 7 4-4-2 11H5zM6 21h12"/>
+{% elif plan.slug == "vvip" %}<circle cx="12" cy="8" r="6"/><path d="M8 13 6 22l6-4 6 4-2-9"/>
+{% else %}<path d="M4 2h5l5 8M20 2h-5l-5 8"/><circle cx="12" cy="15" r="7"/>{% endif %}</svg>
+{% if plan.slug == "agency-diamond" %}Diamond{% else %}{{ label|default:"No plan" }}{% endif %}</span>

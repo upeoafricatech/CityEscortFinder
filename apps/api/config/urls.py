@@ -21,6 +21,8 @@ from apps.locations.agencies import (
     MassageAgencyList,
 )
 from apps.locations.agency_workspace import AgencyWorkspace
+from apps.locations.gallery import GalleryFile, GalleryUploads, public_gallery_photo
+from apps.locations.roster_media import MemberFile, MemberUploads, public_member_media
 from apps.locations.views import LocationAddition, LocationCatalog, LocationList
 from apps.profiles.photos import OwnerPhotoDetail, OwnerPhotoList, public_photo_file
 from apps.profiles.services import ListingServiceCatalog
@@ -41,11 +43,12 @@ from apps.profiles.views import (
     ProfileSubmit,
     SubmitProfileReview,
 )
-from apps.subscriptions.checkout import MyTillCheckout
+from apps.subscriptions.checkout import MyTillCheckout, SandboxCheckout
 from apps.subscriptions.daraja_callback import daraja_sandbox_callback
+from apps.subscriptions.push import Devices
 from apps.subscriptions.views import (
     MyBillingPreferences,
-    MyMembershipReceiptPDF,
+    MyMembershipReceiptImage,
     MyMembershipReceipts,
     PricingList,
     PricingPreviewList,
@@ -101,14 +104,18 @@ urlpatterns = [
         name="owner-video-delete",
     ),
     path("api/v1/announcements/", AnnouncementList.as_view(), name="announcements"),
+    path("api/v1/notifications/device/", Devices.as_view()),
     path("api/v1/notifications/", DashboardInbox.as_view(), name="dashboard-notifications"),
     path("api/v1/notifications/<str:kind>/<int:pk>/read/", MarkDashboardNoticeRead.as_view(), name="read-dashboard-notification"),
     path("api/v1/pricing/", PricingList.as_view(), name="pricing"),
+    path("api/v1/billing/daraja/live/callback/<uuid:payment_id>/", daraja_sandbox_callback,
+         {"live": True}, name="daraja-live-callback"),
     path("api/v1/billing/daraja/sandbox/callback/<uuid:payment_id>/", daraja_sandbox_callback, name="daraja-sandbox-callback"),
+    path("api/v1/billing/me/stk/", SandboxCheckout.as_view()),
     path("api/v1/billing/me/mpesa-till/", MyTillCheckout.as_view(), name="my-mpesa-till"),
     path("api/v1/billing/me/preferences/", MyBillingPreferences.as_view(), name="my-billing-preferences"),
     path("api/v1/billing/me/receipts/", MyMembershipReceipts.as_view(), name="my-membership-receipts"),
-    path("api/v1/billing/me/receipts/<int:pk>/pdf/", MyMembershipReceiptPDF.as_view(), name="my-membership-receipt-pdf"),
+    path("api/v1/billing/me/receipts/<int:pk>/png/", MyMembershipReceiptImage.as_view(), name="my-membership-receipt-png"),
     path(
         "api/v1/massage-agencies/", MassageAgencyList.as_view(), name="massage-agencies"
     ),
@@ -122,6 +129,12 @@ urlpatterns = [
         MassageAgencyDetail.as_view(),
         name="agency-detail",
     ),
+    path("api/v1/agency-gallery/<uuid:pk>/", public_gallery_photo),
+    path("api/v1/agency-workspace/gallery/", GalleryUploads.as_view()),
+    path("api/v1/agency-workspace/gallery/<uuid:pk>/", GalleryFile.as_view()),
+    path("api/v1/agency-media/<uuid:pk>/", public_member_media, name="agency-media"),
+    path("api/v1/agency-workspace/<int:entry_id>/<str:collection>/", MemberUploads.as_view()),
+    path("api/v1/agency-workspace/<int:entry_id>/<str:collection>/<uuid:pk>/", MemberFile.as_view()),
     path(
         "api/v1/agency-workspace/", AgencyWorkspace.as_view(), name="agency-workspace"
     ),
@@ -166,7 +179,11 @@ urlpatterns = [
     ),
 ]
 if settings.DEBUG:
+    from apps.locations.local_preview import local_agency, preview_file
+
     urlpatterns += [
+        path("internal/local-agency/", local_agency),
+        path("api/v1/local-agency-media/<uuid:pk>/", preview_file),
         path("", include("config.owner_urls")),
         *staticfiles_urlpatterns(),
     ]

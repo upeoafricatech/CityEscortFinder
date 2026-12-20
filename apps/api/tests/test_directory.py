@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework.test import APIClient
 
-from apps.accounts.models import ListingOnboarding
+from apps.accounts.models import ListingOnboarding, PlatformSettings
 from apps.announcements.models import Announcement, ListingExpiryNotice
 from apps.locations.agency_workflows import change_capacity, roster_limit
 from apps.locations.directory_data import TOWNS
@@ -795,6 +795,10 @@ def test_pricing_publication_and_owner_access():
         "vvip",
         "agency-diamond",
     ]
+    diamond = MembershipPlan.objects.get(slug="agency-diamond")
+    assert list(diamond.rates.filter(country_id="KE").values_list(
+        "duration_days", "amount", "published"
+    )) == [(30, 9500, False)]
 
     plan.published = True
     plan.save(update_fields=["published"])
@@ -1215,7 +1219,8 @@ def test_profile_details_have_distinct_privacy_review_and_location_rules(eligibl
 def test_profile_photo_needs_approval_and_eligible_profile(
     eligible, settings, monkeypatch
 ):
-    settings.VIDEO_UPLOADS_ENABLED = True
+    settings.APP_ENV = "production"
+    settings.DEBUG = False
     profile = eligible["profile"]
     owner = APIClient(enforce_csrf_checks=True)
     owner.force_login(eligible["owner"])
@@ -1235,6 +1240,12 @@ def test_profile_photo_needs_approval_and_eligible_profile(
         }
 
     assert owner.post(endpoint, form(), format="multipart").status_code == 403
+    policy, _ = PlatformSettings.objects.update_or_create(pk=1, defaults={"individual_photos": False, "agency_photos": True})
+    assert owner.post(endpoint, form(), format="multipart", HTTP_X_CSRFTOKEN=csrf).status_code == 403
+    policy.individual_photos = True
+    policy.save()
+    draft = owner.get("/api/v1/profile/me/").json()
+    assert draft["photo_uploads_enabled"] and not draft["video_uploads_enabled"]
     created = owner.post(endpoint, form(), format="multipart", HTTP_X_CSRFTOKEN=csrf)
     assert created.status_code == 201
     photo = created.json()
@@ -1274,7 +1285,8 @@ def test_profile_photo_needs_approval_and_eligible_profile(
 
 @pytest.mark.django_db
 def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
-    settings.VIDEO_UPLOADS_ENABLED = True
+    settings.APP_ENV = "production"
+    settings.DEBUG = False
     public = APIClient()
     owner = APIClient(enforce_csrf_checks=True)
     owner.force_login(eligible["owner"])
@@ -1292,6 +1304,12 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
     assert owner.post(url, form(), format="multipart").status_code == 403
     csrf = owner.get("/api/v1/auth/session/").json()["csrf_token"]
     headers = {"HTTP_X_CSRFTOKEN": csrf}
+    policy, _ = PlatformSettings.objects.update_or_create(pk=1, defaults={"individual_videos": False, "agency_videos": True})
+    assert owner.post(url, form(), format="multipart", **headers).status_code == 403
+    policy.individual_videos = True
+    policy.save()
+    draft = owner.get("/api/v1/profile/me/").json()
+    assert draft["video_uploads_enabled"] and not draft["photo_uploads_enabled"]
     assert owner.post(url, form(), format="multipart", **headers).status_code == 400
     monkeypatch.setattr("apps.profiles.videos.validate_video", lambda raw: raw)
     profile = eligible["profile"]
@@ -1304,6 +1322,10 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
     created = owner.post(url, form(), format="multipart", **headers)
     assert created.status_code == 201
     video_id = created.json()["id"]
+    policy.individual_videos = False
+    policy.save()
+    assert owner.post(url, form(), format="multipart", **headers).status_code == 403
+    assert owner.get(url).json()[0]["id"] == video_id
     file_url = f"{public_url}{video_id}/file/"
     public_cards = "/api/v1/profiles/"
     assert created.json()["status"] == "pending"
@@ -1547,6 +1569,26 @@ def test_agency_onboarding_roster_and_paid_capacity(eligible):
         == 400
     )
     assert not MassageAgency.objects.filter(owner=agency_owner).exists()
+    plan = MembershipPlan.objects.create(
+        slug="agency-diamond", name="Agency Diamond", audience="organisation", published=True
+    )
+    for days in (7, 15, 30):
+        plan.rates.create(country=country, amount=9500, duration_days=days, published=True)
+    [diamond] = public.get("/api/v1/pricing/").json()
+    assert [(rate["duration_days"], rate["amount"]) for rate in diamond["rates"]] == [(30, "9500.00")]
+    selection = {"plan": plan.slug, "country": country.pk, "days": 30}
+    submit = {"agency_consent": True, "submit_agency": True}
+    assert member.put(onboarding_path, {**draft, **submit}, format="json").status_code == 400
+    assert member.put(onboarding_path, {
+        **draft, **submit, "selection": {**selection, "days": 7}
+    }, format="json").status_code == 400
+    saved = member.put(onboarding_path, {**draft, "step": 4, "selection": selection}, format="json")
+    assert saved.json()["selected_plan"] == selection
+    assert not MassageAgency.objects.filter(owner=agency_owner).exists()
+    assert member.put(onboarding_path, {"submit_agency": True}, format="json").status_code == 400
+    plan.rates.filter(duration_days=30).update(published=False)
+    assert member.put(onboarding_path, submit, format="json").status_code == 400
+    plan.rates.filter(duration_days=30).update(published=True)
     assert (
         member.put(
             onboarding_path,
@@ -1562,9 +1604,6 @@ def test_agency_onboarding_roster_and_paid_capacity(eligible):
     agency.approved = True
     agency.save(update_fields=["approved"])
     assert public.get(path).status_code == 404
-    plan = MembershipPlan.objects.create(
-        slug="fixture-agency", name="Agency fixture", audience="organisation"
-    )
     term = Subscription.objects.create(
         owner=agency_owner,
         country=country,

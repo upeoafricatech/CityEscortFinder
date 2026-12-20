@@ -432,9 +432,12 @@ test("dashboard billing shows receipts and saves checkout preferences", async ({
     if (route.request().method() === "PUT") preferences = route.request().postDataJSON();
     return route.fulfill({ json: preferences });
   });
+  await page.route("**/api/v1/billing/me/receipts/17/png/", (route) => route.fulfill({
+    contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
+  }));
   await page.route("**/api/v1/billing/me/receipts/?page=1", (route) => route.fulfill({ json: {
     next: null, previous: null, results: [{
-      id: 17, reference: "TEST-TILL-17", plan: "VIP", country: "Kenya", currency: "KES",
+      id: 17, payment_method: "M-Pesa Till", reference: "TEST-TILL-17", plan: "VIP", country: "Kenya", currency: "KES",
       amount: "1050.00", paid_at: "2026-12-07T09:00:00Z", term_days: 7, refunded_at: null,
     }],
   } }));
@@ -444,7 +447,8 @@ test("dashboard billing shows receipts and saves checkout preferences", async ({
   const receipts = page.getByRole("region", { name: "Receipts" });
   await receipts.getByText("VIP", { exact: true }).click();
   await expect(receipts.getByText("TEST-TILL-17")).toBeVisible();
-  await expect(receipts.getByRole("link", { name: "Download PDF" })).toHaveAttribute("href", "/api/v1/billing/me/receipts/17/pdf/");
+  await expect(receipts.getByRole("img", { name: /paid by M-Pesa Till/ })).toBeVisible();
+  await expect(receipts.getByRole("link", { name: "Download PNG" })).toHaveAttribute("href", "/api/v1/billing/me/receipts/17/png/");
   await page.getByLabel("Billing name").fill("Receipt fixture");
   await page.getByLabel("Receipt email").fill("receipt@example.test");
   await page.getByRole("button", { name: "Save preferences" }).click();
@@ -563,7 +567,7 @@ test("profile workspace submits the saved revision for review", async ({ page })
     id: "00000000-0000-4000-8000-000000000101", display_name: "Review fixture", introduction: "Original text.",
     city: city.id, area: null, gender: "", show_age: false, publication_consent: false, paused: true,
     age_verified_at: null, identity_verified_at: null, moderation_status: "draft", published: false,
-    active_membership: false, video_uploads_enabled: false,
+    active_membership: false, photo_uploads_enabled: false, video_uploads_enabled: false,
   };
   await page.route("**/api/v1/auth/session/", (route) => route.fulfill({
     json: { account: { email: "fixture@example.test", email_verified_at: "2026-11-29T09:00:00Z" }, csrf_token: "test" },
@@ -779,7 +783,7 @@ test("local pricing preview switches durations and keeps the agency plan monthly
   await expect(individual.getByText(/standard directory profile/)).toBeVisible();
   await durations.getByRole("button", { name: "30 days" }).click();
   await expect(individual.getByText("KES 1,500", { exact: true })).toBeVisible();
-  await expect(agency.getByText("KES 14,000", { exact: true })).toBeVisible();
+  await expect(agency.getByText("KES 9,500", { exact: true })).toBeVisible();
   await expect(agency.getByText("One business listing in the Agencies directory")).toBeVisible();
   expect((await individual.boundingBox())!.y).toBeLessThan((await agency.boundingBox())!.y);
   const regular = individual.getByRole("article").filter({ has: page.getByRole("heading", { name: "Regular", exact: true }) });
@@ -1156,7 +1160,7 @@ test("onboarding crops and automatically saves photos and videos", async ({ page
     if (route.request().method() === "PUT") publicationPatch = route.request().postDataJSON();
     return route.fulfill({
       json: {
-        video_uploads_enabled: true, age_verified_at: verified ? sessionTime : null, identity_verified_at: verified ? sessionTime : null,
+        photo_uploads_enabled: true, video_uploads_enabled: true, age_verified_at: verified ? sessionTime : null, identity_verified_at: verified ? sessionTime : null,
         meeting_preferences: [], services: [], publication_consent: true, paused: true, ...publicationPatch,
       },
     });
@@ -1200,11 +1204,10 @@ test("onboarding crops and automatically saves photos and videos", async ({ page
   const main = page.locator(".onboarding-media-field").filter({ has: page.getByRole("heading", { name: "Main profile photo" }) });
   const uploadIcon = main.locator(".onboarding-upload-action");
   await expect(uploadIcon).toBeVisible();
-  await uploadIcon.scrollIntoViewIfNeeded();
-  const iconBounds = (await uploadIcon.boundingBox())!;
+  await expect(main.getByRole("button", { name: "Choose main image" })).toBeEnabled();
   const [picker] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    page.mouse.click(iconBounds.x + iconBounds.width / 2, iconBounds.y + iconBounds.height / 2),
+    page.waitForEvent("filechooser", { timeout: 10000 }),
+    uploadIcon.click(),
   ]);
   await picker.setFiles(photo);
   await expect(page.getByRole("dialog", { name: "Crop main image" })).toBeVisible();
@@ -1284,6 +1287,10 @@ test("agency onboarding saves a private draft and requires verified email for re
   await expect(formAlert).toContainText("https://");
   await page.getByLabel("Agency website (optional)").fill("https://example.test");
   await next.click();
+  await expect(page.getByText("Step 6 of 7")).toBeVisible();
+  await page.getByRole("radio", { name: /Agency Diamond/ }).check();
+  await next.click();
+  await expect(page.getByText("Step 7 of 7")).toBeVisible();
   await page.getByRole("checkbox", { name: /agree to publish/ }).check();
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(formAlert).toHaveText("Confirm your email before submitting the agency.");

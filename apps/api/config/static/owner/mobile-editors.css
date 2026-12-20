@@ -1,0 +1,84 @@
+/* Shared editor chrome. Keep controls in normal flow above the mobile keyboard. */
+.owner-console #content .editor-cap {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:12px; padding:clamp(16px,2vw,28px); color:white; background:linear-gradient(115deg,#1e0021,#421458);
+  box-shadow:0 5px 14px #1e002111; margin:0 0 18px; border-radius:14px;
+  overflow-wrap:anywhere;
+}
+.owner-console #content .editor-cap small { color:#f5b82e; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+body.owner-console:is(.owner-finance,.finance-editor,.change-form) #content header.editor-cap h1 { font-size:clamp(20px,2vw,28px); color:white; font-weight:600; margin:4px 0; line-height:1.3; padding:0; }
+.owner-console #content .editor-cap span { color:#efdeff; font-size:13px; }
+.owner-console #content .editor-cap a { color:white; background:#ffffff16; padding:0 14px; min-height:44px; display:inline-flex; align-items:center; border-radius:8px; }
+.owner-console.change-form:not(.directory-form) #content {
+  --oc-save:#006f59; --oc-save-hover:#005544;
+  --oc-shadow:0 4px 14px #1e002109; overflow-wrap:anywhere;
+}
+.owner-console.change-form:not(.directory-form) #content form :is(fieldset.module,.announcement-editor section,.inline-group) {
+  background:var(--oc-card); min-width:0; box-sizing:border-box; border:1px solid var(--oc-line); border-radius:14px; box-shadow:var(--oc-shadow);
+}
+.owner-console.change-form #content form .inline-group fieldset.module { border:0; box-shadow:none; }
+.owner-console.change-form:not(.directory-form) #content form .owner-sheet-editor fieldset.module > h2,
+.owner-console.change-form #content .announcement-editor section > h2 {
+  display:flex; gap:9px; align-items:center; padding:14px 0; font-size:15px; font-weight:600;
+  border-bottom:1px solid var(--oc-line); color:var(--oc-ink); margin-bottom:10px;
+}
+.owner-console.change-form #content .owner-sheet-editor fieldset.module > h2::before,
+.owner-console.change-form #content .announcement-editor section > h2::before { content:""; width:4px; height:16px; background:#9851b0; border-radius:4px; }
+.owner-console.change-form #content form .owner-sheet-editor .form-row:has(.readonly) { padding-block:10px; border-bottom:1px solid var(--oc-line-soft); }
+.owner-console.change-form #content form .owner-sheet-editor .form-row:has(.readonly) .flex-container { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:10px; }
+.owner-console.change-form #content .subscription-editor-note:has(a + a) { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:-8px 0 6px; }
+.owner-console.change-form #content .subscription-editor-note a { display:inline-flex; align-items:center; min-height:44px; font-weight:600; }
+.owner-console #content .fin .billing-workspace { align-items:start; gap:16px; }
+.owner-console #content .fin :is(.billing-nav,.billing-sheet) { border-radius:14px; border:1px solid var(--line); padding:14px; box-shadow:0 4px 14px #1e002108; min-width:0; }
+.owner-console #content .fin .billing-nav h2 { display:none; }
+.owner-console #content .fin .billing-method { grid-template-columns:auto minmax(0,1fr) auto; padding:10px; gap:9px; border:1px solid var(--line); }
+.owner-console #content .fin .billing-method[aria-current] { background:#f3ebf8; border-color:#a26cb7; color:#421458; }
+.owner-console #content .fin .billing-method svg { display:block; width:19px; height:19px; }
+.owner-console #content .fin .billing-method .pill { white-space:nowrap; }
+.owner-console #content .fin .fin-icons { display:flex; align-items:center; min-height:44px; }
+.owner-console #content .fin .billing-sheet :is(input:not([type=checkbox]),textarea,select) { box-sizing:border-box; max-width:100%; }
+.owner-console #content .fin .billing-toggle { min-height:44px; }
+.owner-console #content .fin .billing-sheet button { min-height:44px; }
+@container finance (max-width:700px) {
+  .owner-console #content .fin .billing-nav { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:10px; }
+  .owner-console #content .fin .billing-method { grid-template-columns:minmax(0,1fr) auto; gap:5px; padding:9px; }
+  .owner-console #content .fin .billing-method svg { grid-row:1; }
+  .owner-console #content .fin .billing-method > span:first-of-type { grid-column:1/-1; grid-row:2; }
+  .owner-console #content .fin .billing-method .pill { grid-row:1; grid-column:2; }
+  .owner-console #content .fin .fin-icons { grid-column:auto; font-size:12px; }
+  .owner-console #content .fin .billing-sheet button[type=submit] { width:100%; }
+  .owner-console #content .fin .billing-heading { flex-wrap:wrap; gap:6px; }
+}
+@media(max-width:900px) {
+  .owner-console #content :is(input:not([type=checkbox],[type=radio],[type=hidden],[type=submit]),textarea,select):not(.select2-search__field) { font-size:16px; max-width:100%; box-sizing:border-box; min-height:44px; }
+  .owner-console.change-form #content form :is(.owner-sheet-editor,.announcement-editor) { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .owner-console.change-form #content form .owner-sheet-editor fieldset.module { margin-bottom:0; }
+  .owner-console.change-form #content form .submit-row { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+  .owner-console.change-form #content form .submit-row :is(button,a,input) { min-height:44px; }
+  .owner-console #content #membershipplan_form .owner-sheet-editor .form-multiline { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+  .owner-console #content #membershipplan_form .form-multiline > div { margin:0; min-width:0; }
+  .owner-console #content #rates-group :is(table,tbody) { display:block; min-width:0; width:100%; }
+  .owner-console #content #rates-group thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .owner-console #content #rates-group tr.form-row:not(.empty-form) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:14px; border-bottom:1px solid var(--oc-line); }
+  .owner-console #content #rates-group tr.form-row td:not(.original) { display:block; box-sizing:border-box; width:auto; min-width:0; padding:0; text-align:left; border:0; white-space:normal; }
+  .owner-console #content #rates-group tr.form-row td:is(.original,.field-country,.field-amount) { grid-column:1/-1; }
+  .owner-console #content #rates-group td::before { display:block; color:var(--oc-label); font-size:12px; font-weight:600; margin-bottom:5px; }
+  .owner-console #content #rates-group td.field-country::before { content:"Market"; }
+  .owner-console #content #rates-group td.field-duration_days::before { content:"Days"; }
+  .owner-console #content #rates-group td.field-amount::before { content:"Amount"; }
+  .owner-console #content #rates-group td.field-published::before { content:"Include rate"; }
+  .owner-console #content #rates-group td.field-archived::before { content:"In trash"; }
+  .owner-console #content #rates-group .inline-deletelink { display:inline-flex; min-height:44px; width:auto; padding:0 12px; align-items:center; text-indent:0; background-image:none; color:var(--oc-danger); }
+  .owner-console #content #rates-group td:has(.inline-deletelink) { grid-column:1/-1; }
+  .owner-console #content #rates-group td input[type=checkbox] { width:20px; height:20px; margin:6px; }
+  .owner-console #content #rates-group td.delete:has(input)::before { content:"Remove"; }
+  .owner-console #content #rates-group td :is(input:not([type=checkbox]),select) { width:100%; min-width:0; }
+}
+.owner-console #content :is(.submit-row,.billing-workspace,.editor-cap) :is(a,button,input[type=submit]):active { filter:brightness(.85); }
+
+.owner-console.model-subscription #content form .owner-sheet-editor .readonly time small { display:block; color:var(--oc-label); }
+@media(max-width:900px) {
+  .owner-console.model-subscription #content form .owner-sheet-editor .form-row .form-multiline { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+  .owner-console.model-subscription #content form .owner-sheet-editor .form-multiline > div { width:100%; margin:0; min-width:0; }
+  .owner-console.model-subscription #content form .owner-sheet-editor .form-row:has(.readonly) .flex-container:not(.form-multiline) { grid-template-columns:minmax(0,1fr) minmax(0,2fr); }
+}

@@ -4,9 +4,13 @@
     <h2>Publication</h2>
     <dl>
       <div><dt>Account</dt><dd>{{ agency.owner.email|default:"Staff-managed" }}</dd></div>
+      <div><dt>Membership</dt><dd>{% if agency.membership_end %}Active · {{ agency.membership_end|timeuntil }} left · ends {{ agency.membership_end|date:"j M Y, H:i T" }}{% else %}No active term{% endif %}</dd></div>
       <div><dt>Consent</dt><dd>{{ agency.publication_consent|yesno:"Given,Missing" }}</dd></div>
       <div><dt>Review</dt><dd>{{ agency.approved|yesno:"Approved,Awaiting review" }}</dd></div>
     </dl>
+    {% if agency.opening_hours %}<p>{{ agency.opening_hours|linebreaksbr }}</p>{% endif %}
+    {% if agency.amenities %}<p>{{ agency.amenities|join:", " }}</p>{% endif %}
+    {% if agency.show_calls or agency.show_whatsapp %}<p>Public contact · {% if agency.show_calls %}Calls{% endif %} {% if agency.show_whatsapp %}WhatsApp{% endif %}</p>{% endif %}
     {% if agency.description %}<p>{{ agency.description }}</p>{% endif %}
     {% if actions.edit_url %}
       {% if agency.approved or agency.publication_consent %}
@@ -18,6 +22,15 @@
           {% endif %}
         </form>
       {% endif %}
+      {% if user.is_superuser and agency.instructions_requested_at %}
+        <form method="post" action="{{ manage_url }}">{% csrf_token %}
+          <p>Payment instructions requested {{ agency.instructions_requested_at }}. Contact the account email above.</p>
+          <button class="agency-button" name="action" value="instructions_sent">Mark instructions sent</button>
+        </form>
+      {% endif %}
+      {% for pending in agency.pending_payments %}
+        <p>Verify {{ pending.plan_name }} · KES {{ pending.amount }} · {{ pending.reference }} · {{ pending.submitted_at }}</p>
+      {% endfor %}
       {% if user.is_superuser and agency.owner_id and agency_payment_rates %}
         <details class="agency-capacity">
           <summary>Record verified membership payment</summary>
@@ -31,8 +44,9 @@
               {% endfor %}
             </select></label>
             <label>Verified amount<input type="number" min=".01" step=".01" name="amount" required></label>
+            {% include "admin/receipt_method.html" with prefix="" only %}
             <label>Payment reference<input name="reference" maxlength="120" required></label>
-            <label>Payment time (UTC)<input type="datetime-local" name="paid_at" required></label>
+            <label>Payment time (EAT)<input type="datetime-local" name="paid_at" required></label>
             <button class="agency-button agency-approve" name="action" value="membership">Record payment</button>
           </form>
         </details>
@@ -41,10 +55,49 @@
   </section>
 
   <section aria-label="{{ agency.name }} roster">
-    <h2>Roster <span>{{ agency.current_roster|length }} / {{ limit }}</span></h2>
+    <h2>Roster <span>{{ agency.occupied }} / {{ limit }}{% if agency.preview_count %} · {{ agency.preview_count }} local previews{% endif %}</span></h2>
     <ul class="agency-roster">
       {% for entry in agency.current_roster %}
-        <li><span>{{ entry.profile.display_name }}</span><small>{{ entry.get_status_display }}</small></li>
+        <li>
+          {% if entry.preview_position != None %}
+            <div><strong>{{ entry.display_name }}</strong> · Local preview
+              <p>{{ entry.details.gender|capfirst }} · {{ entry.details.declared_age }} · Revision {{ entry.revision }}</p>
+              <p>{{ entry.introduction }}</p>
+              {% if user.is_superuser and actions.edit_url %}
+                {% include "admin/agency_media_review.html" %}
+              {% endif %}
+            </div>
+          {% elif entry.profile_id %}
+            <span>{{ entry.profile.display_name }}</span><small>{{ entry.get_status_display }}</small>
+          {% else %}
+            <div>
+              <strong>{{ entry.display_name }}</strong> · {{ entry.get_status_display }}
+              {% if user.is_superuser and actions.edit_url %}
+                <p>{{ entry.introduction }}</p>
+                {% with d=entry.details %}
+                  {% if d.gender %}<p>Gender · {{ d.gender }}</p>{% endif %}
+                  {% if d.declared_age %}<p>Declared age · {{ d.declared_age }} ({{ d.show_age|yesno:"public,private" }})</p>{% endif %}
+                  {% if d.languages %}<p>Languages · {{ d.languages|join:", " }}</p>{% endif %}
+                  {% if d.interests %}<p>Interests · {{ d.interests|join:", " }}</p>{% endif %}
+                  {% if d.availability %}<p>Availability · {{ d.availability|join:", " }}</p>{% endif %}
+                  {% if d.meeting_preferences %}<p>Meetings · {{ d.meeting_preferences|join:", " }}</p>{% endif %}
+                {% endwith %}
+                {% if entry.services.all %}<p>Services · {% for service in entry.services.all %}{{ service.name }}{% if not service.active %} (hidden){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+                <p>{{ entry.get_contact_source_display }} · {{ entry.contact_phone }}</p>
+                <form method="post" action="{{ manage_url }}" class="agency-person-review">{% csrf_token %}
+                  <input type="hidden" name="entry_id" value="{{ entry.pk }}">
+                  <input type="hidden" name="revision" value="{{ entry.revision }}">
+                  <label><input type="checkbox" name="adult" {% if entry.age_verified %}checked{% endif %}> Adult age verified</label>
+                  <label><input type="checkbox" name="identity" {% if entry.identity_verified %}checked{% endif %}> Identity verified</label>
+                  <label><input type="checkbox" name="consent" {% if entry.consent_verified %}checked{% endif %}> Listing and contact consent verified</label>
+                  <label><input type="checkbox" name="approve" {% if entry.status == "active" %}checked{% endif %}> Approve for public roster</label>
+                  <button class="agency-button" name="action" value="review_roster">Save review</button>
+                </form>
+                {% include "admin/agency_media_review.html" %}
+              {% endif %}
+            </div>
+          {% endif %}
+        </li>
       {% empty %}
         <li>No roster entries.</li>
       {% endfor %}
@@ -59,8 +112,8 @@
             <form action="{{ manage_url }}" method="post" class="agency-quote-form">{% csrf_token %}
               <input type="hidden" name="request_id" value="{{ capacity.pk }}">
               {% if capacity.status == "requested" %}
-                <label>Agreed price ({{ agency.city.region.country.currency }})<input type="number" min=".01" max="9999999999.99" step=".01" name="amount" required></label>
-                <button class="agency-button" name="action" value="quote">Save quote</button>
+                <label>Extra charge ({{ agency.city.region.country.currency }})<input type="number" min=".01" max="9999999999.99" step=".01" name="amount" required></label>
+                <button class="agency-button" name="action" value="quote">Send quote</button>
               {% elif capacity.status == "accepted" %}
                 <label>Verified amount<input type="number" min=".01" max="9999999999.99" step=".01" name="amount" required></label>
                 <label>Currency<input name="currency" maxlength="3" value="{{ capacity.currency }}" required></label>

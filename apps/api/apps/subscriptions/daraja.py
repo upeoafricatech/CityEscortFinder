@@ -9,15 +9,22 @@ from zoneinfo import ZoneInfo
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.roles import is_member_account
+from apps.locations.models import MassageAgency
 from apps.profiles.models import Profile
 
 from .manual_payment import record_membership_receipt
-from .models import DarajaSandboxConfiguration, DarajaSandboxPayment
+from .models import (
+    DarajaSandboxConfiguration,
+    DarajaSandboxPayment,
+    OfflinePaymentSubmission,
+    PaymentNotice,
+    Subscription,
+)
 
 SANDBOX_URL = "https://sandbox.safaricom.co.ke"
 CHECK_INTERVAL = timedelta(seconds=30)
@@ -33,6 +40,20 @@ def sandbox_enabled():
     return settings.PAYMENT_SANDBOX_MODE and settings.APP_ENV != "production"
 
 
+def live_enabled():
+    return settings.APP_ENV == "production" and settings.DARAJA_LIVE_ENABLED and not settings.PAYMENT_SANDBOX_MODE
+
+
+def configured_provider():
+    if live_enabled():
+        config = settings.DARAJA_LIVE
+        if (all(config.values()) and config["shortcode"].isascii() and config["shortcode"].isdigit()
+                and 5 <= len(config["shortcode"]) <= 12 and callback_origin()):
+            return LiveDaraja(config)
+        return None
+    return configured_sandbox() if sandbox_enabled() else None
+
+
 def encryption():
     if not sandbox_enabled() or not settings.DARAJA_SANDBOX_KEY:
         return None
@@ -43,9 +64,10 @@ def encryption():
 
 
 def callback_origin():
-    if not sandbox_enabled():
+    if not (sandbox_enabled() or live_enabled()):
         return ""
-    origin = settings.DARAJA_SANDBOX_CALLBACK_ORIGIN.rstrip("/")
+    origin = (settings.DARAJA_LIVE_CALLBACK_ORIGIN if live_enabled()
+              else settings.DARAJA_SANDBOX_CALLBACK_ORIGIN).rstrip("/")
     try:
         parsed = urlsplit(origin)
         if (
@@ -65,13 +87,17 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def call_sandbox(path, headers, payload=None):
+    return _call(SANDBOX_URL, path, headers, payload)
+
+
+def _call(origin, path, headers, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
-    request = Request(SANDBOX_URL + path, data=data, headers=headers)
+    request = Request(origin + path, data=data, headers=headers)
     try:
         with build_opener(NoRedirect()).open(request, timeout=8) as response:
             result = json.loads(response.read(65536))
     except (OSError, URLError, ValueError) as error:
-        raise DarajaError("Safaricom sandbox could not verify the request. Check the sandbox settings or try again.") from error
+        raise DarajaError("Safaricom could not verify the request. Check payment status before trying again.") from error
     if not isinstance(result, dict):
         raise DarajaError("Safaricom returned an unexpected response.")
     return result
@@ -82,35 +108,45 @@ class DarajaSandbox:
         self.credentials = credentials
         self.shortcode = credentials["shortcode"]
 
+    def transport(self, path, headers, payload=None):
+        return call_sandbox(path, headers, payload)
+
     def token(self):
         credentials = self.credentials
         basic = base64.b64encode(f"{credentials['consumer_key']}:{credentials['consumer_secret']}".encode()).decode()
-        result = call_sandbox("/oauth/v1/generate?grant_type=client_credentials", {"Authorization": f"Basic {basic}"})
+        result = self.transport("/oauth/v1/generate?grant_type=client_credentials", {"Authorization": f"Basic {basic}"})
         token = result.get("access_token")
         if not isinstance(token, str) or not token or not token.isascii() or any(char.isspace() for char in token):
-            raise DarajaError("Safaricom did not return a valid sandbox access token.")
+            raise DarajaError("Safaricom did not return a valid access token.")
         return token
 
     def request(self, path, payload):
         stamp = timezone.now().astimezone(ZoneInfo("Africa/Nairobi")).strftime("%Y%m%d%H%M%S")
         password = base64.b64encode(f"{self.shortcode}{self.credentials['passkey']}{stamp}".encode()).decode()
-        return call_sandbox(
+        return self.transport(
             path,
             {"Authorization": f"Bearer {self.token()}", "Content-Type": "application/json"},
             {"BusinessShortCode": self.shortcode, "Password": password, "Timestamp": stamp, **payload},
         )
 
     def push(self, payment, phone):
-        callback = reverse("daraja-sandbox-callback", args=[payment.pk], urlconf="config.urls")
+        callback = reverse("daraja-sandbox-callback" if payment.is_sandbox else "daraja-live-callback", args=[payment.pk], urlconf="config.urls")
         return self.request("/mpesa/stkpush/v1/processrequest", {
             "TransactionType": "CustomerPayBillOnline", "Amount": int(payment.amount),
             "PartyA": phone, "PartyB": self.shortcode, "PhoneNumber": phone,
             "CallBackURL": callback_origin() + callback,
-            "AccountReference": payment.pk.hex[:12], "TransactionDesc": "Test renewal",
+            "AccountReference": payment.pk.hex[:12], "TransactionDesc": "Test renewal" if payment.is_sandbox else "Membership",
         })
 
     def query(self, payment):
         return self.request("/mpesa/stkpushquery/v1/query", {"CheckoutRequestID": payment.checkout_id})
+
+
+class LiveDaraja(DarajaSandbox):
+    def transport(self, path, headers, payload=None):
+        if not live_enabled():
+            raise DarajaError("Live M-Pesa collection is disabled.")
+        return _call("https://api.safaricom.co.ke", path, headers, payload)
 
 
 def configured_sandbox():
@@ -126,38 +162,76 @@ def configured_sandbox():
         return None
 
 
-def start_payment(sandbox, member, rate, phone):
+def start_payment(sandbox, member, rate, phone, *, expected_amount=None):
     amount = rate.price_at(timezone.now())
-    if not (sandbox_enabled() and callback_origin() and member and is_member_account(member)
-            and member.email.endswith("@example.test") and rate.country_id == "KE"
+    if expected_amount is not None and amount != expected_amount:
+        raise DarajaError("The price changed. Refresh checkout before paying.")
+    test = sandbox_enabled()
+    if not (callback_origin() and member and is_member_account(member)
+            and ((test and member.email.endswith("@example.test") and not isinstance(sandbox, LiveDaraja))
+                 or (live_enabled() and isinstance(sandbox, LiveDaraja) and not member.email.endswith("@example.test"))) and rate.country_id == "KE"
             and amount > 0 and amount == int(amount)):
-        raise DarajaError("Use a Kenya test member, a whole-shilling rate, and a configured sandbox callback.")
-    payment, created = DarajaSandboxPayment.objects.get_or_create(
-        owner=member, status__in=(DarajaSandboxPayment.Status.STARTING, DarajaSandboxPayment.Status.PENDING),
-        defaults={"plan": rate.plan, "plan_name": rate.plan.name, "amount": amount, "term_days": rate.duration_days},
-    )
+        raise DarajaError("Check the member, Kenya rate and M-Pesa configuration.")
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().get(pk=member.pk)
+        if DarajaSandboxPayment.objects.filter(owner=member, status="review", is_sandbox=test).exists():
+            raise DarajaError("An earlier payment needs review. Please contact support before paying again.")
+        if OfflinePaymentSubmission.with_receipt_status().filter(
+            owner=member, rate=rate, rejected_at__isnull=True, confirmed=False,
+        ).exists():
+            raise DarajaError("A payment for this plan is awaiting verification.")
+        payment, created = DarajaSandboxPayment.objects.get_or_create(
+            owner=member, status__in=(DarajaSandboxPayment.Status.STARTING, DarajaSandboxPayment.Status.PENDING),
+            defaults={"is_sandbox": test, "shortcode": str(sandbox.shortcode) if isinstance(sandbox.shortcode, str) else "",
+                      "plan": rate.plan, "plan_name": rate.plan.name, "amount": amount, "term_days": rate.duration_days},
+        )
     if not created:
-        raise DarajaError("This test member already has a payment awaiting confirmation.")
+        raise DarajaError("This member already has a payment awaiting confirmation.")
     try:
         result = sandbox.push(payment, phone)
         checkout, merchant = result.get("CheckoutRequestID"), result.get("MerchantRequestID")
         if (str(result.get("ResponseCode")) != "0"
                 or not isinstance(checkout, str) or not 1 <= len(checkout) <= 100
                 or not isinstance(merchant, str) or not 1 <= len(merchant) <= 100):
-            raise DarajaError("Safaricom did not accept the sandbox payment request.")
+            raise DarajaError("Safaricom did not accept the payment request.")
     except DarajaError:
-        payment.status = DarajaSandboxPayment.Status.REVIEW
-        payment.save(update_fields=["status"])
+        finish_attempt(payment, "review", expected="starting")
         raise
     payment.checkout_id = checkout
     payment.merchant_request_id = merchant
     payment.status = DarajaSandboxPayment.Status.PENDING
     payment.next_check_at = timezone.now() + CHECK_INTERVAL
-    payment.save(update_fields=["checkout_id", "merchant_request_id", "status", "next_check_at"])
+    try:
+        with transaction.atomic():
+            payment.save(update_fields=["checkout_id", "merchant_request_id", "status", "next_check_at"])
+    except IntegrityError as error:
+        finish_attempt(payment, "review", expected="starting")
+        raise DarajaError("Payment needs review. Contact support before trying again.") from error
     return payment
 
 
-def reconcile_payment(payment, sandbox):
+@transaction.atomic
+def finish_attempt(payment, status, expected="pending"):
+    if DarajaSandboxPayment.objects.filter(pk=payment.pk, status=expected).update(status=status, next_check_at=None):
+        failed = status == "failed"
+        PaymentNotice.objects.get_or_create(
+            event=f"stk-{payment.pk}-{status}", owner_id=payment.owner_id,
+            defaults={
+                "title": ("Sandbox · " if payment.is_sandbox else "") + (
+                    "M-Pesa payment unsuccessful" if failed else "M-Pesa payment needs review"),
+                "message": f"{payment.plan_name} · KES {payment.amount:,.2f}. " + (
+                    "The prompt was cancelled or declined. You can try again."
+                    if failed else "We could not confirm the payment. Contact support before paying again."),
+            },
+        )
+
+
+def reconcile_payment(payment, sandbox, *, recheck=False):
+    if payment.status != ("review" if recheck else "pending"):
+        return
+    if (payment.is_sandbox != sandbox_enabled() or not (sandbox_enabled() or live_enabled())
+            or (payment.shortcode and payment.shortcode != sandbox.shortcode)):
+        return
     result = sandbox.query(payment)
     if (
         str(result.get("ResponseCode")) != "0"
@@ -167,35 +241,43 @@ def reconcile_payment(payment, sandbox):
         return
     code = str(result.get("ResultCode"))
     if code == "0":
-        settle_payment(payment)
+        settle_payment(payment, recheck=recheck)
     elif code in DECLINED_CODES:
-        DarajaSandboxPayment.objects.filter(pk=payment.pk, status=DarajaSandboxPayment.Status.PENDING).update(
-            status=DarajaSandboxPayment.Status.FAILED, next_check_at=None
-        )
+        finish_attempt(payment, "failed", expected=payment.status)
 
 
 @transaction.atomic
-def settle_payment(payment):
-    if not sandbox_enabled():
+def settle_payment(payment, *, recheck=False):
+    if not (live_enabled() or sandbox_enabled()) or payment.is_sandbox != sandbox_enabled():
         return
     user = get_user_model().objects.select_for_update().filter(pk=payment.owner_id).first()
     payment = DarajaSandboxPayment.objects.select_for_update().filter(pk=payment.pk).first()
-    if not payment or payment.status != DarajaSandboxPayment.Status.PENDING:
+    if not payment or payment.status != ("review" if recheck else "pending") or payment.receipt_id:
         return
     profile = Profile.objects.available().select_for_update(of=("self",)).filter(
         owner=user, city__region__country_id="KE",
     ).exclude(moderation_status=Profile.Moderation.RESTRICTED).first()
-    if not (user and is_member_account(user) and user.email.endswith("@example.test") and profile and payment.plan_id):
-        payment.status = DarajaSandboxPayment.Status.REVIEW
-        payment.save(update_fields=["status"])
+    agency = payment.plan_id and payment.plan.audience == "organisation"
+    studio = MassageAgency.objects.select_for_update(of=("self",)).filter(
+        owner=user, city__region__country_id="KE"
+    ).first() if agency else None
+    if not (user and is_member_account(user) and user.email.endswith("@example.test") == payment.is_sandbox
+            and (studio if agency else profile) and payment.plan_id):
+        finish_attempt(payment, "review")
         return
     now = timezone.now()
+    start = None
+    if agency:
+        start = Subscription.objects.filter(owner=user, plan__audience="organisation", country_id="KE",
+            status="active", ends_at__gt=now).order_by("-ends_at").values_list("ends_at", flat=True).first() or now
     payment.receipt = record_membership_receipt(
+        method="M-Pesa Express (test)" if payment.is_sandbox else "M-Pesa Express",
+        starts_at=start,
         owner_id=user.pk, country_id="KE", plan_id=payment.plan_id, term_days=payment.term_days,
-        amount=payment.amount, reference=f"DARAJA-SBX-{payment.checkout_id}", now=now, paid_at=now,
-        credit_until=profile.publication_override_ends_at if profile.has_publication_override(now) else None,
+        amount=payment.amount, reference=("DARAJA-SBX-" if payment.is_sandbox else "DARAJA-") + payment.checkout_id, now=now, paid_at=now,
+        credit_until=profile.publication_override_ends_at if not agency and profile.has_publication_override(now) else None,
     )
-    if profile.publication_payment_override:
+    if not agency and profile.publication_payment_override:
         profile.publication_payment_override = False
         profile.publication_override_ends_at = None
         profile.save(update_fields=["publication_payment_override", "publication_override_ends_at", "updated_at"])

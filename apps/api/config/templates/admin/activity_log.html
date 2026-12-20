@@ -5,20 +5,25 @@
 {% block breadcrumbs %}<nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › Activity logs</div></nav>{% endblock %}
 {% block content %}
 <div class="activity-sheet">
-  <form method="get" class="activity-search" aria-label="Search activity logs">
-    <div class="activity-query">
-      <label for="{{ form.q.id_for_label }}">Find activity</label>
-      <div>{{ form.q }}<button type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg> Search</button></div>
-    </div>
-    <div class="activity-filters">
-      <label>Event{{ form.action }}</label><label>Actor{{ form.source }}</label>
-      <label>From (UTC){{ form.start }}</label><label>Through (UTC){{ form.end }}</label>
-    </div>
-    {% if form.errors %}<div class="activity-error" role="alert">{{ form.errors }}</div>{% endif %}
-  </form>
+  {% if form.errors %}<div class="activity-error" role="alert">{{ form.errors }}</div>{% endif %}
   <header class="activity-caption"><h2>Event history</h2>{% if filtered %}<a href="{% url 'admin:activity-log' %}">Clear filters</a>{% endif %}</header>
   <div class="activity-scroll" tabindex="0" role="region" aria-label="Activity history">
-    <table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Actor</th><th scope="col">Event</th><th scope="col">Record or operation</th><th scope="col">Details</th></tr></thead>
+    <table><thead class="console-columns"><tr>
+      <th><button type="button" class="column-trigger{% if form.start.value or form.end.value %} applied{% endif %}" popovertarget="when">Time · EAT</button>
+        <form popover id="when" class="console-menu" method="get">
+          {% for field in form %}{% if field.name != "start" and field.name != "end" %}{{ field.as_hidden }}{% endif %}{% endfor %}
+          <label>From · EAT{{ form.start }}</label><label>Through · EAT{{ form.end }}</label>
+          <button>Apply dates</button><a href="{% querystring start=None end=None before=None after=None %}">Clear dates</a>
+        </form>
+      </th>
+      <th><button type="button" class="column-trigger{% if form.source.value %} applied{% endif %}" popovertarget="actor">Actor</button>
+        <div popover id="actor" class="console-menu">{% for value,label in form.source.field.choices %}<a href="{% querystring source=value before=None after=None %}" {% if form.source.value == value %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div>
+      </th>
+      <th><button type="button" class="column-trigger{% if form.action.value %} applied{% endif %}" popovertarget="event">Event</button>
+        <div popover id="event" class="console-menu">{% for value,label in form.action.field.choices %}<a href="{% querystring action=value before=None after=None %}" {% if form.action.value == value %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</div>
+      </th>
+      <th>{% include "admin/column_search.html" with label="Record or operation" key="activity" %}</th><th>Details</th>
+    </tr></thead>
     <tbody>{% for event in events %}<tr>
       <td><time datetime="{{ event.occurred_at|date:'c' }}"><strong>{{ event.occurred_at|date:"H:i:s" }}</strong><small>{{ event.occurred_at|date:"j M Y" }}</small></time></td>
       <td><strong>{{ event.actor }}</strong>{% if event.actor_key %}<small>{{ event.source_label }}</small>{% endif %}</td>

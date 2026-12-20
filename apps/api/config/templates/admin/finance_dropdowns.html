@@ -1,0 +1,75 @@
+<form popover id="listing-search" class="column-menu" method="get">
+  {% for key, value in request.GET.items %}{% if key != "q" and key != "o" and key != "page" and key != "p" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+  <label>Search by name, email{% if tab != "unpaid" %} or reference{% endif %}<input autofocus type="search" name="q" maxlength="100" value="{{ q }}"></label>
+  {% if cl %}<label>Sort records<select name="o">
+    <option value="">Newest first</option>
+    {% if tab == "subscriptions" %}
+      <option value="8" {% if request.GET.o == "8" %}selected{% endif %}>Amount ↑</option>
+      <option value="-8" {% if request.GET.o == "-8" %}selected{% endif %}>Amount ↓</option>
+    {% endif %}
+    {% for key,label in sorts %}
+      <option value="{{ key }}" {% if request.GET.o == key %}selected{% endif %}>{{ label }} ↑</option>
+      <option value="-{{ key }}" {% if request.GET.o == "-"|add:key %}selected{% endif %}>{{ label }} ↓</option>
+    {% endfor %}
+  </select></label>{% endif %}
+  <button>Search</button><a href="{% querystring q=None page=None p=None %}">Clear search</a>
+</form>
+{% if cl %}
+  <div popover id="amounts" class="column-menu">
+    <a href="{% querystring o='-'|add:amount_order p=None %}">Highest first</a>
+    <a href="{% querystring o=amount_order p=None %}">Lowest first</a>
+    <a href="{% querystring o=None p=None %}">Default order</a>
+  </div>
+{% else %}
+<form popover id="dates" class="column-menu" method="get">
+  {% for key, value in request.GET.items %}{% if key != "start" and key != "end" and key != "page" and key != "p" %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+  <a href="{% querystring order=None page=None p=None %}">Newest first</a>
+  <a href="{% querystring order='oldest' page=None p=None %}">Oldest first</a>
+  <label>From · EAT<input type="date" name="start" value="{{ request.GET.start }}"></label>
+  <label>Through · EAT<input type="date" name="end" value="{{ request.GET.end }}"></label>
+  <button>Apply dates</button><a href="{% querystring start=None end=None page=None p=None %}">Clear dates</a>
+</form>
+{% endif %}
+<div popover id="types" class="column-menu">
+  <a href="{% querystring audience=None page=None p=None %}" {% if not request.GET.audience %}aria-current="true"{% endif %}>All accounts</a>
+  <a href="{% querystring audience='individual' page=None p=None %}" {% if request.GET.audience == 'individual' %}aria-current="true"{% endif %}>Individuals</a>
+  <a href="{% querystring audience='organisation' page=None p=None %}" {% if request.GET.audience == 'organisation' %}aria-current="true"{% endif %}>Agencies</a>
+</div>
+<div popover id="plans" class="column-menu">
+  <a href="{% querystring tier=None page=None p=None %}" {% if not request.GET.tier %}aria-current="true"{% endif %}>All plans</a>
+  {% for plan in tiers %}
+    <a href="{% querystring tier=plan.slug page=None p=None %}" {% if request.GET.tier == plan.slug %}aria-current="true"{% endif %}>{% include "admin/finance_tier.html" with label=plan.name %}</a>
+  {% endfor %}
+</div>
+{% if tab == "payments" %}
+<div popover id="methods" class="column-menu">
+  <a href="{% querystring channel=None page=None p=None %}" {% if not request.GET.channel %}aria-current="true"{% endif %}>All methods</a>
+  <a href="{% querystring channel='paybill' page=None p=None %}" {% if request.GET.channel == 'paybill' %}aria-current="true"{% endif %}>PayBill</a>
+  <a href="{% querystring channel='till' page=None p=None %}" {% if request.GET.channel == 'till' %}aria-current="true"{% endif %}>Till</a>
+  <a href="{% querystring channel='offline' page=None p=None %}" {% if request.GET.channel == 'offline' %}aria-current="true"{% endif %}>Offline</a>
+</div>
+{% endif %}
+{% if not cl and tab != "unpaid" %}
+<div popover id="amounts" class="column-menu">
+  <a href="{% querystring order='highest' page=None p=None %}" {% if request.GET.order == 'highest' %}aria-current="true"{% endif %}>Highest first</a>
+  <a href="{% querystring order='lowest' page=None p=None %}" {% if request.GET.order == 'lowest' %}aria-current="true"{% endif %}>Lowest first</a>
+  <a href="{% querystring order=None page=None p=None %}" {% if not request.GET.order %}aria-current="true"{% endif %}>Default order</a>
+</div>
+{% endif %}
+<div popover id="statuses" class="column-menu">
+  <a href="{% querystring state=None page=None p=None %}" {% if not request.GET.state %}aria-current="true"{% endif %}>All statuses</a>
+  {% if cl %}
+    {% for key,label in states %}<a href="{% querystring state=key p=None %}" {% if request.GET.state == key %}aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  {% elif tab == "unpaid" %}
+  <a href="{% querystring state='ready' page=None p=None %}" {% if request.GET.state == 'ready' %}aria-current="true"{% endif %}>Can remind</a>
+  <a href="{% querystring state='recent' page=None p=None %}" {% if request.GET.state == 'recent' %}aria-current="true"{% endif %}>Recently sent</a>
+  {% else %}
+  <a href="{% querystring state='pending' page=None p=None %}" {% if request.GET.state == 'pending' %}aria-current="true"{% endif %}>Pending</a>
+  <a href="{% querystring state='confirmed' page=None p=None %}" {% if request.GET.state == 'confirmed' %}aria-current="true"{% endif %}>Confirmed</a>
+  {% if tab == "stk" %}
+  <a href="{% querystring state='review' page=None p=None %}" {% if request.GET.state == 'review' %}aria-current="true"{% endif %}>Needs review</a>
+  <a href="{% querystring state='failed' page=None p=None %}" {% if request.GET.state == 'failed' %}aria-current="true"{% endif %}>Failed</a>
+  {% else %}
+  <a href="{% querystring state='rejected' page=None p=None %}" {% if request.GET.state == 'rejected' %}aria-current="true"{% endif %}>Rejected</a>
+  {% endif %}{% endif %}
+</div>

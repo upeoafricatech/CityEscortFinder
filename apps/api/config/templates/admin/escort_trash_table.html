@@ -2,7 +2,14 @@
   <h2 id="trash-{{ kind }}-title">{{ label }}</h2>
   <div class="escort-trash-table">
     <table>
-      <thead><tr><th scope="col">Name</th><th scope="col">Permanently deleted after</th><th scope="col">Actions</th></tr></thead>
+      <thead class="console-columns"><tr>
+        <th>{% include "admin/column_search.html" with label="Name" key=kind %}</th>
+        <th><button class="column-trigger{% if request.GET.expiry %} applied{% endif %}" type="button" popovertarget="purge-{{ kind }}">Deletion · EAT</button>
+          <div popover id="purge-{{ kind }}" class="console-menu">
+            <a href="{% querystring expiry='soon' profiles=None accounts=None %}">Soonest first</a>
+            <a href="{% querystring expiry=None profiles=None accounts=None %}">Latest first</a>
+          </div>
+        </th><th>Actions</th></tr></thead>
       <tbody>
         {% for record in entries %}
           <tr>

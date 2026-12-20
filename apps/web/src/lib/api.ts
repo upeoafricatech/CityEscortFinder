@@ -25,8 +25,39 @@ export type MembershipRate = { country: string; country_name: string; currency: 
 export type MembershipPlan = { slug: string; name: string; audience: "individual" | "organisation"; summary: string; featured: boolean; accent?: "" | "rose" | "plum" | "teal" | "gold"; directory_tier?: DirectoryTier | ""; features?: string[]; bonus_days?: number; rates: MembershipRate[] };
 export type DirectoryTier = "vip" | "vvip";
 export type PublicProfile = { id: string; slug?: string | null; display_name: string; introduction: string; gender: Gender | ""; directory_tier: DirectoryTier | ""; badge_tier?: DirectoryTier | ""; age: number | null; city: City; area: Area | null; card_photo_id: string | null; has_video?: boolean; contact_phone?: string | null };
-export type PublicAgency = { id: number; name: string; description: string; website: string; city: City };
-export type AgencyRosterPage = PublicAgency & { location: string; roster: PublicProfile[]; roster_count: number };
+export type AgencyImage = { id: string; illustrated: boolean };
+export type PublicAgency = { cover?: AgencyImage | null; id: number; name: string; description: string; website: string; city: City };
+export type MemberDetails = {
+  gender?: Gender | ""; languages?: string[]; interests?: string[]; availability?: string[];
+  meeting_preferences?: MeetingPreference[];
+};
+export type ManagedMember = {
+  details?: MemberDetails; services?: string[]; age?: number | null; main_photo?: string | null;
+  photos?: string[]; videos?: string[];
+  id: number; display_name: string; introduction: string;
+};
+export type AgencyRosterEntry = ManagedMember & {
+  preview_position?: number | null;
+  contact_source: "agency" | "personal"; contact_phone: string;
+  details?: MemberDetails & { declared_age?: number | null; show_age?: boolean };
+  age_verified: boolean; identity_verified: boolean; media_pending: number; media_rejected: number;
+  profile__display_name: string | null; revision: number; status: "invited" | "review" | "active";
+};
+export type AgencyWorkspaceData = {
+  invitations: { id: number; agency__name: string; status: "invited" | "active" }[];
+  agency: {
+    id: number; name: string; approved: boolean; consent: boolean; live: boolean; limit: number;
+    city: string; account_email: string; email_confirmed: boolean; confirmed: boolean; photo_uploads_enabled: boolean; video_uploads_enabled: boolean;
+    opening_hours: string; amenities: string[]; amenity_options: string[]; show_calls: boolean; show_whatsapp: boolean;
+    gallery: (AgencyImage & { cover: boolean; status: "pending" | "approved" | "rejected" })[];
+    description?: string; location?: string; local_media?: boolean;
+    default_contact: "agency" | "personal"; contact_phone: string | null; instructions_requested: boolean;
+    country: string; membership_end: string | null; entries: AgencyRosterEntry[]; capacity: AgencyCapacity | null;
+  } | null;
+};
+export type AgencyRosterPage = PublicAgency & {
+  opening_hours: string; amenities: string[]; contact: { phone: string; calls: boolean; whatsapp: boolean } | null;
+  gallery: AgencyImage[]; managed_roster?: ManagedMember[]; location: string; roster: Pick<PublicProfile, "id" | "display_name" | "gender" | "card_photo_id">[]; roster_count: number };
 export type ListingService = { id: string; name: string; active: boolean };
 export const meetingOptions = { incall: "Incall", outcall: "Outcall" } as const;
 export type MeetingPreference = keyof typeof meetingOptions;
@@ -60,6 +91,7 @@ export type Announcement = { id: number; title: string; message: string; link: s
 export type Account = { email: string; email_verified_at: string | null; profile_in_trash?: boolean };
 export type BillingPreferences = { billing_name: string; receipt_email: string };
 export type MembershipReceipt = {
+  payment_method: string;
   id: number;
   reference: string;
   plan: string;
@@ -121,9 +153,15 @@ export type Draft = {
   publication_override_ends_at: string | null;
   directory_tier: DirectoryTier | "";
   card_photo_id: string | null;
-  video_uploads_enabled: boolean;
+  photo_uploads_enabled: boolean; video_uploads_enabled: boolean;
 };
+export type AgencyCapacity = {
+  id: number; requested_limit: number; status: "requested" | "quoted" | "accepted" | "paid" | "closed";
+  quoted_amount: string | null; currency: string; term_end: string | null;
+};
+
 export type OnboardingSetup = {
+  capacity?: AgencyCapacity | null;
   country: string | null;
   agency_contact_phone: string;
   agency_area: string | null;
@@ -135,7 +173,7 @@ export type OnboardingSetup = {
   agency_website: string;
   agency_city: string | null;
   agency_consent: boolean;
-  agency_listing?: { id: number; status: "live" | "consent_needed" | "approved" | "pending" } | null;
+  agency_listing?: { id: number; membership_end?: string | null; limit?: number; used?: number; paid_plan?: Draft["paid_plan"]; status: "live" | "consent_needed" | "approved" | "pending" } | null;
   selected_plan: { plan: string; country: string; days: number } | null;
 };
 

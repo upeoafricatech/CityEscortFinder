@@ -1,0 +1,8 @@
+<button type="button" class="column-trigger{% if request.GET.q %} applied{% endif %}" popovertarget="search-{{ key }}">{{ label }}</button>
+<div class="console-menu" popover id="search-{{ key }}">
+  <div class="column-search">
+    <input type="search" aria-label="Search records" placeholder="Search records" value="{{ request.GET.q }}" autofocus>
+    <button type="button">Search</button>
+  </div>
+  <a href="{{ request.path }}">Reset filters</a>
+</div>

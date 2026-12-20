@@ -1,0 +1,111 @@
+{% extends "admin/finance_base.html" %}
+{% block workspace %}
+<div class="scope">All accounts · Nairobi time (EAT)</div>
+<section class="fin-summary overview" aria-label="All accounts">
+  <a href="?tab=unpaid"><span>Awaiting payment</span><strong>{{ unpaid_count }}</strong></a>
+  <a href="?state=pending"><span>Awaiting verification</span><strong>{{ pending }}</strong></a>
+  <a href="?tab=stk&amp;state=review"><span>STK needs review</span><strong>{{ review }}</strong></a>
+  <a href="{% url 'admin:subscriptions_subscription_changelist' %}?state=active"><span>Active memberships</span><strong>{{ active }}</strong></a>
+</section>
+<div class="fin-tools transactions">
+  <h2>{% if tab == "stk" %}M-Pesa prompts {% if not live %}· Sandbox{% endif %}{% elif tab == "unpaid" %}Ready for payment{% else %}Payment references{% endif %} <small>{{ rows.paginator.count }} result{{ rows.paginator.count|pluralize }}</small></h2>
+  <a href="?tab={{ tab }}">Reset filters</a>
+</div>
+{% if tab == "unpaid" %}
+<div class="bulk"><label><input type="checkbox" id="all-ready">Select eligible on this page</label>
+<button type="button" data-open="preview" disabled id="remind">Preview reminders</button></div>
+<dialog id="preview">
+  <form method="dialog"><button class="fin-close" aria-label="Close">×</button></form>
+  <h2>Payment reminder</h2><p id="recap"></p>
+  <p>{{ reminder_message }}</p><p>Pay now · Contact support{% if config.support_whatsapp %} · WhatsApp {{ config.support_whatsapp }}{% endif %}</p>
+  <p>Each inbox message links to the selected plan. {% if push_ready %}Opted-in devices also get a private alert.{% else %}Browser push is not configured. Inbox only.{% endif %}</p>
+  {% if not config.support_whatsapp %}<a href="{% url 'admin:billing' %}?method=support">Configure WhatsApp support →</a>{% endif %}
+  <form method="post" id="dispatch">{% csrf_token %}
+    <label><input type="checkbox" name="reviewed" required>I checked the recipients. Skip recent reminders and members who have already paid.</label>
+    <button name="action" value="remind">Send reminders</button>
+  </form>
+</dialog>
+{% endif %}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Finance records">
+<table class="transactions-table">
+<thead><tr>
+  <th><button popovertarget="listing-search" {% if q %}class="applied"{% endif %}>Listing</button></th>
+  <th><button popovertarget="types" {% if request.GET.audience %}class="applied"{% endif %}>Type</button></th>
+  <th><button popovertarget="plans" {% if request.GET.tier %}class="applied"{% endif %}>Plan</button></th>
+  <th>Days</th>
+  {% if tab != "unpaid" %}
+    <th>{% if tab == "payments" %}<button popovertarget="methods" {% if request.GET.channel %}class="applied"{% endif %}>Method</button>{% else %}Method{% endif %}</th>
+    <th><button popovertarget="listing-search" {% if q %}class="applied"{% endif %}>Reference</button></th>
+  {% endif %}
+  <th><button popovertarget="dates" {% if request.GET.start or request.GET.end or request.GET.order == "oldest" %}class="applied"{% endif %}>{% if tab == "unpaid" %}Joined{% else %}Submitted{% endif %} · EAT</button></th>
+  {% if tab == "unpaid" %}<th>Last reminder</th><th>Channel</th>{% endif %}
+  <th>{% if tab == "unpaid" %}Amount{% else %}<button popovertarget="amounts" {% if request.GET.order == "highest" or request.GET.order == "lowest" %}class="applied"{% endif %}>Amount</button>{% endif %}</th>
+  <th><button popovertarget="statuses" {% if state != "all" %}class="applied"{% endif %}>Status</button></th>
+  <th>Actions</th>
+</tr></thead>
+<tbody>{% for row in rows %}<tr>
+<th scope="row">{% if tab == "unpaid" %}<input type="checkbox" form="dispatch" name="recipients" value="{{ row.token }}" aria-label="Select {{ row.listing }}" data-label="{{ row.listing }} · {{ row.label }}" {% if row.cooldown %}disabled{% endif %}>{% endif %}
+<a href="{{ row.target }}">{{ row.listing }} ↗</a></th>
+<td>{{ row.kind }}</td><td>{% include "admin/finance_tier.html" with plan=row.package label=row.label %}</td><td>{{ row.term_days }}</td>
+{% if tab == "unpaid" %}
+<td>{{ row.recorded_at|date:"d M Y" }}<small>{{ row.recorded_at|date:"H:i" }}</small></td>
+<td>{% if row.last_sent %}{{ row.last_sent|date:"d M Y" }}<small>{{ row.last_sent|date:"H:i" }} · {{ row.delivery }}</small>{% else %}Never{% endif %}</td>
+<td>{% if row.has_device and push_ready %}Inbox + push{% else %}Inbox{% endif %}</td>
+{% else %}
+<td>{% if tab == "stk" %}STK{% else %}{{ row.channel }}{% endif %}</td>
+<td><code>{% firstof row.checkout_id row.reference "—" %}</code></td>
+<td>{{ row.recorded_at|date:"d M Y" }}<small>{{ row.recorded_at|date:"H:i" }}</small></td>
+{% endif %}
+<td class="money">KES {{ row.amount|floatformat:"-2g" }}</td>
+<td>{% if tab == "unpaid" %}<span class="pill pending">Unpaid</span>{% else %}<span class="pill {{ row.status }}">{% if row.status == "review" %}Needs review{% else %}{{ row.status|capfirst }}{% endif %}</span>{% endif %}</td>
+<td><div class="row-actions"><button class="fin-link" data-open="detail-{{ row.pk }}">{% if row.status == "pending" and tab == "payments" %}Reconcile{% else %}Details{% endif %} ↗</button>
+{% if row.reference or row.checkout_id %}<button class="copy-ref" title="Copy reference" aria-label="Copy reference" data-copy="{% firstof row.reference row.checkout_id %}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg></button>{% endif %}</div>
+{% if tab == "unpaid" or row.receipt_id %}
+<dialog id="detail-{{ row.pk }}"><form method="dialog"><button class="fin-close" aria-label="Close">×</button></form>
+<h2>{{ row.listing }}</h2><p>{{ row.owner.email }}</p><p>{{ row.label }} · {{ row.term_days }} days · KES {{ row.amount }}</p>
+{% if row.receipt_id %}<a href="{% url 'admin:subscriptions_membershipreceipt_change' row.receipt_id %}">View receipt</a>{% elif row.cooldown %}<p>Another reminder is available 72 hours after the last message.</p>{% endif %}
+<p><a href="{{ row.target }}">Open listing ↗</a></p></dialog>
+{% else %}
+        <dialog id="detail-{{ row.pk }}" aria-labelledby="title-{{ row.pk }}">
+          <form method="dialog"><button class="fin-close" aria-label="Close">×</button></form>
+          <h2 id="title-{{ row.pk }}">{{ row.listing }}</h2><p>{{ row.owner.email }} · {{ row.kind }}</p><p><a href="{{ row.target }}">Open listing ↗</a></p>
+          <strong>{{ row.plan_name }} · KES {{ row.amount|floatformat:"2g" }}</strong>
+          {% if tab == "stk" %}
+          <p>{{ row.checkout_id|default:"No checkout ID" }} · {{ row.check_count }} checks<br>Last checked {{ row.checked_at|default:"—" }}</p>
+          {% if row.status == "review" %}
+        <form method="post">{% csrf_token %}
+          <input type="hidden" name="attempt" value="{{ row.pk }}">
+          {% if row.checkout_id %}<button name="action" value="recheck" formnovalidate>Check with Safaricom</button>{% endif %}
+          <label><input name="matched" type="checkbox" required> I verified on the statement that no payment was received.</label>
+          <button name="action" value="no-debit">Close unpaid attempt</button>
+        </form>
+          {% endif %}
+          {% else %}
+          <p>{{ row.channel }} {{ row.till_number }}{% if row.paybill_account %} · ending {{ row.paybill_account|slice:"-4:" }}{% endif %} · {{ row.reference }}</p>
+          {% if row.rejected_at %}<p>{{ row.rejection_reason }}</p>
+          <form method="post">{% csrf_token %}
+            <input type="hidden" name="payment" value="{{ row.pk }}"><input type="hidden" name="reference" value="{{ row.reference }}">
+            <label>Correction message for customer<input name="reason" required maxlength="200"></label>
+            <button name="action" value="reopen">Reopen for verification</button>
+          </form>{% else %}
+        {% if row.offline_instructions %}<p>{{ row.offline_instructions }}</p>{% endif %}
+        <form method="post">{% csrf_token %}
+          <input type="hidden" name="payment" value="{{ row.pk }}"><input type="hidden" name="reference" value="{{ row.reference }}">
+          <label>Amount received (KES)<input name="amount" type="number" min="0.01" step=".01" required></label>
+          <label>Payment time ({{ zone }})<input type="datetime-local" name="paid_at" required></label>
+          <label><input type="checkbox" name="matched" required> I matched the account, amount and reference against the statement.</label>
+          <button name="action" value="confirm" data-confirm="Issue a receipt and activate or extend this membership?">Confirm and issue receipt</button>
+        </form>
+        <form method="post">{% csrf_token %}
+          <input type="hidden" name="payment" value="{{ row.pk }}"><input type="hidden" name="reference" value="{{ row.reference }}">
+          <label>Reason shown to customer<input name="reason" required maxlength="200"></label>
+          <button data-confirm="Decline this reference and notify the customer?" class="reject" name="action" value="reject">Reject submission</button>
+        </form>
+          {% endif %}{% endif %}
+</dialog>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="10" class="fin-empty"><h3>No matching records</h3><a href="?tab={{ tab }}">Clear filters</a></td></tr>{% endfor %}
+</tbody></table></div>
+{% include "admin/finance_dropdowns.html" %}
+<footer class="fin-foot"><a href="{% url 'admin:locations_massageagency_changelist' %}">Agency quotes ({{ quotes }}) ↗</a>
+<span>{% if rows.has_previous %}<a href="{% querystring page=rows.previous_page_number %}">Previous</a>{% endif %} Page {{ rows.number }} of {{ rows.paginator.num_pages }} {% if rows.has_next %}<a href="{% querystring page=rows.next_page_number %}">Next</a>{% endif %}</span></footer>
+{% endblock %}

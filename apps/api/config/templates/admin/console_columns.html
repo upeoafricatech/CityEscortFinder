@@ -1,0 +1,36 @@
+{% if market or period_from %}
+<caption class="overview-scope">{% if market %}Market · {{ market }}{% else %}All markets{% endif %}{% if period_from %} · {{ period_from }} – {{ period_to }} EAT{% endif %} <a href="{{ reset }}">Reset filters</a></caption>
+{% endif %}
+<thead class="console-columns"><tr>
+{% for col in columns %}
+  <th scope="col"{{ col.attrs }}{% if col.direction %} aria-sort="{{ col.direction }}"{% endif %}>
+  {% if col.checkbox %}{{ col.checkbox }}
+  {% elif col.menu %}
+    <button type="button" class="column-trigger{% if col.active %} applied{% endif %}" popovertarget="options-{{ col.key }}" aria-label="Filter {{ col.name|capfirst }}">{{ col.label|capfirst }}</button>
+    <div popover id="options-{{ col.key }}" class="console-menu" aria-label="{{ col.label|capfirst }}">
+      {% if col.search %}
+        <div class="column-search">
+          <input type="search" aria-label="Search records" placeholder="Search records" value="{{ query }}" autofocus>
+          <button type="button">Search</button>
+        </div>
+        {% if query %}<a href="{{ clear_search }}">Clear search</a>{% endif %}
+      {% endif %}
+      {% for group in col.groups %}
+        {% if col.groups|length > 1 %}<strong>{{ group.title|capfirst }}</strong>{% endif %}
+        {% if group.choices|length > 10 %}<input class="choice-search" type="search" placeholder="Find an option" aria-label="Find {{ group.title }}">{% endif %}
+        <div class="column-choices">
+          {% for choice in group.choices %}<a href="{{ choice.query_string|iriencode }}"{% if choice.selected %} aria-current="true"{% endif %}>{{ choice.display }}</a>{% endfor %}
+        </div>
+      {% endfor %}
+      {% if col.ascending %}
+        <a class="column-sort" href="{{ col.ascending }}">Sort ascending ↑</a>
+        <a href="{{ col.descending }}">Sort descending ↓</a>
+        {% if col.direction %}<a href="{{ unsort }}">Default order</a>{% endif %}
+      {% endif %}
+      <a class="column-reset" href="{{ reset }}">Reset filters</a>
+    </div>
+  {% else %}{{ col.label|capfirst }}{% endif %}
+  </th>
+{% endfor %}
+{% if actions %}<th scope="col" class="owner-sheet-manage">{{ actions }}</th>{% endif %}
+</tr></thead>

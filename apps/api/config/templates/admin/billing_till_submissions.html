@@ -10,10 +10,10 @@
           {% for submission in submissions %}
             <tr>
               <td>{{ submission.owner.email }}</td><td>{{ submission.plan_name }} · {{ submission.term_days }} days</td>
-              <td>KES {{ submission.amount }}</td><td><strong>{{ submission.reference }}</strong><small>{% if submission.paybill_account %}PayBill {{ submission.till_number }} · Account ending {{ submission.paybill_account|slice:"-4:" }}{% else %}Till {{ submission.till_number }}{% endif %}</small></td>
+              <td>KES {{ submission.amount }}</td><td><strong>{{ submission.reference }}</strong><small>{% if submission.offline_instructions %}Offline{% elif submission.paybill_account %}PayBill {{ submission.till_number }} · Account ending {{ submission.paybill_account|slice:"-4:" }}{% else %}Till {{ submission.till_number }}{% endif %}</small></td>
               <td>{{ submission.submitted_at|date:"j M Y, H:i" }}</td>
-              <td><span class="billing-status" data-active="{{ submission.confirmed|yesno:'true,false' }}">{{ submission.confirmed|yesno:"Recorded,Awaiting verification" }}</span></td>
-              <td>{% if not submission.confirmed and submission.profile_id %}<a href="{% url 'admin:profiles_profile_changelist' %}?id__exact={{ submission.profile_id }}#manage-{{ submission.profile_id }}">Manage listing</a>{% else %}—{% endif %}</td>
+              <td><span class="billing-status" data-active="{{ submission.confirmed|yesno:'true,false' }}">{% if submission.rejected_at %}Rejected{% else %}{{ submission.confirmed|yesno:"Recorded,Awaiting verification" }}{% endif %}</span></td>
+              <td>{% if not submission.confirmed and not submission.rejected_at and submission.profile_id %}<a href="{% url 'admin:profiles_profile_changelist' %}?id__exact={{ submission.profile_id }}#manage-{{ submission.profile_id }}">Manage listing</a>{% else %}—{% endif %}</td>
             </tr>
           {% empty %}
             <tr><td colspan="7">No offline payment submissions yet.</td></tr>

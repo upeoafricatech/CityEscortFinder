@@ -1,4 +1,6 @@
-from django.contrib import messages
+from datetime import date
+
+from django.contrib import admin, messages
 from django.contrib.admin.options import IS_POPUP_VAR
 from django.contrib.admin.utils import quote
 from django.contrib.admin.widgets import RelatedFieldWidgetWrapper
@@ -81,3 +83,38 @@ class OwnerSheetAdmin(OwnerSheetFields):
             )
             return redirect(self.admin_url("changelist"))
         return super().render_delete_form(request, context)
+
+
+class OverviewScope(admin.ListFilter):
+    title = "Overview selection"
+
+    def __init__(self, request, params, model, model_admin):
+        super().__init__(request, params, model, model_admin)
+        self.model_name = model._meta.model_name
+        for key in self.expected_parameters():
+            if key in params:
+                self.used_parameters[key] = params.pop(key)[-1]
+
+    def expected_parameters(self):
+        return ("market", "period_from", "period_to")
+
+    def has_output(self):
+        return bool(self.used_parameters)
+
+    def choices(self, changelist):
+        return ()
+
+    def queryset(self, request, queryset):
+        params = self.used_parameters
+        if self.model_name != "user" and params.get("market"):
+            queryset = queryset.filter(city__region__country_id=params["market"])
+        if self.model_name in ("profile", "user"):
+            field = "date_joined" if self.model_name == "user" else "created_at"
+            for key, op in (("period_from", "gte"), ("period_to", "lte")):
+                if params.get(key):
+                    try:
+                        day = date.fromisoformat(params[key])
+                    except ValueError:
+                        return queryset.none()
+                    queryset = queryset.filter(**{f"{field}__date__{op}": day})
+        return queryset

@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 
 const steps = [
   { title: "Create your ad", text: "Open a free account. Add your display name, introduction, city and neighbourhood, then save your draft.", icon: FilePenLine },
-  { title: "Verify and submit", text: "Confirm your email, submit your ad for content review and give permission to publish it.", icon: ShieldCheck },
-  { title: "Choose a plan and pay", text: "Choose your country and duration. Sign in to see the payment options available for your listing.", icon: CreditCard },
+  { title: "Review your listing", text: "Confirm your email and check your details. Agencies choose a plan before giving publication consent and submitting for review.", icon: ShieldCheck },
+  { title: "Review payment", text: "Check the amount and duration for your plan. Sign in to see the payment options available for your listing.", icon: CreditCard },
 ];
 
 const questions = [
@@ -26,7 +26,7 @@ const questions = [
   { title: "When does my ad go live?", answer: "Your dashboard shows when your membership, listing review, main photo and publication checks are complete. A paid listing awaiting photo review stays private until approval." },
   { title: "Can I edit or pause my ad?", answer: "Yes. Open your account to update your profile or pause visibility. Changes to reviewed profile details must be approved again before the updated listing can appear." },
   { title: "What happens when my plan expires?", answer: "Your ad leaves the public directory when its active membership ends. You can still access your saved profile in your account." },
-  { title: "How does Agency Diamond work?", answer: "Agency Diamond is a 30-day plan for a business listing. It covers one agency or studio listing with its description, city and optional website link. Contact us about setting up your listing." },
+  { title: "How does Agency Diamond work?", answer: "Agency Diamond is a 30-day plan for a business listing. It covers one agency or studio listing with its description, city and optional website link. The plan includes 10 escorts. For a larger roster, enter the total number on the pricing step during setup. You can request a quote before submitting your listing." },
 ];
 
 export default async function Pricing() {

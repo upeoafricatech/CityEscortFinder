@@ -153,3 +153,6 @@ details summary { cursor: pointer; font-weight: 750; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; scroll-behavior: auto !important; }
 }
+
+:root { --agency-diamond:linear-gradient(115deg,#230c38 0%,#3c1752 37%,#075965 78%,#087970 100%); }
+.agency-workspace .agency-mast, .agency-showcase.agency-page .diamond-hero, .featured-agency .diamond-card { background:var(--agency-diamond); }

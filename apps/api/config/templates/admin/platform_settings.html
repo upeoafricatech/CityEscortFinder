@@ -11,9 +11,11 @@
   <nav class="settings-menu" aria-label="Settings sections">
     <ul class="menu">
       {% for key,info in sections %}
+        {% if key != "media" or user.is_superuser %}
         <li><a href="{% url 'admin:settings-section' key %}" {% if key == section %}aria-current="page"{% endif %}>
           {% include "admin/settings_icon.html" with icon=key only %}{{ info.0 }}
         </a></li>
+        {% endif %}
       {% endfor %}
     </ul>
   </nav>
@@ -107,6 +109,23 @@
         <footer><button class="btn" type="submit">Save appearance</button></footer>
       </form>
 
+    {% elif section == "media" %}
+      <form method="post">
+        {% csrf_token %}{{ form.non_field_errors }}
+        <p class="settings-hint">Choose which new files each account type can upload. Turning uploads off preserves saved files, reviews and removal access.</p>
+        <fieldset class="settings-group">
+          <legend>Individual escorts</legend>
+          <div class="check-line">{{ form.individual_photos }}{{ form.individual_photos.label_tag }}</div>
+          <div class="check-line">{{ form.individual_videos }}{{ form.individual_videos.label_tag }}</div>
+        </fieldset>
+        <fieldset class="settings-group">
+          <legend>Agency roster profiles</legend>
+          <div class="check-line">{{ form.agency_photos }}{{ form.agency_photos.label_tag }}</div>
+          <div class="check-line">{{ form.agency_videos }}{{ form.agency_videos.label_tag }}</div>
+        </fieldset>
+        <p class="settings-hint">Video uploads require verified age and identity for the person shown. Consent and review are required for every file.</p>
+        <footer><button class="btn" type="submit">Save upload settings</button></footer>
+      </form>
     {% elif section == "messaging" or section == "measurement" %}
       {% if feedback %}<p class="settings-feedback" role="status">{{ feedback }}</p>{% endif %}
       <form method="post">
@@ -178,6 +197,7 @@
 
     {% elif section == "payments" %}
       <div class="settings-links">
+        <a href="{% url 'admin:finance' %}">Finance centre</a>
         <a href="{% url 'admin:billing' %}">Payment methods {% include "admin/settings_icon.html" with icon="next" only %}</a>
         <a href="{% url 'admin:locations_country_changelist' %}">Markets {% include "admin/settings_icon.html" with icon="next" only %}</a>
         <a href="{% url 'admin:subscriptions_membershipplan_changelist' %}">Plans and rates {% include "admin/settings_icon.html" with icon="next" only %}</a>

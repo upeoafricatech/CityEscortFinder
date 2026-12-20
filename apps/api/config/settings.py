@@ -13,8 +13,11 @@ if APP_ENV not in {"development", "test", "production"}:
 PRODUCTION = APP_ENV == "production"
 DEBUG = APP_ENV == "development"
 PRICING_PREVIEW = os.environ.get("PRICING_PREVIEW") == "1"
-VIDEO_UPLOADS_ENABLED = DEBUG
 PAYMENT_SANDBOX_MODE = os.environ.get("PAYMENT_SANDBOX_MODE", "0") == "1"
+DARAJA_LIVE_ENABLED = os.environ.get("DARAJA_LIVE_ENABLED") == "1"
+DARAJA_LIVE_CALLBACK_ORIGIN = os.environ.get("DARAJA_LIVE_CALLBACK_ORIGIN", "")
+DARAJA_LIVE = {key: os.environ.get("DARAJA_LIVE_" + key.upper(), "").strip()
+               for key in ("consumer_key", "consumer_secret", "shortcode", "passkey")}
 DARAJA_SANDBOX_KEY = os.environ.get("DARAJA_SANDBOX_KEY", "")
 DARAJA_SANDBOX_CALLBACK_ORIGIN = os.environ.get("DARAJA_SANDBOX_CALLBACK_ORIGIN", "")
 SECRET_KEY = os.environ.get(
@@ -137,7 +140,9 @@ WSGI_APPLICATION = "config.wsgi.application"
 AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LANGUAGE_CODE = "en"
-TIME_ZONE = "UTC"
+TIME_ZONE = "Africa/Nairobi"
+WEB_PUSH_PRIVATE_KEY = os.environ.get("WEB_PUSH_PRIVATE_KEY", "").replace("\\n", "\n")
+WEB_PUSH_CONTACT = os.environ.get("WEB_PUSH_CONTACT", "")
 USE_TZ = True
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "config" / "static"]
@@ -192,7 +197,9 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-if PAYMENT_SANDBOX_MODE and not PRODUCTION:
+CELERY_BEAT_SCHEDULE["dispatch-reminders"] = {"task": "apps.subscriptions.push.dispatch", "schedule": 60}
+
+if (PAYMENT_SANDBOX_MODE and not PRODUCTION) or (PRODUCTION and DARAJA_LIVE_ENABLED):
     CELERY_BEAT_SCHEDULE["check-daraja-sandbox-payments"] = {
         "task": "apps.subscriptions.tasks.check_daraja_sandbox_payments",
         "schedule": 20,

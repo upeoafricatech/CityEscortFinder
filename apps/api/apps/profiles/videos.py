@@ -4,7 +4,6 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import OuterRef, Subquery
 from django.http import HttpResponse
@@ -18,7 +17,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.models import User
+from apps.accounts.models import PlatformSettings, User
 
 from .models import Profile, ProfileVideo
 from .views import DirectoryPagination
@@ -207,7 +206,7 @@ class OwnerVideoList(generics.ListCreateAPIView):
         request=VideoUploadSerializer, responses={201: PrivateVideoSerializer}
     )
     def post(self, request, *args, **kwargs):
-        if not settings.VIDEO_UPLOADS_ENABLED:
+        if not PlatformSettings.upload_policy()["video_uploads_enabled"]:
             raise PermissionDenied("Video uploads are currently unavailable.")
         profile = Profile.objects.filter(owner=request.user).first()
         if not can_upload(request.user, profile):
@@ -219,6 +218,8 @@ class OwnerVideoList(generics.ListCreateAPIView):
         upload = VideoUploadSerializer(data=request.data)
         upload.is_valid(raise_exception=True)
         with transaction.atomic():
+            if not PlatformSettings.upload_policy()["video_uploads_enabled"]:
+                raise PermissionDenied("Video uploads are currently unavailable.")
             owner = get_object_or_404(
                 User.objects.select_for_update(), pk=request.user.pk
             )

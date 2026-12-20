@@ -8,7 +8,7 @@ async function workspace(page: Page) {
     email: "member@example.test", guest: false, agency: false, failure: "",
     profile: { id: "draft", display_name: "Alex", city: "n", area: null, gender: "woman", introduction: "Original",
       contact_phone: "+254700000000", share_contact: true, share_viber: true, show_age: false, age: 32,
-      publication_consent: false, paused: true, moderation_status: "draft", video_uploads_enabled: true },
+      publication_consent: false, paused: true, moderation_status: "draft", photo_uploads_enabled: true, video_uploads_enabled: true },
     setup: { selected_plan: null as {country: string; plan: string; days: number} | null, step: 5, country: "KE", agency_name: "Studio", agency_website: "", agency_description: "",
       agency_contact_phone: "", agency_city: "n", agency_area: "west", agency_consent: false },
     requests: [] as { path: string; method: string; body: Record<string, unknown> }[],
@@ -248,4 +248,101 @@ test("paid countdown fits four units at 320px and follows the server deadline wh
   await page.clock.fastForward(3 * day);
   await expect(timer).toHaveCount(0);
   await expect(page.getByText(/Your membership expired/)).toBeVisible();
+});
+
+test("paid agency sees membership before publication and can reach roster and receipts", async ({ page }) => {
+  const state = await workspace(page);
+  state.agency = true;
+  const listing = { id: 4, status: "pending", limit: 10, used: 0, membership_end: null as string | null };
+  Object.assign(state.setup, { agency_listing: listing });
+  await page.goto("/dashboard");
+  await expect(page.getByRole("link", { name: "Agency workspace" })).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  listing.membership_end = new Date(Date.now() + 28 * 86400000).toISOString();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("timer")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Add members · 0 of 10/ })).toHaveAttribute("href", "/dashboard/agency");
+  await page.getByRole("link", { name: /View receipts/ }).click();
+  await expect(page.getByRole("heading", { name: "Receipts" })).toBeVisible();
+});
+
+test("agency workspace refreshes the timer after confirmation and opens member entry", async ({ page }) => {
+  const state = await workspace(page);
+  let membershipEnd: string | null = null;
+  await page.route("**/api/v1/agency-workspace/", (route) => route.fulfill({ json: {
+    agency: { name: "Studio", account_email: state.email, limit: 10, entries: [], membership_end: membershipEnd },
+    invitations: [],
+  } }));
+  await page.goto("/dashboard/agency");
+  await expect(page.getByRole("heading", { name: "Studio" })).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveCount(0);
+  membershipEnd = new Date(Date.now() + 29 * 86400000).toISOString();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("timer")).toBeVisible();
+  await expect(page.getByRole("link", { name: "View receipts" })).toHaveAttribute("href", "/dashboard?view=billing");
+  for (const width of [320, 390, 768, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.getByRole("button", { name: "Add person" }).click();
+  await expect(page.getByText("Add a roster listing")).toBeVisible();
+});
+
+test("agency page settings share only selected channels and send uploads for review", async ({ page }) => {
+  const state = await workspace(page);
+  const agency = { id: 2, name: "Studio", account_email: state.email, limit: 10, entries: [],
+    confirmed: true, photo_uploads_enabled: true, amenities: [], amenity_options: ["Wi-Fi", "Parking"],
+    contact_phone: "+254712345678", opening_hours: "", gallery: [] };
+  await page.route("**/api/v1/agency-workspace/", (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toMatchObject({ action: "presentation", opening_hours: "Weekdays",
+        amenities: ["Wi-Fi"], show_calls: false, show_whatsapp: true });
+    }
+    return route.fulfill({ json: { agency, invitations: [] } });
+  });
+  await page.route("**/api/v1/agency-workspace/gallery/", (route) => {
+    expect(route.request().headers()["x-csrftoken"]).toBe("test");
+    expect(route.request().postDataBuffer()?.toString()).toContain('name="permission"');
+    return route.fulfill({ status: 201, body: "" });
+  });
+  await page.goto("/dashboard/agency");
+  await page.getByRole("button", { name: /Agency page/ }).click();
+  for (const width of [320, 390, 768, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.getByLabel(/Opening hours/).fill("Weekdays");
+  await page.getByLabel("Wi-Fi").check();
+  await page.getByLabel("WhatsApp", { exact: true }).check();
+  await page.getByRole("button", { name: "Save details" }).click();
+  await expect(page.getByText(/Agency details saved/)).toBeVisible();
+  await page.getByLabel("Agency photo").setInputFiles({ name: "sample.png", mimeType: "image/png", buffer: Buffer.from("test") });
+  await page.getByLabel(/I have permission/).check();
+  await page.getByRole("button", { name: "Upload for review" }).click();
+  await expect(page.getByText(/Photo uploaded/)).toBeVisible();
+});
+
+test("agency workspace separates local preview people from paid capacity", async ({page}) => {
+  const state = await workspace(page);
+  const entries = Array.from({length:11}, (_, i) => ({
+    id:i+1, display_name:"Preview " + (i+1), status:"review", preview_position:i, revision:1,
+    details:{declared_age:30, languages:["English"]}, introduction:"Local illustration", services:[],
+  }));
+  await page.route("**/api/v1/agency-workspace/", route => route.fulfill({json:{
+    agency:{id:1,name:"Example",live:true,account_email:state.email,entries,limit:10,opening_hours:"Weekdays",
+      gallery:[{id:"ea38e27a-26ca-4621-9c47-bc3472ac543b",illustrated:true,cover:true,status:"approved"}],
+      membership_end:new Date(Date.now()+28*86400000).toISOString()},
+    invitations:[],
+  }}));
+  await page.goto("/dashboard/agency");
+  await expect(page.getByRole("timer")).toBeVisible();
+  await expect(page.locator(".agency-samples button")).toHaveCount(11);
+  await expect(page.getByText("0 of 10 · 11 local previews")).toBeVisible();
+  for (const width of [320,390,768,1366]) {
+    await page.setViewportSize({width,height:850});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.getByLabel("Edit preview Preview 11",{exact:true}).click();
+  await expect(page.getByLabel("Display name")).toHaveValue("Preview 11");
+  await expect(page.getByText("Save preview")).toBeVisible();
 });

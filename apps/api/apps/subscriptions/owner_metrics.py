@@ -8,10 +8,18 @@ from django.db.models import Case, Count, Exists, F, Min, OuterRef, Sum, When
 from django.db.models.functions import TruncMonth
 from django.utils import timezone
 
-from apps.locations.models import Area, City, Country
+from apps.accounts.roles import STAFF_IDENTITIES
+from apps.locations.models import Area, City, Country, MassageAgency
 from apps.profiles.models import Profile
 
-from .models import MembershipReceipt, Subscription
+from . import reminders
+from .daraja import live_enabled
+from .models import (
+    DarajaSandboxPayment,
+    MembershipReceipt,
+    OfflinePaymentSubmission,
+    Subscription,
+)
 
 REPORTING_ZONE = ZoneInfo("Africa/Nairobi")
 GRACE = timedelta(days=7)
@@ -100,9 +108,12 @@ def place_rankings(current_counts, prior_counts, labelled, total):
     rows = []
     for key, name, context in labelled:
         current = current_counts.get(key, 0)
+        if not current:
+            continue
         prior = prior_counts.get(key, 0)
         rows.append(
             {
+                "id": key,
                 "name": name,
                 "context": context,
                 "current": current,
@@ -283,8 +294,8 @@ def owner_overview(params):
     currency = market.currency if market else ""
     receipts = MembershipReceipt.objects.filter(
         subscription__country_id=market_code, currency=currency
-    )
-    accounts = get_user_model().objects.filter(is_staff=False, is_superuser=False)
+    ).exclude(reference__startswith="DARAJA-SBX-")
+    accounts = get_user_model().objects.exclude(STAFF_IDENTITIES).filter(trashed_at__isnull=True)
     payments = by_month(receipts, "paid_at", Sum("amount"), oldest, cutoff)
     refunds = by_month(receipts, "refunded_at", Sum("refunded_amount"), oldest, cutoff)
     signups = by_month(accounts, "date_joined", Count("pk"), oldest, cutoff)
@@ -328,6 +339,7 @@ def owner_overview(params):
         trend.append(
             {
                 "label": point.strftime("%b"),
+                "month": point.strftime("%Y-%m"),
                 "date": point.strftime("%B %Y"),
                 "received": money(received),
                 "refunded": money(refunded),
@@ -345,23 +357,6 @@ def owner_overview(params):
                 ),
             }
         )
-    chart_span = 132
-    slot = 640 / len(trend) if trend else 1
-    net_points = []
-    refund_points = []
-    for index, item in enumerate(trend):
-        bar_height = item["receipt_bar"] / 100 * chart_span
-        item["x"] = round(index * slot + slot * 0.3, 2)
-        item["w"] = round(slot * 0.36, 2)
-        item["h"] = round(bar_height, 2) if item["receipt_bar"] else 0
-        item["y"] = round(148 - item["h"], 2)
-        center = round(index * slot + slot / 2, 2)
-        item["cx"] = center
-        net_ratio = max(item["receipt_bar"] - item["refund_bar"], 0)
-        net_points.append(f"{center},{round(148 - net_ratio / 100 * chart_span, 2)}")
-        refund_points.append(
-            f"{center},{round(148 - item['refund_bar'] / 100 * chart_span, 2)}"
-        )
     live_rows = (
         Profile.objects.published(at=now)
         .filter(city__region__country_id=market_code)
@@ -373,7 +368,10 @@ def owner_overview(params):
     live_counts = {row["directory_tier"]: row["total"] for row in live_rows}
     live_total = sum(live_counts.values())
     paid_mrr = active_run_rate(receipts, now)
-    scoped = Profile.objects.filter(city__region__country_id=market_code)
+    scoped = Profile.objects.available().filter(city__region__country_id=market_code)
+    if not market:
+        scoped = scoped.none()
+    live_agencies = MassageAgency.published().filter(city__region__country_id=market_code).count() if market else 0
     new_listings = scoped.filter(
         created_at__gte=period_start, created_at__lt=period_end
     ).count()
@@ -407,19 +405,20 @@ def owner_overview(params):
         new_listings,
     )
     leader = areas[0] if areas else None
-    receipt_count = receipts.filter(
-        paid_at__gte=period_start, paid_at__lt=period_end
-    ).count()
+    collected = receipts.filter(paid_at__gte=period_start, paid_at__lt=period_end)
+    receipt_count = collected.count()
     plan_rows = (
-        receipts.filter(paid_at__gte=period_start, paid_at__lt=period_end)
+        collected
         .order_by()
-        .values("subscription__plan__name", "term_days")
+        .values("subscription__plan__name", "subscription__plan__slug", "term_days")
         .annotate(total=Count("pk"), paid=Sum("amount"), refunded=Sum("refunded_amount"))
         .order_by("-paid")[:5]
     )
     plans = [
         {
             "name": row["subscription__plan__name"] or "Membership",
+            "slug": row["subscription__plan__slug"],
+            "days": row["term_days"],
             "term": f"{row['term_days']} days",
             "total": row["total"],
             "paid": money(row["paid"] or ZERO),
@@ -428,18 +427,22 @@ def owner_overview(params):
         for row in plan_rows
     ]
     recent = []
-    for item in receipts.select_related(
+    for item in collected.select_related(
         "subscription__owner", "subscription__plan"
     ).order_by("-paid_at")[:5]:
         subscription = item.subscription
         recent.append(
             {
+                "id": item.pk,
+                "subscription_id": subscription.pk,
                 "reference": item.reference,
                 "account": subscription.owner.email,
                 "plan": subscription.plan.name if subscription.plan_id else "Membership",
                 "amount": money(item.amount),
-                "status": subscription.status,
-                "when": item.paid_at.astimezone(REPORTING_ZONE).strftime("%d %b %Y"),
+                "status": ("expired" if subscription.status == "active" and subscription.ends_at <= now
+                           else "scheduled" if subscription.status == "active" and subscription.starts_at > now
+                           else subscription.status),
+                "when": item.paid_at.astimezone(REPORTING_ZONE).strftime("%d %b %Y · %H:%M EAT"),
             }
         )
     plan_mix = list(
@@ -449,12 +452,13 @@ def owner_overview(params):
             starts_at__lte=now,
             ends_at__gt=now,
         )
-        .values("plan_id", "plan__name")
+        .values("plan_id", "plan__name", "plan__slug")
         .annotate(total=Count("pk"))
         .order_by("-total", "plan__name", "plan_id")
     )
     mix_total = sum(row["total"] for row in plan_mix)
-    palette = ("#405189", "#be185d", "#087c6f", "#c17d0a", "#8761bd", "#2786ad", "#b45138")
+    palette = ("#504b9b", "#b05183", "#2e86a3", "#bc652a")
+    colors = {"agency-diamond": "#008677", "regular": "#657797", "vip": "#e5a32a", "vvip": "#74328b"}
     segments = []
     counted = 0
     for index, row in enumerate(plan_mix):
@@ -465,16 +469,33 @@ def owner_overview(params):
         segments.append(
             {
                 "label": row["plan__name"] or "No plan assigned",
-                "color": palette[index % len(palette)],
+                "slug": row["plan__slug"],
+                "color": colors.get(row["plan__slug"], palette[index % len(palette)]),
                 "count": count,
                 "share": round(count * 100 / mix_total, 1),
                 "start": start,
                 "end": end,
             }
         )
+    sandbox = not live_enabled()
+    last_day = min(parse_day(window["range_end"]), now)
+    caption = last_day.strftime("%d %b %Y")
+    if period_start.date() != last_day.date():
+        caption = f"{period_start:%d %b %Y} – {caption}"
     return {
         "markets": markets,
-        "market_code": market_code,
+        "market_code": market_code or "",
+        "live_agencies": live_agencies,
+        "waiting": reminders.unpaid().count(),
+        "pending": OfflinePaymentSubmission.with_receipt_status().filter(
+            confirmed=False, rejected_at__isnull=True,
+        ).count(),
+        "stk_review": DarajaSandboxPayment.objects.filter(is_sandbox=sandbox, status="review").count(),
+        "sandbox": sandbox,
+        "range_caption": caption,
+        "trend_end": month.strftime("%b %Y"),
+        "as_of": now.strftime("%d %b %Y · %H:%M EAT"),
+        "last_day": last_day.date().isoformat(),
         "market_name": market.name if market else "",
         "currency": currency,
         "month": month.strftime("%Y-%m"),
@@ -529,12 +550,10 @@ def owner_overview(params):
         "current_month": current.strftime("%Y-%m"),
         "receipt_count": receipt_count,
         "chart_max": money(maximum_cash),
-        "net_line": " ".join(net_points),
-        "refund_line": " ".join(refund_points),
         "plans": plans,
-        "plan_total": receipts.filter(paid_at__gte=month, paid_at__lt=cutoff)
+        "plan_total": collected
         .order_by()
-        .values("subscription__plan__name", "term_days")
+        .values("subscription__plan__name", "subscription__plan__slug", "term_days")
         .distinct()
         .count(),
         "recent": recent,

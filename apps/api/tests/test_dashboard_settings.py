@@ -140,3 +140,29 @@ def test_established_listing_cannot_change_account_type(workspace):
     response = client.put(path, {"kind": "organisation"}, format="json")
     assert response.status_code == 400
     assert client.get(path).json()["kind"] == "individual"
+
+
+def test_agency_countdown_is_independent_of_publication(workspace):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.locations.models import MassageAgency
+    from apps.subscriptions.models import MembershipPlan, Subscription
+
+    client, owner, city = workspace
+    ListingOnboarding.objects.create(owner=owner, kind="organisation", agency_city=city, step=5)
+    MassageAgency.objects.create(owner=owner, name="Test studio", city=city)
+    path = "/api/v1/auth/onboarding/"
+    assert client.get(path).json()["agency_listing"]["membership_end"] is None
+    now = timezone.now()
+    plan = MembershipPlan.objects.create(name="Agency Diamond", slug="agency-diamond", audience="organisation")
+    term = Subscription.objects.create(owner=owner, plan=plan, country_id="KE", status="active",
+                                       starts_at=now, ends_at=now + timedelta(days=30))
+    listing = client.get(path).json()["agency_listing"]
+    assert listing["status"] != "live"
+    assert listing["membership_end"] == term.ends_at.isoformat()
+    assert (listing["limit"], listing["used"]) == (10, 0)
+    term.status = Subscription.Status.SUSPENDED
+    term.save()
+    assert client.get(path).json()["agency_listing"]["membership_end"] is None

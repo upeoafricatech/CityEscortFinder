@@ -74,7 +74,7 @@
       const hasWindow = start && end && start < end;
       const finishDate = endDate && new Date(`${endDate}T00:00:00Z`);
       const finishTime = endTime.endsWith(":00") && endTime.length > 5 ? endTime.slice(0, 5) : endTime;
-      const hasEnded = hasWindow && preview.dataset.zone === "UTC" && Date.parse(`${end}Z`) <= Date.now();
+      const hasEnded = hasWindow && Date.parse(`${end}+03:00`) <= Date.now();
 
       banner.querySelector("[data-offer-title]").textContent = title || name || "Plan offer";
       banner.querySelector("[data-offer-discount]").textContent = `${percent}% off${title && name ? ` ${name}` : ""}`;

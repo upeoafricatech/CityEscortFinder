@@ -57,6 +57,8 @@ class CountryPlacesAdmin:
         region_pk = selected_pk(params.pop("region", [""])[-1], int)
         city_pk = selected_pk(params.pop("city", [""])[-1], UUID)
         location_pk = selected_pk(params.pop("location", [""])[-1], UUID)
+        neighbourhood = params.pop("neighbourhood", [""])[-1].strip()
+        visibility = params.pop("visibility", [""])[-1]
         request.GET = params
         response = super().changelist_view(request, extra_context)
         if (
@@ -78,6 +80,15 @@ class CountryPlacesAdmin:
             context["places"] = self.places_context(
                 request, country, region_pk, city_pk, location_pk
             )
+            selected = context["places"]["selected_group"]
+            if selected:
+                selected["matches"] = [
+                    row for row in selected["children"]
+                    if neighbourhood.casefold() in row["object"].name.casefold()
+                    and (visibility not in ("visible", "hidden")
+                         or row["object"].publicly_visible == (visibility == "visible"))
+                ]
+                context.update(neighbourhood=neighbourhood, visibility=visibility)
         return response
 
     def places_context(self, request, country, region_pk, city_pk, location_pk):

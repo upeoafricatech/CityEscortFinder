@@ -144,8 +144,17 @@ body:has(.onboarding-shell) > :is(.site-header, .site-footer) { display: none; }
 .onboarding-choice:has(input:disabled) { color: var(--muted); cursor: default; }
 .onboarding-choice input { flex: none; width: 1rem; height: 1rem; accent-color: var(--brand-primary); }
 .onboarding-choice svg { flex: none; color: var(--accent); }
-.onboarding-note { display: flex; gap: .6rem; padding: .75rem; border-inline-start: 2px solid var(--accent); background: var(--secondary); }
-.onboarding-note svg { flex: none; color: var(--accent); }
+.onboarding-note {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding: .85rem 1rem;
+  border-radius: .55rem;
+  background: #fff5ce;
+}
+:root[data-theme="dark"] .onboarding-note { background: #f2e6b9; }
+.onboarding-fields .onboarding-note .onboarding-guide { color: #503e12; font-size: .875rem; }
+.onboarding-note svg { flex: none; color: #87600b; }
 .onboarding-layout[data-plan-step] { grid-template-columns: minmax(9rem, 12rem) minmax(0, 66rem); gap: clamp(1.5rem, 4vw, 4rem); }
 .onboarding-layout[data-plan-step] .onboarding-form { max-width: none; }
 .onboarding-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
@@ -217,3 +226,22 @@ body:has(.onboarding-shell) > :is(.site-header, .site-footer) { display: none; }
   .onboarding-fields .location-picker-trigger, .onboarding-upload-card { border-radius: .7rem; }
   .onboarding-fields .location-picker-trigger, .onboarding-fields .plain-button { min-height: 44px; }
 }
+
+.onboarding-fields .roster-pricing {
+  gap: .45rem;
+  padding: .9rem;
+  color: var(--text);
+  background: var(--ink);
+  border: 1px solid var(--border);
+}
+.roster-pricing > span { color: var(--muted); font-size: .82rem; }
+.roster-pricing > span:empty { display: none; }
+.roster-pricing #roster-pricing-error:not(:empty) { color: var(--danger); }
+.roster-pricing-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.roster-pricing-actions label { display: grid; gap: .25rem; flex: 1 1 6.25rem; min-width: 0; }
+.roster-pricing-actions label input { min-height: 44px; width: 100%; min-width: 0; padding: .55rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: var(--text); }
+.roster-pricing-actions button { flex: 1 1 auto; min-height: 44px; border-radius: .5rem; padding: .5rem .75rem; background: var(--brand-primary); color: white; font-size: .84rem; font-weight: 700; }
+.roster-pricing-actions button + button { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+.roster-pricing-actions button:disabled { background: var(--secondary); color: var(--muted); cursor: default; }
+.roster-pricing-actions button:active:not(:disabled) { filter: brightness(.85); }
+.onboarding-form .onboarding-plan-card .roster-pricing :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

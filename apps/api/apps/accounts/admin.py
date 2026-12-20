@@ -5,13 +5,14 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
-from config.owner_sheet import OwnerSheetAdmin
+from config.owner_sheet import OverviewScope, OwnerSheetAdmin
 
 from .models import ListingOnboarding, User
 from .roles import STAFF_IDENTITIES
@@ -31,16 +32,32 @@ class MemberEditForm(forms.ModelForm):
         return email
 
 
+class SignupFilter(admin.SimpleListFilter):
+    title = "Signed up with"
+    parameter_name = "signup"
+    field_path = "signup_method"
+
+    def lookups(self, request, model_admin):
+        return (("google", "Google"), ("email", "Email"), ("unknown", "Unknown"))
+
+    def queryset(self, request, queryset):
+        google = Q(google_subject__isnull=False) & ~Q(google_subject="")
+        email = ~Q(password__startswith="!") | Q(terms_accepted_at__isnull=False)
+        match = {"google": google, "email": ~google & email, "unknown": ~google & ~email}
+        return queryset.filter(match.get(self.value(), Q()))
+
+
 @admin.register(User)
 class AccountAdmin(OwnerSheetAdmin, UserAdmin):
     form = MemberEditForm
     change_form_template = "admin/member_change_form.html"
-    add_form_template = OwnerSheetAdmin.change_form_template
+    add_form_template = "admin/directory_form.html"
     sheet_title = "Accounts"
     record_name = "account"
     ordering = ("email",)
     list_display = ("email", "signup_method", "verified", "last_sign_in", "is_active")
-    list_filter = ()
+    list_filter = (SignupFilter, OverviewScope, ("email_verified_at", admin.EmptyFieldListFilter), "last_login", "is_active")
+    column_labels = {"last_sign_in": "Last signed in · EAT", "is_active": "Active"}
     filter_horizontal = ()
 
     def get_queryset(self, request):
@@ -128,7 +145,8 @@ class ListingOnboardingAdmin(OwnerSheetAdmin, admin.ModelAdmin):
     }
     list_display_links = None
     list_select_related = ("owner", "agency_city__region__country")
-    search_fields = ("owner__email", "agency_name")
+    search_fields = ("owner__email", "agency_name", "agency_city__name")
+    list_filter = ("kind", "step", ("agency_city", admin.RelatedOnlyFieldListFilter), "agency_consent")
     readonly_fields = (
         "owner",
         "kind",

@@ -257,8 +257,8 @@ html[data-theme="dark"] .owner-console.model-profile {
   display: inline-flex;
   align-items: center;
   gap: .2rem;
-  width: max-content;
-  border-radius: 3px;
+  width: fit-content;
+  border-radius: 6px;
   padding: .13rem .35rem;
   background: var(--tier-bg);
   color: var(--tier-color);
@@ -267,9 +267,9 @@ html[data-theme="dark"] .owner-console.model-profile {
   line-height: 1.45;
 }
 .owner-console.model-profile .escort-tier svg { width: 13px; height: 13px; flex: none; }
-.owner-console.model-profile .escort-tier[data-tier="vip"] { --tier-bg: #a9195b; --tier-color: #fff; }
-.owner-console.model-profile .escort-tier[data-tier="vvip"] { --tier-bg: #f2cc70; --tier-color: #3a2907; }
-.owner-console.model-profile .escort-tier[data-tier="agency"] { --tier-bg: #5b477e; --tier-color: #fff; }
+.owner-console.model-profile .escort-tier[data-tier="vip"] { --tier-bg: #fff3d2; --tier-color: #865306; }
+.owner-console.model-profile .escort-tier[data-tier="vvip"] { --tier-bg: #f1e8ff; --tier-color: #682da4; }
+.owner-console.model-profile .escort-tier[data-tier="agency"] { --tier-bg: #ddf8f4; --tier-color: #006962; }
 .owner-console.model-profile .profile-media-actions button,
 .owner-console.model-profile .profile-manage-toggle { min-height: 36px; }
 

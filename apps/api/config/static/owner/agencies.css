@@ -29,7 +29,14 @@
   & .agency-detail-grid dl { margin: 0 0 .65rem; }
   & .agency-detail-grid dl div, .agency-roster li { display: flex; justify-content: space-between; gap: .5rem; padding: .32rem 0; border-bottom: 1px solid var(--oc-line); }
   & .agency-detail-grid dd { margin: 0; overflow-wrap: anywhere; text-align: end; }
+  & .agency-person-review { display: grid; gap: .45rem; }
+  & .agency-roster li > div { min-width: 0; overflow-wrap: anywhere; }
   & .agency-roster { margin: 0; padding: 0; }
+  & .agency-draft-quotes { border: 1px solid var(--oc-line); border-radius: 6px; margin-bottom: 1rem; background: var(--oc-card); }
+  & .agency-draft-quotes h2 { font-size: 15px; margin: 0; padding: .8rem; color: var(--oc-title); background: var(--oc-head); }
+  & .agency-draft-quotes article { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; padding: .9rem; border-top: 1px solid var(--oc-line); overflow-wrap: anywhere; }
+  & .agency-draft-quotes article p { margin: .2rem 0; }
+  & .agency-draft-quotes .agency-quote-form { min-width: 0; }
   & .agency-capacity { margin-top: .8rem; }
   & .agency-quote-form { display: flex; align-items: end; flex-wrap: wrap; gap: .4rem; }
   & .agency-quote-form label { display: grid; gap: .2rem; min-width: 7rem; flex: 1 1 8rem; }
@@ -48,3 +55,8 @@
     & .agency-badge { white-space: normal; }
   }
 }
+
+.agency-person-media { display:grid; gap:.55rem; margin-top:1rem; border-top:1px solid var(--oc-line); padding-top:1rem; }
+.agency-person-media :is(img,video) { width:min(100%, 22rem); max-height:20rem; object-fit:contain; border-radius:8px; }
+.agency-person-media div { display:flex; flex-wrap:wrap; gap:.5rem; }
+.agency-person-media button { min-height:44px; }

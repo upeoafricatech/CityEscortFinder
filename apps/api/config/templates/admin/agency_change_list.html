@@ -6,36 +6,62 @@
 
 {% block content %}
   <div class="agency-tools">
-    <form class="agency-search" method="get" role="search" aria-label="Search agencies">
-      <button type="submit" aria-label="Search agencies">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
-      </button>
-      <input type="search" name="q" value="{{ cl.query }}" placeholder="Search" aria-label="Search by name, city or owner">
-    </form>
+
     {% if has_add_permission %}<a class="agency-button agency-new" href="{% add_preserved_filters add_url %}">New agency</a>{% endif %}
   </div>
+
+  {% if draft_quotes %}
+    <section class="agency-draft-quotes" aria-labelledby="draft-quotes">
+      <h2 id="draft-quotes">Roster quotes before publication ({{ draft_quotes|length }})</h2>
+      {% for capacity in draft_quotes %}
+        {% with draft=capacity.draft %}
+          <article>
+            <div>
+              <strong>{{ draft.agency_name }} · {{ capacity.requested_limit }} total places</strong>
+              <p>{{ draft.owner.email }} · {{ draft.agency_city.name }} · {{ draft.rate.plan.name }}</p>
+              <small>{{ capacity.created_at|date:"d M Y" }} · {{ capacity.get_status_display }}{% if capacity.quoted_amount %} · {{ capacity.currency }} {{ capacity.quoted_amount }} extra{% endif %}</small>
+            </div>
+            <form method="post" action="{% url 'admin:locations_massageagency_draft_quote' draft.pk %}" class="agency-quote-form">
+              {% csrf_token %}
+              <input type="hidden" name="request_id" value="{{ capacity.pk }}">
+              {% if capacity.status == "requested" %}
+                <label>Extra charge for 30 days ({{ draft.agency_city.region.country.currency }})<input type="number" min=".01" max="9999999999.99" step=".01" name="amount" required></label>
+                <button class="agency-button agency-approve" name="action" value="quote">Send quote</button>
+              {% endif %}
+              <button class="agency-button" name="action" value="close" formnovalidate>Close request</button>
+            </form>
+          </article>
+        {% endwith %}
+      {% endfor %}
+    </section>
+  {% endif %}
 
   <div id="changelist">
     <div class="results">
       <table id="result_list" class="agency-table">
-        <thead><tr><th scope="col">Agency</th><th scope="col" class="agency-city-column">City</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+        {% load owner_sheet %}{% console_columns cl "Actions" %}
         <tbody>
           {% for agency, actions, limit, capacity in agency_rows %}
             <tr id="agency-{{ agency.pk }}">
               <th scope="row">
                 <button class="agency-toggle" type="button" aria-expanded="false" aria-controls="agency-details-{{ agency.pk }}">
                   <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3 5 5-5 5"/></svg>
-                  <span>{{ agency.name }} <small class="agency-city-inline">{{ agency.city.name }}</small></span>
+                  <span>{{ agency.name }} <small class="agency-city-inline">{{ agency.city.name }}</small>
+                    {% if capacity.status == "requested" and user.is_superuser %}<small class="agency-badge">Quote requested · {{ capacity.requested_limit }} places</small>{% endif %}
+                  </span>
                 </button>
               </th>
               <td class="agency-city-column">{{ agency.city.name }}</td>
               <td>
+                {% if user.is_superuser and agency.instructions_requested_at %}<span class="agency-badge">Payment instructions requested</span>{% endif %}
+                {% if agency.pending_payments %}<span class="agency-badge">Verify payment</span>{% endif %}
                 {% if agency.is_live %}<span class="agency-badge agency-live">Live</span>
                 {% elif not agency.publication_consent %}<span class="agency-badge">Consent needed</span>
                 {% elif agency.approved %}<span class="agency-badge">Approved · private</span>
                 {% else %}<span class="agency-badge">Awaiting review</span>{% endif %}
               </td>
               <td>
+                {% if actions.edit_url and agency.photos_waiting %}<a class="agency-button" href="{{ actions.edit_url }}#photos">Review photos</a>{% endif %}
                 {% if actions.edit_url %}<a class="agency-button" href="{% add_preserved_filters actions.edit_url %}">Edit</a>{% endif %}
                 {% if actions.delete_url %}<button class="agency-button agency-remove" type="button" data-delete-url="{{ actions.delete_url }}" data-record-name="{{ agency.name }}">Delete</button>{% endif %}
               </td>

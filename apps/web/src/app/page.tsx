@@ -130,7 +130,7 @@ export default async function Home({ searchParams }: {
             </Link>
             <nav className="home-tier-switch" aria-label="Listing tier">
               <Link href={listingLink(1, "", shuffle)} aria-current={tier ? undefined : "true"}>All</Link>
-              {(["vip", "vvip"] as const).map((value) => {
+              {(["vvip", "vip"] as const).map((value) => {
                 const { label, icon: Icon } = tierOptions[value];
                 return (
                   <Link key={value} href={listingLink(1, value, shuffle)} aria-current={tier === value ? "true" : undefined}>

@@ -1,0 +1,90 @@
+{% extends "admin/finance_base.html" %}
+{% block workspace %}
+{% if request.GET.market %}<div class="scope">Market · {{ request.GET.market }}{% if request.GET.term %} · {{ request.GET.term }} days{% endif %}{% if request.GET.ledger == "collected" %} · Sandbox excluded{% endif %}</div>{% endif %}
+<section class="fin-summary overview" aria-label="Filtered totals">
+{% if tab == "receipts" %}
+  <div><span>Net receipts</span>{% for t in totals %}<strong>{{ t.currency }} {{ t.net|floatformat:"2g" }}</strong>{% empty %}<strong>—</strong>{% endfor %}</div>
+  <div><span>Gross payments</span>{% for t in totals %}<strong>{{ t.currency }} {{ t.gross|floatformat:"2g" }}</strong>{% empty %}<strong>—</strong>{% endfor %}</div>
+  <div><span>Refunds</span>{% for t in totals %}<strong>{{ t.currency }} {{ t.refunds|floatformat:"2g" }}</strong>{% empty %}<strong>—</strong>{% endfor %}</div>
+  <div><span>Matching receipts</span><strong>{{ cl.result_count }}</strong></div>
+{% else %}
+  <div><span>Active</span><strong>{{ counts.active }}</strong></div>
+  <div><span>Scheduled</span><strong>{{ counts.scheduled }}</strong></div>
+  <div><span>Pending</span><strong>{{ counts.pending }}</strong></div>
+  <div><span>Expired</span><strong>{{ counts.expired }}</strong></div>
+{% endif %}
+</section>
+<div class="fin-tools">
+  <div><h2>{{ title }} <small>{{ cl.result_count }}</small></h2>
+    <span>{% if tab == "receipts" %}Totals exclude sandbox payments{% else %}Filtered terms{% endif %} · {{ zone }}</span>
+  </div>
+  <a href="{{ request.path }}">Reset filters</a>
+</div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="{{ title }}">
+<table class="transactions-table">
+  <thead><tr>
+    <th><button popovertarget="listing-search" {% if q %}class="applied"{% endif %}>Listing</button></th>
+    <th><button popovertarget="types" {% if request.GET.audience %}class="applied"{% endif %}>Type</button></th>
+    <th><button popovertarget="plans" {% if request.GET.tier %}class="applied"{% endif %}>Plan</button></th>
+    {% if tab == "receipts" %}<th>Days</th>{% endif %}
+    <th><button popovertarget="listing-search" {% if q %}class="applied"{% endif %}>Reference</button></th>
+    {% if tab == "receipts" %}
+      <th><button popovertarget="paid" {% if request.GET.paid_from or request.GET.paid_to or request.GET.o == "4" or request.GET.o == "-4" %}class="applied"{% endif %}>Paid · EAT</button></th>
+    {% else %}
+      <th><button popovertarget="joined" {% if request.GET.joined_from or request.GET.joined_to or request.GET.o == "4" or request.GET.o == "-4" %}class="applied"{% endif %}>Subscribed · EAT</button></th>
+      <th><button popovertarget="starts" {% if request.GET.starts_from or request.GET.starts_to or request.GET.o == "5" or request.GET.o == "-5" %}class="applied"{% endif %}>Starts · EAT</button></th>
+      <th><button popovertarget="ends" {% if request.GET.ends_from or request.GET.ends_to or request.GET.o == "6" or request.GET.o == "-6" %}class="applied"{% endif %}>Ends · EAT</button></th>
+    {% endif %}
+    <th><button popovertarget="amounts" {% if request.GET.o == amount_order or request.GET.o == "-"|add:amount_order %}class="applied"{% endif %}>Amount</button></th>
+    <th><button popovertarget="statuses" {% if request.GET.state %}class="applied"{% endif %}>Status</button></th>
+    <th>Actions</th>
+  </tr></thead>
+  <tbody>
+  {% for row in cl.result_list %}
+    <tr>
+      <th scope="row"><a href="{{ row.target }}">{{ row.listing }} ↗</a></th>
+      <td>{{ row.kind }}</td>
+      <td>{% if tab == "receipts" %}<a href="{% url 'admin:subscriptions_subscription_change' row.subscription_id %}">{% endif %}
+        {% include "admin/finance_tier.html" with plan=row.package label=row.package.name %}
+        {% if tab == "receipts" %}</a>{% elif row.paid_renewal %}<small>Renewal</small>{% endif %}</td>
+      {% if tab == "receipts" %}<td>{{ row.term_days }}</td>{% endif %}
+      <td>{% if row.payment_record %}<a href="{% url 'admin:subscriptions_membershipreceipt_change' row.payment_record.pk %}"><code>{{ row.payment_record.reference }}</code></a>{% else %}No receipt{% endif %}</td>
+      {% if tab == "receipts" %}
+        <td>{{ row.paid_at|date:"d M Y" }}<small>{{ row.paid_at|date:"H:i" }}</small></td>
+      {% else %}
+        <td>{{ row.subscribed_at|date:"d M Y" }}<small>{{ row.subscribed_at|date:"H:i" }}</small></td>
+        <td>{{ row.starts_at|date:"d M Y" }}<small>{{ row.starts_at|date:"H:i" }}</small></td>
+        <td>{{ row.ends_at|date:"d M Y" }}<small>{{ row.ends_at|date:"H:i" }}</small></td>
+      {% endif %}
+      <td class="money">{% if row.payment_record %}{{ row.payment_record.currency }} {{ row.payment_record.amount|floatformat:"-2g" }}
+        {% if row.payment_record.refunded_amount %}<small>Refunded {{ row.payment_record.refunded_amount|floatformat:"-2g" }}</small>{% endif %}{% else %}—{% endif %}</td>
+      {% if tab == "receipts" %}
+        <td><span class="pill {{ row.payment_state }}">{% if row.payment_state == "partial" %}Partial refund{% else %}{{ row.payment_state|capfirst }}{% endif %}</span></td>
+      {% else %}
+        <td><span class="pill {{ row.term_state }}" data-state="{{ row.term_state }}">{{ row.term_state|capfirst }}</span></td>
+      {% endif %}
+      <td><a class="record-link" href="{{ row.detail_url }}">{% if tab == "receipts" %}View{% else %}Manage{% endif %} ↗</a></td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="{% if tab == 'receipts' %}9{% else %}10{% endif %}" class="fin-empty"><h3>No matching {{ title|lower }}</h3>
+    <a href="{{ request.path }}">Clear filters</a></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% include "admin/finance_dropdowns.html" %}
+{% if tab == "receipts" %}
+  {% include "admin/record_dates.html" with key="paid" start=request.GET.paid_from end=request.GET.paid_to sort="4" %}
+{% else %}
+  {% include "admin/record_dates.html" with key="joined" start=request.GET.joined_from end=request.GET.joined_to sort="4" %}
+  {% include "admin/record_dates.html" with key="starts" start=request.GET.starts_from end=request.GET.starts_to sort="5" %}
+  {% include "admin/record_dates.html" with key="ends" start=request.GET.ends_from end=request.GET.ends_to sort="6" %}
+{% endif %}
+<footer class="fin-foot">
+  <span>Page {{ cl.page_num }} of {{ cl.paginator.num_pages }}</span>
+  <span>
+    {% if cl.page_num > 1 %}<a href="{% querystring p=cl.page_num|add:'-1' %}">Previous</a>{% endif %}
+    {% if cl.page_num < cl.paginator.num_pages %}<a href="{% querystring p=cl.page_num|add:'1' %}">Next</a>{% endif %}
+  </span>
+</footer>
+{% endblock %}

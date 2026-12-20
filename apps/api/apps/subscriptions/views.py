@@ -1,5 +1,4 @@
 from django.db.models import Prefetch
-from django.http import FileResponse
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -15,7 +14,7 @@ from .models import (
     MembershipReceipt,
     OfflinePaymentSubmission,
 )
-from .receipt_pdf import render_receipt
+from .receipt_image import receipt_response, with_method
 
 
 class BillingPreferencesSerializer(serializers.ModelSerializer):
@@ -43,13 +42,14 @@ class MyBillingPreferences(generics.GenericAPIView):
 
 
 class MemberReceiptSerializer(serializers.ModelSerializer):
+    payment_method = serializers.CharField(read_only=True)
     plan = serializers.CharField(source="subscription.plan.name", default="", read_only=True)
     country = serializers.CharField(source="subscription.country.name", read_only=True)
 
     class Meta:
         model = MembershipReceipt
         fields = [
-            "id", "reference", "plan", "country", "currency", "amount", "paid_at",
+            "id", "reference", "payment_method", "plan", "country", "currency", "amount", "paid_at",
             "term_days", "refunded_amount", "refunded_at",
         ]
 
@@ -67,6 +67,7 @@ class MyMembershipReceipts(generics.ListAPIView):
         response = super().get_paginated_response(data)
         if self.paginator.page.number == 1:
             pending = OfflinePaymentSubmission.with_receipt_status().filter(
+                rejected_at__isnull=True,
                 owner=self.request.user, confirmed=False,
             ).order_by("-submitted_at", "-pk")
             response.data["pending"] = [
@@ -78,22 +79,18 @@ class MyMembershipReceipts(generics.ListAPIView):
 
     def get_queryset(self):
         return (
-            MembershipReceipt.objects.filter(subscription__owner=self.request.user)
+            with_method(MembershipReceipt.objects.filter(subscription__owner=self.request.user))
             .select_related("subscription__plan", "subscription__country")
             .order_by("-paid_at", "-pk")
         )
 
 
-class MyMembershipReceiptPDF(MyMembershipReceipts):
+class MyMembershipReceiptImage(MyMembershipReceipts):
     pagination_class = None
 
-    @extend_schema(responses={(200, "application/pdf"): OpenApiTypes.BINARY})
+    @extend_schema(responses={(200, "image/png"): OpenApiTypes.BINARY})
     def get(self, request, *args, **kwargs):
-        receipt = self.get_object()
-        return FileResponse(
-            render_receipt(receipt), content_type="application/pdf", as_attachment=True,
-            filename=f"membership-receipt-{receipt.pk}.pdf",
-        )
+        return receipt_response(self.get_object())
 
 
 class MembershipRateSerializer(serializers.ModelSerializer):
@@ -138,8 +135,7 @@ class PricingList(generics.ListAPIView):
         return {**super().get_serializer_context(), "pricing_time": timezone.now()}
 
     def get_queryset(self):
-        rates = MembershipRate.objects.filter(
-            archived=False,
+        rates = MembershipRate.catalog_rates().filter(
             published=True, country__listed_in_directory=True, country__enabled=True
         ).select_related("country")
         return (
@@ -161,8 +157,8 @@ class PricingPreviewList(PricingList):
         return response
 
     def get_queryset(self):
-        rates = MembershipRate.objects.filter(
-            archived=False, country__listed_in_directory=True
+        rates = MembershipRate.catalog_rates().filter(
+            country__listed_in_directory=True
         ).select_related("country")
         return (
             MembershipPlan.objects.filter(archived=False, rates__in=rates)

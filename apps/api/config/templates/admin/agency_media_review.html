@@ -1,0 +1,22 @@
+                {% for item in entry.media.all %}
+                  {% url 'admin:locations_massageagency_media' item.pk as media_url %}
+                  <form method="post" action="{{ manage_url }}" class="agency-person-media">{% csrf_token %}
+                    <input type="hidden" name="action" value="review_media">
+                    <input type="hidden" name="entry_id" value="{{ entry.pk }}">
+                    <input type="hidden" name="revision" value="{{ entry.revision }}">
+                    <input type="hidden" name="media_id" value="{{ item.pk }}">
+                    <input type="hidden" name="previous" value="{{ item.status }}">
+                    <strong>{% if item.replaces_id %}Replacement · {% endif %}{{ item.get_kind_display }} · {{ item.get_status_display }}</strong>
+                    {% if item.kind == "video" %}
+                      <video src="{{ media_url }}" controls preload="none" playsinline></video>
+                    {% else %}
+                      <a href="{{ media_url }}" target="_blank" rel="noopener"><img src="{{ media_url }}" alt="{{ entry.display_name }} · {{ item.get_kind_display }}" loading="lazy"></a>
+                    {% endif %}
+                    <span>{% if entry.preview_position != None %}Local test media{% else %}Permission confirmed by agency{% endif %} · {{ item.consented_at }}</span>
+                    <div>
+                      {% if item.status != "approved" %}<button class="agency-button agency-approve" name="decision" value="approved">Approve media</button>{% endif %}
+                      {% if item.status != "rejected" %}<button class="agency-button" name="decision" value="rejected">Reject media</button>{% endif %}
+                      {% if item.status != "pending" %}<button class="agency-button" name="decision" value="pending">Return to review</button>{% endif %}
+                    </div>
+                  </form>
+                {% endfor %}

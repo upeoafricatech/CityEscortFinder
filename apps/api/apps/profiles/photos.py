@@ -1,6 +1,5 @@
 import subprocess
 
-from django.conf import settings
 from django.db import transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -13,7 +12,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
-from apps.accounts.models import User
+from apps.accounts.models import PlatformSettings, User
 
 from .models import Profile, ProfilePhoto, ProfileVideo
 
@@ -133,7 +132,7 @@ class OwnerPhotoList(generics.ListCreateAPIView):
 
     @extend_schema(request=PhotoUploadSerializer, responses={201: PhotoSerializer})
     def post(self, request, *args, **kwargs):
-        if not settings.VIDEO_UPLOADS_ENABLED:
+        if not PlatformSettings.upload_policy()["photo_uploads_enabled"]:
             raise PermissionDenied("Photo uploads are currently unavailable.")
         profile = Profile.objects.filter(owner=request.user).first()
         if not can_save_draft_photo(request.user, profile):
@@ -144,6 +143,8 @@ class OwnerPhotoList(generics.ListCreateAPIView):
         upload.is_valid(raise_exception=True)
         data = upload.validated_data
         with transaction.atomic():
+            if not PlatformSettings.upload_policy()["photo_uploads_enabled"]:
+                raise PermissionDenied("Photo uploads are currently unavailable.")
             owner = get_object_or_404(
                 User.objects.select_for_update(), pk=request.user.pk
             )

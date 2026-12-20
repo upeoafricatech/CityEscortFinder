@@ -1,14 +1,24 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import generics, serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from apps.locations.models import AgencyCapacityRequest, MassageAgency
 from apps.profiles.models import Profile
 
+from .daraja import configured_provider, live_enabled, sandbox_enabled
 from .manual_payment import manual_membership_rates
-from .models import BillingConfiguration, MembershipReceipt, OfflinePaymentSubmission
+from .models import (
+    PAYBILL_ACCOUNT_PATTERN,
+    BillingConfiguration,
+    DarajaSandboxPayment,
+    MembershipPlan,
+    MembershipReceipt,
+    OfflinePaymentSubmission,
+)
 
 
 class TillCheckoutSelection(serializers.Serializer):
@@ -19,15 +29,23 @@ class TillCheckoutSelection(serializers.Serializer):
 
 class TillPaymentSubmission(TillCheckoutSelection):
     reference = serializers.RegexField(r"^[A-Za-z0-9]{8,20}$", trim_whitespace=True)
+    offline = serializers.CharField(max_length=500, required=False)
     till = serializers.RegexField(r"^[0-9]{5,12}$", required=False)
     paybill = serializers.RegexField(r"^[0-9]{5,12}$", required=False)
-    account = serializers.RegexField(r"^[0-9]{4,32}$", required=False)
+    account = serializers.RegexField(PAYBILL_ACCOUNT_PATTERN, required=False)
     amount = serializers.DecimalField(max_digits=12, decimal_places=2)
 
     def validate(self, attrs):
-        if ("till" in attrs) == ("paybill" in attrs) or ("paybill" in attrs) != ("account" in attrs):
+        if "offline" in attrs and not {"till", "paybill", "account"}.intersection(attrs):
+            return attrs
+        if "offline" in attrs or ("till" in attrs) == ("paybill" in attrs) or ("paybill" in attrs) != ("account" in attrs):
             raise serializers.ValidationError("Choose one payment method and include its destination.")
         return attrs
+
+
+class SandboxPush(TillCheckoutSelection):
+    phone = serializers.RegexField(r"^254[17][0-9]{8}$")
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2)
 
 
 class ReferenceCorrection(serializers.Serializer):
@@ -51,10 +69,12 @@ class MyTillCheckout(generics.GenericAPIView):
         # Staff reconciliation also locks the owner before matching the payment.
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
         entries = OfflinePaymentSubmission.objects.filter(owner=request.user)
-        payment = entries.select_for_update().filter(reference=previous).first()
+        payment = entries.select_for_update().filter(reference=previous, rejected_at__isnull=True).first()
         if not payment or MembershipReceipt.objects.filter(reference__iexact=previous).exists():
             return Response({"detail": "Refresh Billing to see the current payment status."}, status=409)
-        if (entries.exclude(pk=payment.pk).filter(reference=reference).exists()
+        BillingConfiguration.objects.select_for_update().filter(pk=1).first()
+        if (OfflinePaymentSubmission.objects.exclude(pk=payment.pk).filter(Q(owner=request.user) | Q(rejected_at__isnull=True), reference=reference).exists()
+                or AgencyCapacityRequest.objects.filter(payment_reference__iexact=reference).exists()
                 or MembershipReceipt.objects.filter(reference__iexact=reference).exists()):
             return Response({"detail": "This transaction code is already recorded."}, status=409)
         if previous != reference:
@@ -64,11 +84,17 @@ class MyTillCheckout(generics.GenericAPIView):
 
     @staticmethod
     def rate_for(user, data):
-        if data["country"] != "KE" or not Profile.objects.available().filter(
+        if data["country"] != "KE":
+            return None
+        if MassageAgency.objects.filter(owner=user, city__region__country_id="KE").exists():
+            audience = MembershipPlan.Audience.ORGANISATION
+        elif Profile.objects.available().filter(
             owner=user, city__region__country_id="KE"
         ).exclude(moderation_status=Profile.Moderation.RESTRICTED).exists():
+            audience = MembershipPlan.Audience.INDIVIDUAL
+        else:
             return None
-        return manual_membership_rates().filter(
+        return manual_membership_rates(audience).filter(
             country_id="KE", country__currency="KES", country__listed_in_directory=True,
             plan__slug=data["plan"], duration_days=data["days"],
         ).first()
@@ -78,14 +104,40 @@ class MyTillCheckout(generics.GenericAPIView):
         selection.is_valid(raise_exception=True)
         rate = self.rate_for(request.user, selection.validated_data)
         config = BillingConfiguration.objects.filter(pk=1).first()
-        if not config or not rate:
+        if not rate:
             return Response({"method": None})
+        config = config or BillingConfiguration()
         quote = {"amount": f"{rate.price_at(timezone.now()):.2f}", "currency": "KES"}
         methods = {"method": {**quote, "till": config.mpesa_till} if config.mpesa_enabled else None}
+        if config.method_icons:
+            methods["icons"] = config.method_icons
         if config.paybill_enabled:
             methods["paybill"] = {**quote, "paybill": config.paybill_number, "account": config.paybill_account}
+        if config.offline_enabled and config.offline_instructions:
+            methods["offline"] = {**quote, "offline": config.offline_instructions}
+        from .daraja import callback_origin
+
+        test = sandbox_enabled()
+        if (test or live_enabled()) and request.user.email.endswith("@example.test") == test:
+            if ((config.stk_enabled if test else config.live_stk_enabled) and callback_origin()
+                    and configured_provider() and quote["amount"].endswith(".00")):
+                methods["stk"] = quote
+            status = DarajaSandboxPayment.objects.filter(
+                owner=request.user, plan=rate.plan, term_days=rate.duration_days, is_sandbox=test,
+            ).order_by("-created_at").values_list("status", flat=True).first()
+            if status or "stk" in methods:
+                methods["sandbox"] = test
+            if status:
+                methods["stk_status"] = status
+        latest = OfflinePaymentSubmission.with_receipt_status().filter(
+            owner=request.user, rate=rate,
+        ).order_by("-submitted_at", "-pk").first()
+        if latest and latest.rejected_at:
+            methods["rejection"] = latest.rejection_reason
+        if latest and latest.confirmed:
+            methods["confirmed_reference"] = latest.reference
         pending = OfflinePaymentSubmission.with_receipt_status().filter(
-            owner=request.user, rate=rate, confirmed=False,
+            owner=request.user, rate=rate, confirmed=False, rejected_at__isnull=True,
         ).order_by("-submitted_at", "-pk").values_list("reference", flat=True).first()
         if pending:
             methods["pending_reference"] = pending
@@ -101,7 +153,8 @@ class MyTillCheckout(generics.GenericAPIView):
         config = BillingConfiguration.objects.select_for_update().filter(pk=1).first()
         existing = OfflinePaymentSubmission.objects.filter(owner=request.user, reference=reference).first()
         if existing:
-            if (existing.till_number != data.get("paybill", data.get("till"))
+            if (existing.rejected_at or existing.offline_instructions != data.get("offline", "")
+                    or existing.till_number != data.get("paybill", data.get("till", ""))
                     or existing.paybill_account != data.get("account", "") or existing.amount != data["amount"]
                     or not existing.rate_id or existing.rate.plan.slug != data["plan"]
                     or existing.term_days != data["days"] or existing.rate.country_id != data["country"]):
@@ -109,20 +162,52 @@ class MyTillCheckout(generics.GenericAPIView):
             return Response({"reference": existing.reference})
         rate = self.rate_for(request.user, data)
         bank = "paybill" in data
-        if not config or not rate or not (config.paybill_enabled if bank else config.mpesa_enabled):
+        offline = "offline" in data
+        if not config or not rate or not (config.offline_enabled if offline else config.paybill_enabled if bank else config.mpesa_enabled):
             return Response({"detail": "This payment method is unavailable for this listing and plan."}, status=400)
-        destination = config.paybill_number if bank else config.mpesa_till
+        destination = "" if offline else config.paybill_number if bank else config.mpesa_till
         price = rate.price_at(timezone.now())
-        if (data.get("paybill", data.get("till")) != destination or data["amount"] != price
+        if (data.get("paybill", data.get("till", "")) != destination
+                or offline and data["offline"] != config.offline_instructions or data["amount"] != price
                 or bank and data["account"] != config.paybill_account):
             return Response({"detail": "Payment details have changed. If you already paid, contact support with the transaction code."}, status=409)
-        if MembershipReceipt.objects.filter(reference__iexact=reference).exists():
+        if (OfflinePaymentSubmission.with_receipt_status().filter(
+            owner=request.user, rate=rate, confirmed=False, rejected_at__isnull=True,
+        ).exists() or OfflinePaymentSubmission.objects.filter(reference=reference, rejected_at__isnull=True).exists()
+                or AgencyCapacityRequest.objects.filter(payment_reference__iexact=reference).exists()
+                or MembershipReceipt.objects.filter(reference__iexact=reference).exists()):
             return Response({"detail": "This transaction code has already been recorded."}, status=409)
+        if DarajaSandboxPayment.objects.filter(owner=request.user, plan=rate.plan, term_days=rate.duration_days,
+                status__in=["starting", "pending", "review"], is_sandbox=sandbox_enabled()).exists():
+            return Response({"detail": "An STK Push is still pending."}, status=409)
         submission, _ = OfflinePaymentSubmission.objects.get_or_create(
             owner=request.user, reference=reference,
             defaults={
+                "offline_instructions": data.get("offline", ""),
                 "rate": rate, "till_number": destination, "paybill_account": data.get("account", ""),
                 "plan_name": rate.plan.name, "term_days": rate.duration_days, "amount": price,
             },
         )
         return Response({"reference": submission.reference})
+
+class SandboxCheckout(generics.GenericAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = SandboxPush
+
+    def post(self, request):
+        from .daraja import DarajaError, start_payment
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        fields = serializer.validated_data
+        rate = MyTillCheckout.rate_for(request.user, fields)
+        sandbox = configured_provider()
+        if not (sandbox and rate
+                and fields["amount"] == rate.price_at(timezone.now())
+                and BillingConfiguration.objects.filter(pk=1, **({"stk_enabled": True} if sandbox_enabled() else {"live_stk_enabled": True})).exists()):
+            return Response({"detail": "STK Push is unavailable for this selection."}, status=400)
+        try:
+            payment = start_payment(sandbox, request.user, rate, fields["phone"], expected_amount=fields["amount"])
+        except DarajaError as error:
+            return Response({"detail": str(error)}, status=400)
+        return Response({"status": payment.status})

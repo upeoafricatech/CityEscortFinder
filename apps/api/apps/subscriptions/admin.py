@@ -1,3 +1,5 @@
+from datetime import date
+
 from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
@@ -13,7 +15,9 @@ from django.views.decorators.http import require_POST
 
 from config.owner_sheet import OwnerSheetAdmin, OwnerSheetFields
 
+from .finance import listing_target
 from .models import MembershipPlan, MembershipRate, MembershipReceipt, Subscription
+from .receipt_image import receipt_response, with_method
 
 
 class OfferScheduleWidget(forms.SplitDateTimeWidget):
@@ -114,7 +118,7 @@ class MembershipPlanAdmin(OwnerSheetAdmin, admin.ModelAdmin):
     )
     column_labels = {"name": "Plan", "display_order": "Order"}
     search_fields = ("name", "summary", "slug")
-    list_filter = (PlanStateFilter,)
+    list_filter = (PlanStateFilter, "audience", "featured")
     fieldsets = (
         ("Plan details", {"fields": ("name", "summary", "features")}),
         (
@@ -280,17 +284,144 @@ class SubscriptionStatusFilter(admin.SimpleListFilter):
         return queryset
 
 
+class ReceiptStatusFilter(admin.SimpleListFilter):
+    title = "Payment status"
+    parameter_name = "state"
+
+    def lookups(self, request, model_admin):
+        return (("paid", "Paid"), ("partial", "Partially refunded"), ("refunded", "Refunded"), ("sandbox", "Sandbox"))
+
+    def queryset(self, request, queryset):
+        if self.value() in dict(self.lookup_choices):
+            return queryset.filter(payment_state=self.value())
+        return queryset
+
+
+class RecordColumns(admin.ListFilter):
+    title = "Record filters"
+
+    def __init__(self, request, params, model, model_admin):
+        super().__init__(request, params, model, model_admin)
+        self.prefix = "subscription__" if model is MembershipReceipt else ""
+        self.dates = {"paid": "paid_at"} if self.prefix else {
+            "joined": "subscribed_at", "starts": "starts_at", "ends": "ends_at",
+        }
+        for key in self.expected_parameters():
+            if key in params:
+                self.used_parameters[key] = params.pop(key)[-1]
+
+    def expected_parameters(self):
+        return ["market", "ledger", "term", "tier", "audience", *[f"{key}_{bound}" for key in self.dates for bound in ("from", "to")]]
+
+    def has_output(self):
+        return True
+
+    def choices(self, changelist):
+        return ()
+
+    def queryset(self, request, queryset):
+        values = self.used_parameters
+        plan = self.prefix + "plan__"
+        if values.get("market"):
+            queryset = queryset.filter(**{self.prefix + "country_id": values["market"]})
+        if self.prefix and values.get("ledger") == "collected":
+            queryset = queryset.exclude(payment_state="sandbox").filter(currency=models.F("subscription__country__currency"))
+        if self.prefix and values.get("term"):
+            term = values["term"]
+            if not term.isascii() or not term.isdigit() or len(term) > 6:
+                return queryset.none()
+            queryset = queryset.filter(term_days=int(term))
+        if values.get("tier") == "__unassigned__":
+            queryset = queryset.filter(**{self.prefix + "plan__isnull": True})
+        elif values.get("tier"):
+            queryset = queryset.filter(**{plan + "slug": values["tier"]})
+        if values.get("audience"):
+            audience = values["audience"]
+            match = models.Q(**{plan + "audience": audience})
+            # Match listing_target for historical terms without a plan.
+            if audience in MembershipPlan.Audience.values:
+                agency = audience == "organisation"
+                match |= models.Q(**{
+                    self.prefix + "plan__isnull": True,
+                    self.prefix + "owner__massageagency__isnull": not agency,
+                    self.prefix + "owner__profile__isnull": agency,
+                })
+            queryset = queryset.filter(match)
+        for key, field in self.dates.items():
+            start, end = values.get(key + "_from"), values.get(key + "_to")
+            try:
+                if start and end and date.fromisoformat(start) > date.fromisoformat(end):
+                    raise ValueError
+                for value, op in ((start, "gte"), (end, "lte")):
+                    if value:
+                        queryset = queryset.filter(**{field + "__date__" + op: date.fromisoformat(value)})
+            except ValueError:
+                messages.error(request, "Choose a valid date range in Nairobi time.")
+                return queryset.none()
+        return queryset
+
+
+class FinanceRecordsAdmin(OwnerSheetAdmin, admin.ModelAdmin):
+    change_list_template = "admin/finance_records.html"
+    list_per_page = 25
+
+    def get_queryset(self, request):
+        prefix = "subscription__" if self.model is MembershipReceipt else ""
+        return super().get_queryset(request).annotate(
+            listing_name=models.Case(
+                models.When(**{prefix + "plan__audience": "organisation"},
+                            then=models.F(prefix + "owner__massageagency__name")),
+                default=models.F(prefix + "owner__profile__display_name"),
+                output_field=models.CharField(),
+            ),
+        )
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context)
+        if not isinstance(response, TemplateResponse) or "cl" not in response.context_data:
+            return response
+        cl = response.context_data["cl"]
+        receipts = self.model is MembershipReceipt
+        for row in cl.result_list:
+            term = row.subscription if receipts else row
+            row.kind, row.listing, row.target = listing_target(term.owner, term.plan)
+            row.package = term.plan
+            row.payment_record = row if receipts else getattr(row, "receipt", None)
+            row.detail_url = self.admin_url("change", row)
+        if receipts:
+            totals = cl.queryset.exclude(payment_state="sandbox").order_by("currency").values("currency").annotate(
+                gross=models.Sum("amount"), refunds=models.Sum("refunded_amount"),
+                net=models.Sum(models.F("amount") - models.F("refunded_amount")),
+            )
+            response.context_data["totals"] = list(totals)
+        else:
+            response.context_data["counts"] = cl.queryset.aggregate(**{
+                state: models.Count("pk", filter=models.Q(term_state=state))
+                for state in ("active", "scheduled", "pending", "expired")
+            })
+        response.context_data.update(
+            tab="receipts" if receipts else "subscriptions",
+            states=cl.filter_specs[0].lookup_choices,
+            zone="EAT", q=cl.query, tiers=MembershipPlan.objects.all(),
+            amount_order="3" if receipts else "8",
+            sorts=[(str(index), label) for index, label in enumerate(
+                ("Reference", "Account", "Currency", "Amount", "Payment date") if receipts else
+                ("Account", "Country", "Plan", "Status", "Subscribed", "Starts", "Ends", "Payment")
+            )],
+        )
+        return response
+
+
 @admin.register(Subscription)
-class SubscriptionAdmin(OwnerSheetAdmin, admin.ModelAdmin):
+class SubscriptionAdmin(FinanceRecordsAdmin):
     sheet_title = "Subscriptions"
     record_name = "subscription"
-    change_list_template = "admin/subscription_change_list.html"
     change_form_template = "admin/subscription_change_form.html"
-    list_display = ("owner", "country", "plan", "effective_status", "subscribed_on", "term_starts", "term_ends", "payment")
+    list_display = ("owner", "country", "plan", "effective_status", "subscribed_on", "term_starts", "term_ends", "payment", "receipt_amount")
     column_labels = {"owner": "Account"}
-    list_select_related = ("owner", "country", "plan", "receipt")
-    search_fields = ("owner__email", "country__name", "plan__name", "receipt__reference")
-    list_filter = (SubscriptionStatusFilter,)
+    list_select_related = ("owner__profile", "owner__massageagency", "country", "plan", "receipt")
+    search_fields = ("listing_name", "owner__email", "country__name", "plan__name", "receipt__reference")
+    list_filter = (SubscriptionStatusFilter, RecordColumns)
     ordering = ("-created_at", "-pk")
     fieldsets = (
         ("Subscription term", {"fields": ("owner", ("country", "plan"), ("starts_at", "ends_at"))}),
@@ -313,15 +444,7 @@ class SubscriptionAdmin(OwnerSheetAdmin, admin.ModelAdmin):
             subscribed_at=models.functions.Coalesce("receipt__paid_at", "created_at"),
         )
 
-    def changelist_view(self, request, extra_context=None):
-        response = super().changelist_view(request, extra_context)
-        if isinstance(response, TemplateResponse) and "cl" in response.context_data:
-            cl = response.context_data["cl"]
-            spec = next(item for item in cl.filter_specs if isinstance(item, SubscriptionStatusFilter))
-            response.context_data["subscription_states"] = list(spec.choices(cl))
-        return response
-
-    @admin.display(description="Status", ordering="term_state")
+    @admin.display(description="Effective status", ordering="term_state")
     def effective_status(self, obj):
         return format_html(
             '<span class="subscription-state" data-state="{}">{}</span>',
@@ -352,6 +475,10 @@ class SubscriptionAdmin(OwnerSheetAdmin, admin.ModelAdmin):
     def term_ends(self, obj):
         return self._term_date(obj.ends_at)
 
+    @admin.display(ordering="receipt__amount")
+    def receipt_amount(self, obj):
+        return obj.receipt.amount if hasattr(obj, "receipt") else None
+
     @admin.display(description="Payment", ordering="receipt__paid_at", empty_value="—")
     def payment(self, obj):
         receipt = getattr(obj, "receipt", None)
@@ -367,7 +494,7 @@ class SubscriptionAdmin(OwnerSheetAdmin, admin.ModelAdmin):
     def get_fieldsets(self, request, obj=None):
         if obj:
             return (
-                self.fieldsets[0],
+                ("Subscription term", {"fields": ("owner", "country", "plan", "term_starts", "term_ends")}),
                 ("Status and payment", {"fields": ("status", "effective_status", "payment")}),
             )
         return self.fieldsets
@@ -405,7 +532,7 @@ class SubscriptionAdmin(OwnerSheetAdmin, admin.ModelAdmin):
         return user.is_active and user.is_staff and user.is_superuser
 
     def get_readonly_fields(self, request, obj=None):
-        return ("owner", "country", "plan", "starts_at", "ends_at", "effective_status", "payment") if obj else ()
+        return ("owner", "country", "plan", "term_starts", "term_ends", "effective_status", "payment") if obj else ()
 
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
@@ -419,6 +546,13 @@ class SubscriptionAdmin(OwnerSheetAdmin, admin.ModelAdmin):
                 time_attrs={"type": "time", "aria-label": f"{label} time"},
             )
         return form
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        term = self.get_object(request, object_id)
+        if term:
+            kind, name, url = listing_target(term.owner, term.plan)
+            extra_context = {**(extra_context or {}), "listing_label": f"{kind} · {name}", "listing_url": url}
+        return super().change_view(request, object_id, form_url, extra_context)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "plan":
@@ -434,7 +568,30 @@ class SubscriptionAdmin(OwnerSheetAdmin, admin.ModelAdmin):
 
 
 @admin.register(MembershipReceipt)
-class MembershipReceiptAdmin(OwnerSheetAdmin, admin.ModelAdmin):
+class MembershipReceiptAdmin(FinanceRecordsAdmin):
+    change_form_template = "admin/finance_receipt.html"
+    list_filter = (ReceiptStatusFilter, RecordColumns)
+
+    def get_urls(self):
+        return [path("<int:pk>/png/", self.admin_site.admin_view(self.image),
+                     name="receipt_image"), *super().get_urls()]
+
+    def image(self, request, pk):
+        receipt = get_object_or_404(self.get_queryset(request), pk=pk)
+        if not self.has_view_permission(request, receipt):
+            raise PermissionDenied
+        return receipt_response(receipt)
+
+    def get_queryset(self, request):
+        return with_method(super().get_queryset(request)).annotate(
+            payment_state=models.Case(
+                models.When(reference__startswith="DARAJA-SBX-", then=models.Value("sandbox")),
+                models.When(refunded_amount=models.F("amount"), then=models.Value("refunded")),
+                models.When(refunded_amount__gt=0, then=models.Value("partial")),
+                default=models.Value("paid"),
+            ),
+        )
+
     sheet_title = "Receipts"
     record_name = "receipt"
     list_display = (
@@ -445,14 +602,17 @@ class MembershipReceiptAdmin(OwnerSheetAdmin, admin.ModelAdmin):
         "paid_at",
     )
     column_labels = {"paid_at": "Paid"}
-    list_select_related = ("subscription__owner", "subscription__country")
-    search_fields = ("reference", "subscription__owner__email")
+    list_select_related = ("subscription__owner__profile", "subscription__owner__massageagency",
+                           "subscription__plan", "subscription__country")
+    search_fields = ("listing_name", "reference", "subscription__owner__email", "subscription__plan__name")
     autocomplete_fields = ("subscription",)
     readonly_fields = ("currency",)
 
     @admin.display(description="Subscription", ordering="subscription__owner__email")
     def subscription_label(self, obj):
-        return f"{obj.subscription.owner} · {obj.subscription.country.code}"
+        kind, name, target = listing_target(obj.subscription.owner, obj.subscription.plan)
+        return format_html('<a href="{}">{} · {}</a><br>{} · {}', target, name, kind,
+                           obj.subscription.owner.email, obj.subscription.country.code)
 
     class form(forms.ModelForm):
         class Meta:
@@ -476,6 +636,8 @@ class MembershipReceiptAdmin(OwnerSheetAdmin, admin.ModelAdmin):
                             "reference",
                             "subscription_label",
                             "currency",
+                            "refunded_amount",
+                            "refunded_at",
                             *fields[2:],
                         )
                     },

@@ -1,4 +1,4 @@
-from datetime import datetime, time, timezone
+from datetime import datetime, time
 from uuid import UUID
 
 from django import forms
@@ -7,6 +7,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import CharField, Q, Value
 from django.db.models.functions import Cast, Lower, Replace
 from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.http import require_safe
 
 from apps.profiles.models import Profile
@@ -18,7 +19,7 @@ ACTIONS = {"create": "Created", "update": "Updated", "delete": "Deleted", "faile
 SOURCES = {"staff": "Staff", "member": "Member", "visitor": "Visitor", "system": "System"}
 OPERATION_LABELS = {
     "my-mpesa-till": "M-Pesa checkout", "my-membership-receipts": "Billing receipts",
-    "my-membership-receipt-pdf": "Receipt download", "admin:profile-hold": "Manage listing",
+    "my-membership-receipt-png": "Receipt download", "admin:profile-hold": "Manage listing",
     "profile-draft": "Listing draft", "admin:activity-log": "Activity logs",
 }
 PAGE_SIZE = 50
@@ -77,9 +78,9 @@ def activity_log(request, site):
         if data["source"]:
             events = events.filter(source=data["source"])
         if data["start"]:
-            events = events.filter(occurred_at__gte=datetime.combine(data["start"], time.min, timezone.utc))
+            events = events.filter(occurred_at__gte=datetime.combine(data["start"], time.min, timezone.get_current_timezone()))
         if data["end"]:
-            events = events.filter(occurred_at__lte=datetime.combine(data["end"], time.max, timezone.utc))
+            events = events.filter(occurred_at__lte=datetime.combine(data["end"], time.max, timezone.get_current_timezone()))
     else:
         events = events.none()
 

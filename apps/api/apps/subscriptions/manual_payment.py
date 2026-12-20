@@ -11,6 +11,7 @@ from .models import (
     MembershipRate,
     MembershipReceipt,
     OfflinePaymentSubmission,
+    PaymentNotice,
     Subscription,
 )
 from .terms import membership_window
@@ -18,13 +19,11 @@ from .terms import membership_window
 
 def manual_membership_rates(audience=MembershipPlan.Audience.INDIVIDUAL):
     return (
-        MembershipRate.objects.filter(
+        MembershipRate.catalog_rates().filter(
             published=True,
-            archived=False,
             amount__gt=0,
             country__enabled=True,
             plan__published=True,
-            plan__archived=False,
             plan__audience=audience,
         )
         .select_related("plan", "country")
@@ -32,8 +31,9 @@ def manual_membership_rates(audience=MembershipPlan.Audience.INDIVIDUAL):
     )
 
 
+@transaction.atomic
 def record_membership_receipt(*, owner_id, country_id, plan_id, term_days, amount, reference,
-                              paid_at, now, starts_at=None, credit_until=None):
+                              paid_at, now, method, starts_at=None, credit_until=None):
     current = None
     if starts_at is None:
         current, starts_at, _ = membership_window(owner_id, country_id, now, lock=True)
@@ -47,16 +47,25 @@ def record_membership_receipt(*, owner_id, country_id, plan_id, term_days, amoun
         starts_at=starts_at,
         ends_at=paid_days_start + timedelta(days=term_days),
     )
-    return MembershipReceipt.objects.create(
+    receipt = MembershipReceipt.objects.create(
         subscription=subscription, reference=reference, amount=amount,
-        paid_at=paid_at, term_days=term_days,
+        paid_at=paid_at, term_days=term_days, recorded_method=method,
     )
+    PaymentNotice.objects.create(
+        owner_id=owner_id, event=f"receipt-{receipt.pk}",
+        title="Sandbox payment confirmed" if reference.startswith("DARAJA-SBX-") else "Payment confirmed",
+        message=f"{receipt.currency} {amount:,.2f} received for {subscription.plan.name}. Your {term_days}-day receipt is ready.",
+    )
+    return receipt
 
 
 class ManualMembershipPaymentForm(forms.Form):
     rate = forms.ModelChoiceField(
         queryset=MembershipRate.objects.none(), label="Membership rate"
     )
+    method = forms.ChoiceField(required=False, choices=[
+        ("Till", "M-Pesa Till"), ("PayBill", "Bank PayBill"), ("Offline", "Offline"),
+    ])
     reference = forms.CharField(max_length=120, label="Payment reference")
     amount = forms.DecimalField(
         min_value=Decimal("0.01"),
@@ -99,6 +108,10 @@ class ManualMembershipPaymentForm(forms.Form):
             raise ValidationError(
                 "Enter a payment reference of at most 120 characters."
             )
+        if (OfflinePaymentSubmission.objects.filter(reference=reference, rejected_at__isnull=True)
+                .exclude(pk=self.submission.pk if self.submission else None).exists()
+                or self.submission and self.submission.rejected_at):
+            raise ValidationError("Resolve the conflicting or rejected submission in Finance first.")
         if (
             MembershipReceipt.objects.filter(reference__iexact=reference).exists()
             or AgencyCapacityRequest.objects.filter(
@@ -121,6 +134,8 @@ class ManualMembershipPaymentForm(forms.Form):
         paid_at = values.get("paid_at")
         if rate and paid_at and amount is not None:
             submitted = self.submission
+            if submitted and values.get("method") and values["method"] != submitted.channel:
+                self.add_error("method", "Choose the method on the submitted payment.")
             if submitted and submitted.rate_id != rate.pk:
                 self.add_error("rate", "Choose the membership rate for this submitted payment.")
             elif amount != (submitted.amount if submitted else rate.price_at(paid_at)):
@@ -130,13 +145,15 @@ class ManualMembershipPaymentForm(forms.Form):
     def record(self, owner_id, *, starts_at=None, credit_until=None):
         rate = self.cleaned_data["rate"]
         reference = self.cleaned_data["reference"]
+        channel = self.submission.channel if self.submission else self.cleaned_data.get("method")
+        method = dict(self.fields["method"].choices).get(channel)
         try:
             with transaction.atomic():
                 return record_membership_receipt(
                     owner_id=owner_id, country_id=rate.country_id, plan_id=rate.plan_id,
                     term_days=rate.duration_days, amount=self.cleaned_data["amount"],
                     reference=reference, paid_at=self.cleaned_data["paid_at"], now=self.now,
-                    starts_at=starts_at, credit_until=credit_until,
+                    starts_at=starts_at, credit_until=credit_until, method=method,
                 )
         except IntegrityError:
             if MembershipReceipt.objects.filter(reference__iexact=reference).exists():

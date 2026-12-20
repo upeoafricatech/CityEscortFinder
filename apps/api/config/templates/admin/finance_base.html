@@ -1,0 +1,26 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block bodyclass %}{{ block.super }} owner-finance{% endblock %}
+{% block responsive %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'owner/finance.css' %}?v=8">
+<script defer src="{% static 'owner/finance.js' %}?v=5"></script>
+{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<div class="fin">
+  <header class="fin-head">
+    <h1>Finance centre</h1>
+    {% if has_add_permission %}<a class="fin-add" href="{{ add_url }}">+ New {{ record_name }}</a>{% endif %}
+  </header>
+  <nav class="fin-tabs" aria-label="Finance">
+    <a href="{% url 'admin:finance' %}" {% if tab == 'payments' %}aria-current="page"{% endif %}>Payments</a>
+    <a href="{% url 'admin:finance' %}?tab=unpaid" {% if tab == 'unpaid' %}aria-current="page"{% endif %}>Awaiting payment</a>
+    <a href="{% url 'admin:finance' %}?tab=stk" {% if tab == 'stk' %}aria-current="page"{% endif %}>STK prompts</a>
+    <a href="{% url 'admin:subscriptions_membershipreceipt_changelist' %}" {% if tab == 'receipts' %}aria-current="page"{% endif %}>Receipts</a>
+    <a href="{% url 'admin:subscriptions_subscription_changelist' %}" {% if tab == 'subscriptions' %}aria-current="page"{% endif %}>Subscriptions</a>
+    <a href="{% url 'admin:billing' %}" {% if tab == 'methods' %}aria-current="page"{% endif %}>Payment methods</a>
+  </nav>
+  {% block workspace %}{% endblock %}
+</div>
+{% endblock %}

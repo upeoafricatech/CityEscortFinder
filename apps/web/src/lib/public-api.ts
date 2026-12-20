@@ -59,3 +59,7 @@ async function readApi<T>(path: string): Promise<T | null> {
   if (!response.ok) throw new Error("Public directory request failed.");
   return response.json();
 }
+
+export function readLocalRoster() {
+  return readApi<{ name: string; gender: import("./api").Gender | ""; position: number; media: { id: string; kind: "main" | "portfolio" | "video" }[] }[]>("/internal/local-agency/");
+}

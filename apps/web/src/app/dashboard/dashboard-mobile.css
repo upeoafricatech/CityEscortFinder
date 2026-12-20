@@ -361,3 +361,10 @@
   .listing-card-links .text-link { font-size: .76rem; gap: .24rem; }
 }
 @media (max-height: 560px) { .settings-save { position: static; } }
+
+.agency-term, .agency-next { display:grid; gap:.5rem; background:color-mix(in srgb,#009877 8%,var(--ink)); border:1px solid color-mix(in srgb,#009877 25%,var(--border)); border-radius:14px; padding:1rem; margin-block:.8rem; min-width:0; }
+.agency-term p { margin:.3rem 0 0; font-size:.88rem; }
+.agency-term a,.agency-next a { display:inline-flex; gap:.45rem; align-items:center; min-height:44px; color:var(--text); text-decoration:underline; text-underline-offset:4px; font-size:.87rem; }
+.agency-next { gap:0; }
+.agency-term .workspace-countdown { align-self:center; width:100%; margin:0; }
+@media(min-width:980px) { .agency-term { grid-template-columns:1fr minmax(18rem,42%); } }

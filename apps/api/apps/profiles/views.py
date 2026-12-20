@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.db import models, transaction
 from django.db.models.functions import MD5, Cast, Concat
 from django.http import JsonResponse
@@ -12,7 +11,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts.models import ListingOnboarding, User
+from apps.accounts.models import ListingOnboarding, PlatformSettings, User
 from apps.locations.contact import calling_code_for_country, normalize_whatsapp_number
 from apps.locations.models import Area, City, Country
 from apps.locations.views import AreaSerializer, CitySerializer
@@ -100,6 +99,7 @@ class DraftSerializer(serializers.ModelSerializer):
     directory_tier = serializers.CharField(read_only=True)
     card_photo_id = serializers.UUIDField(read_only=True, allow_null=True)
     age = serializers.IntegerField(source="public_age", allow_null=True, read_only=True)
+    photo_uploads_enabled = serializers.SerializerMethodField()
     video_uploads_enabled = serializers.SerializerMethodField()
     contact_phone = serializers.RegexField(
         r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", required=False, allow_blank=True
@@ -192,6 +192,7 @@ class DraftSerializer(serializers.ModelSerializer):
             "directory_tier",
             "card_photo_id",
             "age",
+            "photo_uploads_enabled",
             "video_uploads_enabled",
         ]
         read_only_fields = [
@@ -373,8 +374,16 @@ class DraftSerializer(serializers.ModelSerializer):
     def get_publication_blockers(self, profile) -> list[str]:
         return list(profile.publication_blockers())
 
+    def upload_policy(self):
+        if not hasattr(self, "_upload_policy"):
+            self._upload_policy = PlatformSettings.upload_policy()
+        return self._upload_policy
+
+    def get_photo_uploads_enabled(self, profile) -> bool:
+        return self.upload_policy()["photo_uploads_enabled"]
+
     def get_video_uploads_enabled(self, profile) -> bool:
-        return settings.VIDEO_UPLOADS_ENABLED
+        return self.upload_policy()["video_uploads_enabled"]
 
     def get_active_membership(self, profile) -> bool:
         return profile.active_membership

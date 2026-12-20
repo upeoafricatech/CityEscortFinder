@@ -28,3 +28,13 @@ self.addEventListener("fetch", (event) => {
     return (await cache.match(OFFLINE)) || Response.error();
   }));
 });
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(self.registration.showNotification("Account update", {
+    body: "Open your inbox to view a new message.", tag: "account-inbox",
+  }));
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow("/dashboard?view=notifications"));
+});

@@ -47,6 +47,7 @@
                 {% endfor %}
               </select>
             </label>
+            {% include "admin/receipt_method.html" with prefix="manual-" only %}
             <label>
               Payment reference
               <input type="text" name="manual-reference" maxlength="120" required>

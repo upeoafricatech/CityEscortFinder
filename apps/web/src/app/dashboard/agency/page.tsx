@@ -1,13 +1,25 @@
+import Image from "next/image";
+import { readSiteBrand } from "@/lib/public-api";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
+import { MapPin } from "lucide-react";
 import { AgencyWorkspace } from "@/components/agency-workspace";
+import { ThemeSwitch } from "@/components/theme-switch";
+import "../../onboarding/onboarding.css";
 import "../dashboard.css";
+import "../dashboard-mobile.css";
 
-export const metadata: Metadata = { title: "Agency workspace", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Agency dashboard", robots: { index: false, follow: false } };
 
-export default function AgencyWorkspacePage() {
-  return <main className="wrap directory-page">
-    <Link href="/dashboard" className="text-link">Back to dashboard</Link>
-    <AgencyWorkspace />
-  </main>;
+export default async function AgencyDashboard() {
+  const [preferences, brand] = await Promise.all([cookies(), readSiteBrand()]);
+  const theme = preferences.get("directory-theme")?.value ?? brand.defaultTheme;
+  return (
+    <section className="account-dashboard">
+      <AgencyWorkspace
+        brand={<Link className="dashboard-brand" href="/dashboard">{brand.logo ? <Image unoptimized src={brand.logo} width={32} height={32} alt="" style={{objectFit:"contain"}} /> : <span><MapPin size={21} aria-hidden /></span>}{brand.name}</Link>}
+        theme={<ThemeSwitch defaultLight={theme === "light"} />} />
+    </section>
+  );
 }

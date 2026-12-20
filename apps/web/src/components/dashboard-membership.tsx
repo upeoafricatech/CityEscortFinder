@@ -1,6 +1,6 @@
 "use client";
 
-import { MembershipPlanCard } from "@/components/membership-plan-card";
+import { AgencyRosterNote, MembershipPlanCard } from "@/components/membership-plan-card";
 import { MembershipDurationControl } from "@/components/membership-options";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -165,9 +165,12 @@ function AgencyUpgrade({ accountEmail, plans, locations, market, onUpgraded }: {
             {areas.length > 0 && <label>Area
               <select key={cityId} name="agency_area" defaultValue=""><option value="">Optional</option>{areas.map((area) => <option key={area.id} value={area.id}>{area.name}</option>)}</select>
             </label>}
-            <label className="checkbox-label"><input type="checkbox" name="agency_consent" required /><span>I agree to publish the agency listing once it is eligible.</span></label>
           </fieldset>
-          {step === "pay" && <AgencyDue plans={plans} cities={cities} cityId={cityId} />}
+          {step === "pay" && <>
+            <AgencyDue plans={plans} cities={cities} cityId={cityId} />
+            <AgencyRosterNote />
+            <label className="checkbox-label"><input type="checkbox" name="agency_consent" required /><span>I agree to publish the agency listing once it is eligible.</span></label>
+          </>}
           {step === "saved" && <p>This account is now an agency. {amount} is due. Review payment options at checkout.</p>}
           {error && <p className="field-error" role="alert">{error}</p>}
           <div className="hero-actions">

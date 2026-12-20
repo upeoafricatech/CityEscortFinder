@@ -1,51 +1,38 @@
-{% extends "admin/base_site.html" %}
-{% load static %}
-
-{% block bodyclass %}{{ block.super }} owner-billing{% endblock %}
-{% block responsive %}
-  {{ block.super }}
-  <link rel="stylesheet" href="{% static 'owner/billing.css' %}?v=4">
-{% endblock %}
-{% block breadcrumbs %}
-  <nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › Billing</div></nav>
-{% endblock %}
-{% block content %}
-  <div class="billing-workspace">
-    <nav class="billing-nav" aria-label="Payment methods">
+{% extends "admin/finance_base.html" %}
+{% block workspace %}
+{% include "admin/editor_header.html" with billing_editor=True %}
+<div class="billing-workspace">
+  <nav class="billing-nav" aria-label="Collection methods">
+    <h2>Kenya · KES</h2>
       <a class="billing-method" href="?method=paybill"{% if method == "paybill" %} aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-6 9 6H3zm2 11h14M7 11v6m5-6v6m5-6v6"/></svg>
-        <span><strong>Absa bank PayBill</strong><small>Kenya · Bank deposit</small></span>
-        <span class="billing-dot" data-active="{{ paybill_enabled|yesno:'true,false' }}"></span>
+        <span><strong>Bank PayBill</strong><small>Kenya · Bank deposit</small></span>
+        <span class="pill {{ paybill_enabled|yesno:'confirmed,off' }}">{{ paybill_enabled|yesno:"On,Off" }}</span>
       </a>
       <a class="billing-method" href="?method=daraja"{% if method == "daraja" %} aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg>
-        <span><strong>M-Pesa Express</strong><small>Kenya · Sandbox</small></span>
-        <span class="billing-dot" data-active="{{ sandbox_connected|yesno:'true,false' }}"></span>
+        <span><strong>M-Pesa Express</strong><small>Automatic verification</small></span>
+        <span class="pill {{ stk_on|yesno:'confirmed,off' }}">{{ stk_on|yesno:"On,Off" }}</span>
       </a>
       <a class="billing-method" href="?method=till"{% if method == "till" %} aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-14 5h4"/></svg>
-        <span><strong>M-Pesa Business Till</strong><small>Kenya · Manual verification</small></span>
-        <span class="billing-dot" data-active="{{ mpesa_enabled|yesno:'true,false' }}"></span>
+        <span><strong>M-Pesa Till</strong><small>Kenya · Manual verification</small></span>
+        <span class="pill {{ mpesa_enabled|yesno:'confirmed,off' }}">{{ mpesa_enabled|yesno:"On,Off" }}</span>
       </a>
-      <a class="billing-method" href="?method=south-africa"{% if method == "south-africa" %} aria-current="page"{% endif %}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18"/></svg>
-        <span><strong>South Africa</strong><small>Provider eligibility</small></span>
-        <span class="billing-dot"></span>
-      </a>
-      <a class="billing-method" href="?method=paypal"{% if method == "paypal" %} aria-current="page"{% endif %}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18m-6 5h3"/></svg>
-        <span><strong>PayPal</strong><small>Restricted for this directory</small></span>
-        <span class="billing-dot"></span>
-      </a>
-      <a class="billing-receipts" href="{% url 'admin:subscriptions_membershipreceipt_changelist' %}">View receipts <span aria-hidden="true">↗</span></a>
-    </nav>
-
-    <div class="billing-tool">
+    <a class="billing-method" href="?method=offline" {% if method == "offline" %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM6 9h1m10 6h1"/><circle cx="12" cy="12" r="3"/></svg>
+      <span><strong>Offline payment</strong><small>Custom instructions</small></span>
+      <span class="pill {{ config.offline_enabled|yesno:'confirmed,off' }}">{{ config.offline_enabled|yesno:"On,Off" }}</span>
+    </a>
+    <a class="fin-icons" href="?method=support" {% if method == "support" %}aria-current="page"{% endif %}>Reminder support →</a>
+    <a class="fin-icons" href="?method=icons" {% if method == "icons" %}aria-current="page"{% endif %}>Checkout icons →</a>
+  </nav>
+  <div class="billing-tool">
     {% if method == "paybill" %}
       <section class="billing-sheet">
-        <header class="billing-heading"><h2>Absa bank PayBill</h2><span class="billing-status" data-active="{{ paybill_enabled|yesno:'true,false' }}">{{ paybill_enabled|yesno:"Enabled,Disabled" }}</span></header>
+        <header class="billing-heading"><h2>Bank PayBill</h2><span class="billing-status" data-active="{{ paybill_enabled|yesno:'true,false' }}">{{ paybill_enabled|yesno:"Enabled,Disabled" }}</span></header>
         <div class="billing-body">
-          <p>Enter the bank-confirmed destination for listing fees. Eligible Kenya members will see both numbers at checkout. Match the transaction to a posted bank credit before recording the receipt.</p>
+          <p>Enter the receiving account exactly as issued by the bank. Include the final # for shortcodes and any leading zeros for account numbers.</p>
           <form method="post" class="billing-form">{% csrf_token %}<input type="hidden" name="action" value="save-paybill">
             {{ bank_form.non_field_errors }}
             <div class="billing-fields">
@@ -57,13 +44,6 @@
           </form>
         </div>
       </section>
-      {% include "admin/billing_till_submissions.html" %}
-    {% elif method == "paypal" %}
-      <section class="billing-sheet"><header class="billing-heading"><h2>PayPal</h2><span class="billing-status">Restricted</span></header>
-        <div class="billing-body"><p>PayPal restricts services that facilitate meetings for sexual activities. This directory cannot offer PayPal checkout under that policy.</p><a href="https://www.paypal.com/us/cshelp/article/help384">View PayPal’s policy ↗</a></div>
-      </section>
-    {% elif method == "daraja" %}
-      {% include "admin/billing_daraja.html" %}
     {% elif method == "till" %}
       <section class="billing-sheet">
         <header class="billing-heading"><h2>M-Pesa Business Till</h2><span class="billing-status" data-active="{{ mpesa_enabled|yesno:'true,false' }}">{{ mpesa_enabled|yesno:"Enabled,Disabled" }}</span></header>
@@ -78,23 +58,24 @@
           </form>
         </div>
       </section>
-      {% include "admin/billing_till_submissions.html" %}
+    {% elif method == "daraja" %}
+      {% if not live %}{% include "admin/billing_daraja.html" %}{% endif %}
+      <section class="billing-sheet">
+        <h2>M-Pesa Express at checkout</h2>
+        <form class="billing-form" method="post">{% csrf_token %}{{ options.as_p }}
+          <button name="action" value="options">Save settings</button>
+        </form>
+      </section>
     {% else %}
       <section class="billing-sheet">
-        <header class="billing-heading"><h2>South African checkout</h2><span class="billing-status">Not available</span></header>
-        <div class="billing-body billing-review">
-          <div>
-            <h3>INET-CASH</h3>
-            <p>Its policy considers directory-only escort listings. Merchant approval, rand checkout, and payouts for this business are still unconfirmed.</p>
-            <a href="https://www.inet-cash.com/static/newic/pdf/cap_en.pdf#page=3" rel="noopener noreferrer">Read the provider policy ↗</a>
-          </div>
-          <div>
-            <h3>Restricted methods</h3>
-            <p>PayPal and IntaSend restrict escort-related businesses. ZakPay excludes the dating and escort merchant category.</p>
-          </div>
-        </div>
+        {% if method == "support" %}<h2>Reminder support</h2><p>Use a public support number. Members can open WhatsApp or the contact page from their reminder. Leave blank to hide WhatsApp.</p>
+        {% elif method == "icons" %}<h2>Checkout icons</h2><p>Upload approved artwork for one method or restore its default icon.</p>
+        {% else %}<h2>Offline payment</h2><p>Customers see your instructions before submitting their payment reference for verification.</p>{% endif %}
+        <form class="billing-form" method="post" enctype="multipart/form-data">{% csrf_token %}{{ options.as_p }}
+          <button name="action" value="options">Save settings</button>
+        </form>
       </section>
     {% endif %}
-    </div>
   </div>
+</div>
 {% endblock %}

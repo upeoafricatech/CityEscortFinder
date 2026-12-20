@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.views.decorators.debug import sensitive_variables
 
+from apps.locations.models import MassageAgency
 from apps.profiles.models import Profile
 
 from .daraja import (
@@ -56,16 +57,29 @@ class DarajaTestPaymentForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["rate"].queryset = manual_membership_rates().filter(country_id="KE", country__currency="KES")
+        self.fields["rate"].queryset = (manual_membership_rates() | manual_membership_rates("organisation")).filter(
+            country_id="KE", country__currency="KES")
         self.fields["rate"].label_from_instance = lambda rate: f"{rate.plan.name} · {rate.duration_days} days · KES {rate.current_price:g}"
 
     def clean_email(self):
         email = self.cleaned_data["email"].lower()
-        if not email.endswith("@example.test") or not Profile.objects.available().filter(
+        if not email.endswith("@example.test"):
+            raise ValidationError("Use a local test member.")
+        return email
+
+    def clean(self):
+        data = super().clean()
+        email, rate = data.get("email"), data.get("rate")
+        if not email or not rate:
+            return data
+        if rate.plan.audience == "organisation":
+            if not MassageAgency.objects.filter(owner__email=email, city__region__country_id="KE").exists():
+                raise ValidationError("Choose a Kenya test agency for this plan.")
+        elif not Profile.objects.available().filter(
             owner__email=email, city__region__country_id="KE",
         ).exclude(moderation_status=Profile.Moderation.RESTRICTED).exists():
             raise ValidationError("Choose an existing local Kenya test listing.")
-        return email
+        return data
 
     @sensitive_variables("sandbox")
     def send(self):

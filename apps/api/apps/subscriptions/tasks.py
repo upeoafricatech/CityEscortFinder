@@ -1,10 +1,11 @@
 from datetime import timedelta
 
 from celery import shared_task
-from django.db.models import Exists, Q
+from django.db.models import Exists, F, Q
 from django.utils import timezone
 
 from .models import Subscription
+from .push import dispatch as dispatch
 from .terms import membership_window
 
 
@@ -46,25 +47,29 @@ def check_daraja_sandbox_payments():
         ATTEMPT_LIFETIME,
         CHECK_INTERVAL,
         DarajaError,
-        configured_sandbox,
+        configured_provider,
+        finish_attempt,
+        live_enabled,
         reconcile_payment,
         sandbox_enabled,
     )
     from .models import DarajaSandboxPayment
 
-    if not sandbox_enabled():
+    if not (live_enabled() or sandbox_enabled()):
         return
     now = timezone.now()
     status = DarajaSandboxPayment.Status
-    DarajaSandboxPayment.objects.filter(
-        status__in=[status.STARTING, status.PENDING], created_at__lt=now - ATTEMPT_LIFETIME,
-    ).update(status=status.REVIEW, next_check_at=None)
-    sandbox = configured_sandbox()
+    attempts = DarajaSandboxPayment.objects.filter(is_sandbox=sandbox_enabled())
+    for stale in attempts.filter(status__in=[status.STARTING, status.PENDING],
+                                 created_at__lt=now - ATTEMPT_LIFETIME)[:100]:
+        finish_attempt(stale, "review", expected=stale.status)
+    sandbox = configured_provider()
     if sandbox is None:
         return
-    due = DarajaSandboxPayment.objects.filter(status=status.PENDING, next_check_at__lte=now)
+    due = attempts.filter(status=status.PENDING, next_check_at__lte=now)
     for payment in due.order_by("next_check_at")[:10]:
-        if due.filter(pk=payment.pk).update(next_check_at=now + CHECK_INTERVAL):
+        if due.filter(pk=payment.pk).update(next_check_at=now + CHECK_INTERVAL,
+                                                checked_at=now, check_count=F("check_count") + 1):
             try:
                 reconcile_payment(payment, sandbox)
             except DarajaError:

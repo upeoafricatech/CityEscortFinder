@@ -1,0 +1,15 @@
+
+.receipt-printer { text-align:center; padding:1rem; border-radius:14px; background:#eeeaf2; color:#281329; }
+.receipt-slot { max-width:360px; margin:0 auto 1rem; padding:0 10px 12px; overflow:hidden; border-top:9px solid #271530; border-radius:7px; }
+.receipt-slot img { width:100%; vertical-align:top; box-shadow:0 6px 12px #2613361f; }
+.receipt-printer .billing-download { background:#006953; color:white; min-height:44px; margin:0; }
+@media (prefers-reduced-motion:no-preference) {
+  .receipt-slot img:not([hidden]) { animation:receipt-feed 1.25s cubic-bezier(.22,.6,.24,1) both; }
+  @keyframes receipt-feed { from { transform:translateY(-100%); } 52% { transform:translateY(-33%); } 60% { transform:translateY(-33%); } to { transform:translateY(0); } }
+}
+
+.receipt-layout { display:grid; grid-template-columns:minmax(0,400px) minmax(0,1fr); gap:1.25rem; align-items:start; }
+.receipt-layout .billing-download { display:flex; align-items:center; justify-content:center; border-radius:8px; font-weight:600; }
+.receipt-layout .billing-download:active { background:#004a3a; }
+.receipt-layout > div { overflow-wrap:anywhere; min-width:0; }
+@media(max-width:1080px) { .receipt-layout { grid-template-columns:minmax(0,1fr); } }

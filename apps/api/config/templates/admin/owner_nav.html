@@ -1,5 +1,5 @@
 <div class="owner-nav owner-module-grid">
-  <a class="owner-nav-link{% if overview_current %} is-current{% endif %}" href="{% url 'admin:index' %}">
+  <a class="owner-nav-link{% if overview_current %} is-current{% endif %}" href="{% url 'admin:index' %}" {% if overview_current %}aria-current="page"{% endif %}>
     {{ overview_icon }}<span class="owner-label">Overview</span>
   </a>
   {% for section in sections %}
@@ -8,7 +8,7 @@
       <ul>
         {% for item in section.items %}
           <li{% if item.current %} class="is-current"{% endif %}>
-            <a href="{{ item.url }}">{{ item.icon }}<span class="owner-label">{{ item.name }}</span></a>
+            <a href="{{ item.url }}" {% if item.current %}aria-current="page"{% endif %}>{{ item.icon }}<span class="owner-label">{{ item.name }}</span></a>
             {% if item.add_url %}<a class="owner-nav-add" href="{{ item.add_url }}" aria-label="Add {{ item.name }}">+</a>{% endif %}
           </li>
         {% endfor %}

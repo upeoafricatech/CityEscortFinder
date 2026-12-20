@@ -2,22 +2,24 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, Clock3, Megaphone } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, Clock3, Megaphone, Receipt } from "lucide-react";
 import { request, write } from "@/lib/api";
 
 type Notice = {
   id: number;
-  kind: "announcement" | "renewal";
+  kind: "announcement" | "renewal" | "payment";
   title: string;
   message: string;
   link: string;
   link_label: string;
+  support?: string;
+  whatsapp?: string;
   created_at: string;
   read: boolean;
 };
 type Inbox = { results: Notice[]; unread: number; has_more: boolean };
 const inboxChanged = "dashboard-inbox-changed";
-const noticeDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+const noticeDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Africa/Nairobi" });
 const pageSize = 12;
 
 function useInbox(limit: number, offset: number) {
@@ -75,7 +77,7 @@ function NoticeList({ accountEmail, inbox, failed, retryLoad }: Pick<ReturnType<
 function NoticeRow({ notice, accountEmail }: { notice: Notice; accountEmail: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(false);
-  const Icon = notice.kind === "renewal" ? Clock3 : Megaphone;
+  const Icon = notice.kind === "payment" ? Receipt : notice.kind === "renewal" ? Clock3 : Megaphone;
 
   async function markRead() {
     setPending(true);
@@ -101,6 +103,8 @@ function NoticeRow({ notice, accountEmail }: { notice: Notice; accountEmail: str
       <p>{notice.message}</p>
       <div className="dashboard-notice-actions">
         {notice.link && <Link href={notice.link} className="text-link">{notice.link_label || "Open"} <ArrowUpRight size={14} aria-hidden /></Link>}
+        {notice.support && <Link className="text-link" href="/contact">Contact support</Link>}
+        {notice.whatsapp && <a className="text-link" href={notice.whatsapp} rel="noreferrer">WhatsApp</a>}
         {!notice.read && <button className="dashboard-notice-read" type="button" onClick={() => void markRead()} disabled={pending}>
           <Check size={15} aria-hidden /> {pending ? "Saving…" : "Mark as read"}
         </button>}
@@ -155,6 +159,44 @@ export function DashboardNotices({ accountEmail }: { accountEmail: string }) {
   );
 }
 
+function DeviceAlerts({ email }: { email: string }) {
+  const [key, setKey] = useState("");
+  const [enabled, setEnabled] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!("serviceWorker" in navigator && "PushManager" in window)) return;
+    const abort = new AbortController();
+    void request<{ key: string }>("notifications/device/", { signal: abort.signal }).then(async data => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration || abort.signal.aborted) return;
+      setEnabled(Boolean(await registration.pushManager.getSubscription()));
+      setKey(data.key);
+    }).catch(() => {});
+    return () => abort.abort();
+  }, [email]);
+  async function toggle() {
+    setBusy(true);
+    setError("");
+    try {
+      const permission = enabled ? "granted" : await Notification.requestPermission();
+      if (permission !== "granted") throw new Error();
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = enabled ? await registration.pushManager.getSubscription()
+        : await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      if (!subscription) throw new Error();
+      await write("notifications/device/", { endpoint: subscription.endpoint, enabled: !enabled }, "POST", email);
+      if (enabled) await subscription.unsubscribe();
+      setEnabled(!enabled);
+    } catch { setError("Check notification permissions and try again."); }
+    finally { setBusy(false); }
+  }
+  if (!key && !enabled) return null;
+  return <div><button className="button button-secondary" disabled={busy} onClick={toggle}>
+    {enabled ? "Turn off payment alerts" : "Allow payment alerts on this device"}
+  </button>{error && <p role="alert">{error}</p>}</div>;
+}
+
 export function DashboardInboxPage({ accountEmail }: { accountEmail: string }) {
   const [offset, setOffset] = useState(0);
   const data = useInbox(pageSize, offset);
@@ -167,6 +209,7 @@ export function DashboardInboxPage({ accountEmail }: { accountEmail: string }) {
 
   return <section className="dashboard-inbox" aria-labelledby="dashboard-inbox-title">
     <h2 className="workspace-section-title" id="dashboard-inbox-title" tabIndex={-1} data-page-title="">Notifications</h2>
+    <DeviceAlerts email={accountEmail} />
     <div className="panel">
       <NoticeList {...data} accountEmail={accountEmail} />
       {(offset > 0 || data.inbox?.has_more) && <nav className="billing-pagination" aria-label="Notification pages">

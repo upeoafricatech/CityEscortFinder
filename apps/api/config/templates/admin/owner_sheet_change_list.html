@@ -8,15 +8,7 @@
 {% block filters %}{% endblock %}
 {% block object-tools %}
   <div class="object-tools owner-sheet-tools">
-    <form class="owner-sheet-search" method="get" role="search">
-      <button type="button" aria-label="Search {{ title|lower }}" aria-expanded="{{ cl.query|yesno:'true,false' }}" aria-controls="owner-sheet-query">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16.5 4 4"/></svg>
-      </button>
-      <input id="owner-sheet-query" type="search" name="q" value="{{ cl.query }}" aria-label="Search {{ title|lower }}" placeholder="Search"{% if not cl.query %} hidden{% endif %}>
-      {% for key, value in cl.params.items %}
-        {% if key != 'q' and key != 'p' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}
-      {% endfor %}
-    </form>
+
     {% if has_add_permission %}<a class="owner-sheet-add" href="{{ add_url }}">New {{ record_name }}</a>{% endif %}
   </div>
 {% endblock %}

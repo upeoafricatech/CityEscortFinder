@@ -1,18 +1,7 @@
 {% load admin_urls %}
 <div class="results owner-sheet-results">
   <table id="result_list">
-    <thead>
-      <tr>
-        {% for header in headers %}
-          <th scope="col"{{ header.class_attrib }}{% if header.sort_priority == 1 %} aria-sort="{{ header.ascending|yesno:'ascending,descending' }}"{% endif %}>
-            <div class="text">
-              {% if header.sortable %}<a href="{{ header.url_primary }}">{{ header.text|capfirst }}</a>{% else %}<span>{{ header.text|capfirst }}</span>{% endif %}
-            </div>
-          </th>
-        {% endfor %}
-        {% if show_manage %}<th scope="col" class="owner-sheet-manage"><div class="text"><span>Manage</span></div></th>{% endif %}
-      </tr>
-    </thead>
+    {% load owner_sheet %}{% if show_manage %}{% console_columns cl "Manage" %}{% else %}{% console_columns cl %}{% endif %}
     <tbody>
       {% for cells, actions in rows %}
         <tr>

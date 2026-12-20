@@ -5,11 +5,21 @@ import { membershipAmount, membershipBenefits } from "@/lib/membership";
 import { MembershipPerks, MembershipTierIcon } from "./membership-perks";
 import "./membership-plan-card.css";
 
-export function MembershipPlanCard({ plan, rate, selected = false, heading: Heading = "h2", children }: {
+export function AgencyRosterNote() {
+  return (
+    <aside className="agency-roster-note">
+      <strong>More than 10 escorts?</strong>
+      <span>Enter your total roster size on the <b>Choose a plan</b> step during setup to request a custom quote before publication.</span>
+    </aside>
+  );
+}
+
+export function MembershipPlanCard({ plan, rate, selected = false, heading: Heading = "h2", roster, children }: {
   plan: MembershipPlan;
   rate: MembershipRate;
   selected?: boolean;
   heading?: "h2" | "h3";
+  roster?: ReactNode;
   children: ReactNode;
 }) {
   const popular = plan.featured;
@@ -30,7 +40,7 @@ export function MembershipPlanCard({ plan, rate, selected = false, heading: Head
           <li key={benefit}><Check size={15} aria-hidden />{benefit}</li>
         ))}
       </ul>}
-      <MembershipPerks bonusDays={plan.bonus_days ?? 0} />
+      {plan.audience === "organisation" ? (roster ?? <AgencyRosterNote />) : <MembershipPerks bonusDays={plan.bonus_days ?? 0} />}
     </article>
   );
 }

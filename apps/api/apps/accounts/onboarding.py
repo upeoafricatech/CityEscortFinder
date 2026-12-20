@@ -2,10 +2,19 @@ from django.conf import settings
 from django.core.validators import URLValidator
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.functional import cached_property
 from rest_framework import generics, serializers
 from rest_framework.response import Response
 
+from apps.locations.agency_workflows import (
+    active_terms,
+    change_capacity,
+    change_draft_capacity,
+    reserved_slots,
+    roster_limit,
+)
+from apps.locations.agency_workspace import CapacitySerializer
 from apps.locations.contact import normalize_whatsapp_number
 from apps.locations.models import Area, City, Country, MassageAgency
 from apps.profiles.models import Profile
@@ -20,7 +29,21 @@ class PlanChoice(serializers.Serializer):
     days = serializers.IntegerField(min_value=1, max_value=32767)
 
 
+class PricingRequest(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["request", "close"])
+    requested_limit = serializers.IntegerField(min_value=11, max_value=32767, required=False)
+    request_id = serializers.IntegerField(min_value=1, required=False)
+
+    def validate(self, attrs):
+        key = "requested_limit" if attrs.get("action") == "request" else "request_id"
+        if "action" not in attrs or key not in attrs:
+            raise serializers.ValidationError("Specify a roster size or a request to close.")
+        return attrs
+
+
 class OnboardingSerializer(serializers.ModelSerializer):
+    capacity_action = PricingRequest(write_only=True, required=False)
+    capacity = serializers.SerializerMethodField()
     submit_agency = serializers.BooleanField(write_only=True, required=False)
     country = serializers.PrimaryKeyRelatedField(
         queryset=Country.objects.filter(listed_in_directory=True),
@@ -66,6 +89,8 @@ class OnboardingSerializer(serializers.ModelSerializer):
             "selection",
             "selected_plan",
             "submit_agency",
+            "capacity_action",
+            "capacity",
         )
 
     @cached_property
@@ -114,7 +139,29 @@ class OnboardingSerializer(serializers.ModelSerializer):
             status = "consent_needed"
         else:
             status = "approved" if agency.approved else "pending"
-        return {"id": agency.pk, "status": status}
+        now = timezone.now()
+        term = active_terms(agency, now).select_related("plan", "receipt").order_by("-ends_at", "-pk").first()
+        listing = {"id": agency.pk, "status": status, "membership_end": None}
+        if term:
+            receipt = getattr(term, "receipt", None)
+            listing.update(
+                membership_end=term.ends_at.isoformat(),
+                limit=roster_limit(agency, now),
+                used=reserved_slots(agency),
+                paid_plan={
+                    "slug": term.plan.slug, "name": term.plan.name, "country": term.country_id,
+                    "days": receipt.term_days if receipt else max(1, (term.ends_at - term.starts_at).days),
+                    "amount": str(receipt.amount) if receipt else None, "currency": term.country.currency,
+                },
+            )
+        return listing
+
+    def get_capacity(self, draft) -> dict | None:
+        if draft.kind != ListingOnboarding.Kind.ORGANISATION or not draft.pk:
+            return None
+        source = self.agency or draft
+        latest = source.capacity_requests.select_related("term").first()
+        return CapacitySerializer(latest).data if latest else None
 
     def get_selected_plan(self, draft) -> dict | None:
         rate = draft.rate
@@ -174,7 +221,28 @@ class OnboardingSerializer(serializers.ModelSerializer):
                     "country": "Choose a city in the country selected on the contact step."
                 }
             )
+        capacity = attrs.get("capacity_action")
+        if capacity:
+            if (not agency or kind != self.instance.kind or not city
+                    or not self.instance.agency_name.strip()
+                    or set(attrs) - {"capacity_action", "selection", "step"}
+                    or attrs.get("step", 5) != 5):
+                raise serializers.ValidationError(
+                    {"capacity_action": "Save your agency details before requesting a quote."}
+                )
+            if capacity["action"] == "request" and not attrs.get("selection"):
+                raise serializers.ValidationError({"selection": "Select an agency plan first."})
+            if capacity["action"] == "close" and "selection" in attrs:
+                raise serializers.ValidationError("Close the request separately.")
+            attrs["step"] = 5
         choice = attrs.pop("selection", serializers.empty)
+        if agency and attrs.get("submit_agency") and choice is serializers.empty:
+            # Recheck a saved selection against today's catalog before review.
+            choice = self.get_selected_plan(self.instance)
+        if agency and attrs.get("submit_agency") and choice is None:
+            raise serializers.ValidationError(
+                {"selection": "Choose an agency plan before submitting for review."}
+            )
         if choice is serializers.empty:
             rate = self.instance.rate
             if rate and (
@@ -191,9 +259,7 @@ class OnboardingSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"selection": "Choose a plan for your listing’s country."}
             )
-        candidates = MembershipRate.objects.filter(
-            archived=False, plan__archived=False, country__listed_in_directory=True
-        )
+        candidates = MembershipRate.catalog_rates().filter(country__listed_in_directory=True)
         published = candidates.filter(
             published=True, plan__published=True, country__enabled=True
         )
@@ -230,10 +296,12 @@ class OnboardingDetail(generics.GenericAPIView):
         )
         if Profile.objects.filter(owner=owner, trashed_at__isnull=False).exists():
             raise serializers.ValidationError({"detail": "This profile is in Trash. Contact support to request a restore."})
-        draft, _ = ListingOnboarding.objects.get_or_create(owner=owner)
+        draft, _ = ListingOnboarding.objects.select_for_update().get_or_create(owner=owner)
         serializer = self.get_serializer(draft, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         submit_agency = serializer.validated_data.pop("submit_agency", False)
+        capacity = serializer.validated_data.pop("capacity_action", None)
+        previous_rate = draft.rate_id
         changed = {
             key
             for key, value in serializer.validated_data.items()
@@ -242,6 +310,7 @@ class OnboardingDetail(generics.GenericAPIView):
                 "kind",
                 "agency_consent",
                 "agency_name",
+                "agency_contact_phone",
                 "agency_description",
                 "agency_website",
                 "agency_city",
@@ -250,6 +319,13 @@ class OnboardingDetail(generics.GenericAPIView):
             and getattr(draft, key) != value
         }
         draft = serializer.save()
+        if "kind" in changed or previous_rate != draft.rate_id:
+            draft.capacity_requests.filter(status__in=["requested", "quoted"]).update(status="closed")
+        if capacity:
+            if serializer.agency:
+                change_capacity(serializer.agency.pk, capacity["action"], capacity)
+            else:
+                change_draft_capacity(draft, capacity["action"], capacity)
         if changed or submit_agency:
             self.sync_agency(draft, submit_agency, changed)
         return Response(self.get_serializer(draft).data)
@@ -309,10 +385,21 @@ class OnboardingDetail(generics.GenericAPIView):
                 }
             )
         if agency is None:
-            MassageAgency.objects.create(
+            agency = MassageAgency.objects.create(
                 owner=draft.owner, publication_consent=True, **content
             )
+            draft.capacity_requests.filter(status__in=["requested", "quoted"]).update(
+                draft=None, agency=agency
+            )
             return
+        if "agency_contact_phone" in changed or "agency_city" in changed:
+            from django.db.models import F
+
+            agency.show_calls = agency.show_whatsapp = False
+            entries = agency.roster.filter(profile__isnull=True).exclude(status="removed")
+            if "agency_city" not in changed:
+                entries = entries.filter(contact_source="agency")
+            entries.update(status="review", consent_verified=False, revision=F("revision") + 1)
         consent = (
             draft.agency_consent
             if submit or "agency_consent" in changed

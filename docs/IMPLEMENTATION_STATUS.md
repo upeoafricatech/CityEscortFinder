@@ -1,5 +1,145 @@
 # Implementation status
 
+## Agency roster gallery navigation
+
+Roster cards show separate photo and video counts from the same media list used by the viewer. The scrollable thumbnail strip follows touch, arrow and keyboard navigation. Video controls keep their seek gestures and keyboard focus. Selecting another item unmounts the player. Reduced motion disables transitions. Local preview media stays in local storage volumes and requires the development preview configuration.
+
+Verified the production web build locally, ESLint, TypeScript, Ruff, Django checks and migration consistency. All 117 SQLite backend tests passed after migration 0015 restored the roster audit triggers. Verified all six triggers in local PostgreSQL. Nineteen targeted Chromium tests passed across the agency viewer and workspace, including mocked account workflows and playback for the 11 local preview galleries at 390 and 1366 pixels. Checked layout at 320 pixels and in landscape. The separate individual photo viewer test skipped for lack of eligible public media. Physical iOS and Android testing remains outstanding.
+
+## Agency presentation and gallery
+
+Owners can use Agency page in the roster workspace to edit local opening hours, select amenities, and opt in to calls and WhatsApp independently. Changing the underlying business number clears both settings. New sharing permissions and changes to hours or amenities require review. Owners can submit one agency cover and twelve gallery uploads under the existing agency photo policy. Staff review those files separately from roster media under Agencies. Only approved files on a currently eligible agency are served publicly. An approved cover can feature an agency with no public roster. The actual member count and capacity rules remain independent.
+
+Migration `locations.0012_agency_presentation` was applied locally. It reinstalls audit triggers around the schema change. The local Bang Spot illustration sheet is marked as fictional artwork and has no roster or identity records. The public gallery presents individual portraits from the sheet. The artwork is a local data change, not a production seed.
+
+Verification included 116 Django tests, migration and system checks, web compilation, TypeScript, lint and six Chromium workspace and agency flows. Checked the local homepage, agency list, detail page and viewer on desktop and mobile viewport sizes. Mobile browser checks use emulation. No external deployment or live messaging was performed.
+
+## Mobile admin editors and agency membership
+
+Plan rates stack into labeled fields on phones. Subscription details separate the stored status from effective status and link to the listing and receipt. All four collection methods share the same navigation and enabled count, including the unconfigured state. Setup and communication editors use the shared header and responsive field styling.
+
+The member overview reads the agency subscription independently of public eligibility. A confirmed term supplies the expiry, plan and actual roster capacity. The agency workspace refreshes outside active edits, shows the timer, available places and billing link. Agencies and individuals share the authenticated receipt endpoint. The home directory shows eligible agency previews before the existing VVIP, VIP and regular order. The separate fictional layout example is outside the application and never changes roster limits or publication eligibility.
+
+Local checks covered 115 Django tests, Ruff, migration drift, Django checks, web production build, lint and TypeScript. Chromium fixture checks covered the overview, 17 sidebar destinations, payment settings variants and representative forms at 320, 390, 768 and 1366 pixels. The plan check expanded offers and added a rate. Browser testing used mocked member sessions and payment responses. Some timing-sensitive catalog and checkout checks needed a separate run. Seed-dependent registration and live transactions were excluded. Physical-device checks and a signed-in production walkthrough remain outstanding.
+
+## Directory editors and receipt images
+
+Escorts, Agencies and Accounts use responsive admin detail forms with record status, history and grouped fields. Existing edit permissions, approval resets and verification checks apply. The sidebar omits Onboarding while the authorized draft list and member workflow remain available.
+
+Billing and Finance use private, on-demand PNG receipts with a print animation and reduced-motion support. The authenticated member endpoint is `/api/v1/billing/me/receipts/<id>/png/`. The old PDF route has been removed. The QR identifies the receipt only. Staff must check Finance for its current status. Migration `subscriptions.0020_receipt_method` adds a nullable method snapshot. Existing receipts use linked STK attempts or matching confirmed submissions where available. Staff can specify the channel for direct entries. Missing evidence displays “Not recorded”.
+
+Local verification covered 114 Django tests, additional account and birth-date save assertions, Ruff, migration drift, Django system checks, local PostgreSQL PNG rendering, the web production build, lint, type checks and the Chromium billing test. Fixture-based Chromium checks covered 320, 390 and 1366 pixel layouts, receipt animation, reduced motion and a byte-matched PNG download. ZXing decoded the fixture receipt ID. No live payment or signed-in production session was used. The existing Redis volume label warning remains untouched.
+
+## Admin overview
+
+The four linked cards show gross payments in the selected Nairobi period and current active memberships, public profiles and public agencies in the selected market. Finance queues and new member accounts are labelled across markets. Receipt totals and cash flow exclude sandbox references. Cash flow assigns refunds to the refund date, while the Receipts list reports refunds on the selected receipts. Monthly chart links select a full month. Profile location links preserve the creation window. Subscription mix and estimated run rates describe current memberships.
+
+Verified with 114 passing Django tests, changed-file Ruff checks, migration drift and Django system checks. Read-only PostgreSQL queries matched all four headline metrics for Kenya. Isolated Chromium renders using the local Docker assets checked the calendar, chart focus, month navigation and layout at 320, 390, 1150 and 1440 px, plus dark mode at 320 px. At 1440 px the four cards retained their 266 × 154 px footprint and both columns of all three panel rows matched the baseline dimensions. Narrow layouts adapt to content. Physical devices and a signed-in browser walkthrough against existing member records remain untested. No migration required.
+
+## Shared console list controls
+
+Admin lists use compact column menus and small-screen cards. The first searchable heading opens search. Django retains the list query, permissions, sorting and pagination. Agency publication choices follow the displayed live, consent, approved-private and awaiting-review states. Accounts separate member sign-up, verification and access. Staff access filtering uses the existing staff-only state calculation. The activity log retains cursor pagination. Trash search and expiry ordering cover both profiles and accounts. Neighbourhood filters are scoped to the selected location.
+
+Local verification included 113 passing Django tests, Ruff on changed Python, migration consistency and system checks. Isolated Chromium renders used local Docker static assets and a test translation shim at 320, 390 and 1366 px. Checked menus on 13 admin lists plus Finance payments, receipts and subscriptions, and opened agency and escort detail rows at all three widths. Neighbourhood filtering was tested through Django. Live signed-in walkthroughs and physical-device checks remain outstanding. All seven existing Compose services are running. No migration or data reset was needed.
+
+## Finance record tables and console navigation
+
+Receipts and subscriptions now share the transaction table, plan badges and header menus. Their Django changelists filter by account type, plan, status and Nairobi dates before computing totals and pagination. Subscriptions support separate subscribed, start and end ranges. The console groups directory listings, finance, moderation, directory setup, community and operations. Finance and sidebar selections use gold with dark text.
+
+Verified locally with 112 passing Django tests, Ruff on changed Python files, system checks and migration drift checks. Chromium checked both rendered tables at 320, 390 and 1366 px with the rebuilt local static assets, including dropdown bounds, active colours and mobile drawer selection. Physical device testing remains outstanding. No data migration was required.
+
+## Finance table dropdowns
+
+Payments, awaiting payment and STK prompts use column-heading dropdowns for search, filters, date range and sorting. Selections preserve other filters and reset pagination. The table headings wrap above mobile cards. Four targeted finance tests passed. Chromium opened and dismissed the menus on isolated Django renders at 320, 390 and 1366 px. Local Compose serves the updated CSS and JavaScript. Django system and migration checks passed. Physical-device testing remains outstanding.
+
+## Finance queues and membership reminders
+
+Finance separates payment-only listings from submitted references, unresolved STK prompts and active subscriptions. Summary links cover all accounts. Individual result counts reflect filters. Finance dates and day boundaries use Africa/Nairobi (EAT). Rejected submissions can be reopened for review when safe. Settled receipts stay protected.
+
+### Sending reminders
+
+- Open /admin/finance/?tab=unpaid. Only eligible Kenyan listings with a selected plan appear. Review up to 50 recipients per page and confirm the preview. Signed selections expire after 15 minutes. Sending rechecks eligibility and skips accounts reminded within 72 hours. A collection method must be enabled.
+- The account inbox includes a checkout link and contact help. Set the public international WhatsApp number in /admin/billing/?method=support to include a chat link.
+- For optional Web Push, supply WEB_PUSH_PRIVATE_KEY (server-only P-256 PEM, escaped newlines supported) and WEB_PUSH_CONTACT (mailto URI) to the backend services and restart them with the updated environment. Keep the key stable. Users opt in from /dashboard?view=notifications over HTTPS or localhost. The device alert opens the inbox without displaying payment details. Without configuration or permission the reminder remains in the inbox.
+
+### Local verification
+
+Django migration 0019 applied on local PostgreSQL. Migration drift, system checks, schema, Ruff, TypeScript and lint checks passed, along with 112 backend tests and seven targeted Chromium tests. Isolated SQLite fixtures with 10,002 listings returned 5,002 awaiting payment and 5,000 submitted references in separate queues (50 rows and 16 queries per first page). Chromium preview selected 50 recipients and layouts were checked at 320, 390 and 1366 px. This was a single-client check. Concurrent production load remains unmeasured.
+
+The local worker registered the dispatch task. Push transport was simulated. Real-device delivery and WhatsApp handoff remain to be tested after configuration. No reminders were sent to existing accounts.
+
+## Receipts, subscriptions and PayBill shortcodes
+
+- Finance tabs share a white responsive layout and searchable, sortable records. Receipt and subscription lists and details link to the corresponding admin listing. Where a plan is missing, a single identifiable listing is used, otherwise the account is linked. Totals are separated by currency and exclude sandbox receipts.
+- Applied subscriptions.0018_paybill_shortcodes locally. This changes validation only. Admin and checkout accept numeric accounts with leading zeros and bank shortcodes ending in #. Verified both validators in the running API without saving any destination. No external payment or bank verification took place.
+- 110 Django tests passed, plus a separately run receipt pagination, filtering and refund totals test. Seven targeted Chromium checks passed. Reviewed isolated desktop and mobile renders. TypeScript, ESLint, Ruff, Django system checks and migration consistency passed. Seven Compose services running with backend 3dd78f120dc6 and web e214a8b9692b.
+
+## Finance workspace refresh
+
+- Finance is the single sidebar entry. Payments and STK prompts use searchable tables and per-row reconciliation. Payment methods retains the billing URL. The supported controls are Till, bank PayBill, M-Pesa Express and offline payment. Removed PayPal from checkout and admin options.
+- Payment, STK and receipt rows link to the plan audience’s listing, with an account fallback when listing data is missing. Method settings save independently.
+- 109 isolated Django tests passed, including agency and individual links, payment handling and settings isolation. All seven targeted Chromium tests passed on the final run after two earlier runs showed a transient unavailable-plan fallback. Inspected Django test renders at 320, 390 and 1366 pixels. Ruff, Django checks, migration consistency, diff check and Docker builds passed. Seven services running, backend image `61a74e4dbe96` and web `4cd77c7406cb`. No payment settings changed in the persistent database.
+
+## Phase 3 · M-Pesa Express
+
+- Kenya agency and individual checkout use the same server-priced STK flow. The sandbox and production PayBill adapters use distinct credentials, callback paths, transaction filters and Finance switches. Live mode is off locally.
+- Celery checks for due payments every 20 seconds. Callbacks only schedule a provider query. Matching verified success issues a single receipt and membership. Unresolved attempts enter Finance review after two hours. Finance supports rechecking the original transaction and closing verified unpaid attempts. Private dashboard notifications cover receipts, declines and review.
+- PostgreSQL migration `subscriptions.0017_stk_reconciliation` applied with three audit triggers verified on each affected table. Seven local services retained with shared backend image `f1f8f3d446e9` and web `2ac975d9483c`. Verified worker task registration and scheduler configuration.
+- 109 isolated Django tests and seven targeted Chromium tests passed. Both provider transports were simulated. Build, Ruff, TypeScript, ESLint, OpenAPI, Django and migration checks passed. No provider transactions were made. Daraja credentials, sandbox phone, public HTTPS callback and end-to-end provider validation remain outstanding. See [M-Pesa setup](MPESA.md).
+
+## Finance centre and membership checkout
+
+- Superusers can open `/admin/finance/` to search and reconcile references, view receipts less refunds by currency, open membership and agency records, configure offline instructions and upload provider icons. M-Pesa Till and bank PayBill use the existing billing settings. Both listing types share the Kenya checkout, which refreshes methods on focus and every 15 seconds while visible. Agency Pay now expands in place.
+- Submission alone grants no membership. Staff match the reference and amount against the statement and enter payment time, or decline with a customer-facing reason. Publication checks remain separate. Confirmation, rejection, correction, duplicate prevention and sandbox renewal were tested with isolated data.
+- Applied `subscriptions.0016_finance_controls` locally and verified three audit triggers on each affected PostgreSQL table. Seven Compose services running with existing volumes. API, worker and scheduler use `27ee362385da`, web uses `71c2430d3b99`.
+- Passed 109 isolated Django tests, 20 targeted Chromium tests, production web build, TypeScript, ESLint, Ruff, Django system and migration checks and OpenAPI validation. Mocked agency checkout had no horizontal overflow at 320, 390 and 1366 CSS pixels in both themes. Browser payment tests use simulated accounts and methods. No real transactions or persistent test accounts.
+- Local collection settings remain empty. Add verified collection details and provider artwork before use. PayPal remains restricted. STK Push requires an enabled Daraja sandbox with callback and an eligible test user. Automated live settlement is outstanding. Provider calls were mocked.
+
+## Agency dashboard and admin media controls
+
+- The agency dashboard uses the account navigation, notification menu, theme and mobile tab bar. The roster shows private thumbnails, per-person media review counts, search, status filtering, contact choices and a capacity summary. Extra places expand on request or automatically at capacity. Agency checks separate publication consent, email confirmation, review and membership.
+- Admin → Settings → Media uploads saves four independent switches in PlatformSettings. New uploads use the current database values for the relevant audience and file type. Development defaults on and production defaults off. Existing files remain accessible under the same permissions, and video eligibility and review gates remain in force.
+- Applied PostgreSQL migration `accounts.0012_media_upload_controls` locally, verified all three settings audit triggers and confirmed all four local upload flags are on. The API, scheduler and worker share image `912c9e078ba8`. Web image `eca0a906ddb8` passed the production build. All seven services are running with their existing database and Redis volumes.
+- All 107 isolated Django tests and the final run of 17 Chromium checks passed. Ruff, Django checks, migration consistency, OpenAPI validation, TypeScript and ESLint passed. The media tests cover independent permissions with debug off, consent, verification, admin decisions and access to existing files. A quote reload showed no rates once and passed on repeat. The browser photo test now waits for the enabled control before clicking the upload icon.
+- Browser checks used simulated private data. The empty roster, populated roster and media panel fit at 320, 390 and 1366 CSS pixels in both themes. Physical devices and a production environment remain untested. No production settings were changed.
+
+## Agency payment step and member profiles
+
+- Agency review opens a separate payment step from Pay now. The workspace link remains available. Kenyan agencies read enabled M-Pesa Business Till and bank PayBill details from admin Billing. Checkout refreshes on focus, visibility changes and every 15 seconds while visible. Pending transaction codes take precedence over a new payment. Local billing has no enabled destination, so owners can request instructions. Enabling these methods provides manual payment and transaction verification. No automatic deduction or gateway activation is involved.
+- Under Dashboard → Agency, save a person with the agency or individual phone number, introduction, gender, age visibility, languages, interests, services, meeting preferences and availability. The person inherits the agency location. Photos & videos on that row opens the cropper, private previews, upload status and removal. Existing independently owned profiles stay under their owners’ control.
+- The Agencies admin page reviews profile details, age, identity, consent and individual uploads. A main image, up to ten gallery photos and up to three short videos are supported per managed member. The existing upload flag and verified agency account are required. Video uploads additionally require staff age and identity checks on that person. Every file starts pending. Public member pages and media reads use the eligible agency and roster, approved media and current contact. Profile edits return the listing to staff review.
+- Applied local PostgreSQL migration `locations.0011_roster_profiles_and_media` and confirmed nine audit triggers across the roster, service association and media tables. Both larger multipart routes passed the local proxy check. FFmpeg transcoded generated test patterns for both photo types and an H.264 clip inside Docker. No test listings or payment data were saved in the persistent database.
+- Ruff, Django, migration consistency and OpenAPI validation passed. All 106 isolated backend tests passed. Two focused agency tests passed again after the final schema and upload quota refinements.
+- The production web build, TypeScript and ESLint passed. All 15 targeted Chromium cases passed across runs. One onboarding fixture initially replaced the saved city with an empty catalog. Restoring the same local catalog on refresh fixed it and the five agency flow tests passed again. Browser checks simulated private responses. Review, payment methods, profile editing and media showed no horizontal overflow at 320, 390 and 1366 pixels in light and dark themes.
+- Local web image `2211cd7ff7e5` and shared API, worker and scheduler image `ec5ff9dda4b8` are running in the original seven-service Compose project. The original PostgreSQL and Redis mounts remain in place. No live payment, real member publication, production upload enablement or physical-device testing was performed. At that stage the upload flag followed Django DEBUG. Admin settings have since replaced it.
+
+## Agency checkout and direct roster management
+
+- The checkout shows the Diamond listing, included places and amount due. Roster quotes are billed separately. Submitted agency owners can select the agency or individual contact default and override it per person. Owners can request payment instructions in the Agencies admin queue if the market has no configured payment method. Staff contact the owner manually. Configured Kenyan Till and PayBill payments use the existing transaction-code and receipt workflow.
+- The workspace supports direct, agency-managed name, introduction and contact listings. These entries do not create user accounts or independent directory profiles. Existing linked profiles and pending invitations remain intact. Staff verify adult age, identity, consent and content in the Agencies panel. Reviewed changes require fresh approval. The public agency page shows eligible people with the selected contact only. Agency membership, publication and roster capacity still apply.
+- Local PostgreSQL migration `locations.0010_managed_agency_roster` applied, with the nine audit triggers on agencies, roster entries and requests verified. API image `bf6b0962dc95` passed Django checks and migration consistency. Ruff and all 105 isolated backend tests passed, including direct listings, account isolation, admin approval, payment checks, public contact visibility and withdrawal after edits.
+- Web image `a80897b02c9a` passed the production build. TypeScript, ESLint and 14 targeted Chromium tests passed. The browser used simulated private responses for adding, editing, removing and selecting contacts, requesting payment instructions and submitting transaction codes. Visual checks covered checkout and the roster editor at 320, 390 and 1366 px in both themes without horizontal overflow. All seven Compose services are running with the original database and Redis volumes.
+- Local billing has no configured payment destination. No credentials, accounts, listings or payment records were created in the persistent database for testing. Real money transfers, manual follow-up by staff and physical devices remain untested.
+
+## Agency quotes during onboarding
+
+- Agency owners enter the total roster size at **Choose a plan**. For more than 10 escorts they can send a private request, check its status, or cancel and change the number. They can proceed once the request is saved. Publication still requires a separate submission, consent and email verification. The request never creates a public agency.
+- The Agencies admin page lists draft requests for superusers under **Roster quotes before publication**. Staff enter the extra charge in the listing currency. Quotes appear in the app. Submission transfers the same request to the agency workspace, where the owner can accept a quote. An active membership and verified additional payment are required before extra places unlock.
+- Local PostgreSQL migration `locations.0009_draft_agency_quotes` applied successfully. All three audit triggers are present. Ruff, Django checks, migration consistency, 104 isolated backend tests, TypeScript and ESLint passed. The Django integration test exercises the owner admin and agency APIs, including rejection of payment confirmation before activation.
+- API image `08ab51382bc4` and web image `15c3d754678d` built locally. All 12 targeted Chromium tests passed, including invalid totals, retry, reload, cancellation and quote refresh. Visual checks at 320, 390 and 1366 px in light and dark themes showed no horizontal overflow. The browser used simulated account writes and the local catalog. No real agency submission, payment or physical-device testing took place.
+
+## Kenya agency pricing and onboarding
+
+- The existing Diamond plan was published but its Kenyan rate was a draft. Updated only that local PostgreSQL rate to KES 9,500 for 30 days and published it. The public API returned exactly this one Diamond rate. Fresh seeds use the new Kenyan amount and still create drafts. Other environments require an explicit rate update and publication. No countries were opened.
+- Agency onboarding now shows plan selection at step 6 and publication consent at step 7. The saved step identifiers are unchanged. A draft at publication without a valid plan returns to selection. Django rechecks availability on submission and excludes non-monthly agency rates from the catalog and new manual payments.
+- The agency card explains the 10 included places and custom pricing. After submitting a listing, owners can also use **Agency workspace → Extra places**. Agency checkout directs owners to support for manually verified payment.
+- Local API image `755d79fc90aa` and web image `8126cc4466ea` built successfully. Ruff, Django checks, 103 isolated backend tests, PostgreSQL migration checks, TypeScript and ESLint passed. Visual checks covered agency setup at 320, 390 and 1366 px in both themes with no horizontal overflow. All 11 targeted Chromium cases passed on a clean rerun after the pricing navigation assertion timed out once during concurrent visual checks. Browser checks used the local catalog and simulated account and quote writes. No real account submissions, payments, external deployment or physical-device checks were performed.
+
+## Onboarding publication notice
+
+- Individual and agency onboarding now use a pale yellow notice with dark text and an amber shield. The side stripe is gone. The message and publication consent behavior are unchanged.
+- Local web image `a594c34d4571` passed the production build. Chromium checks with test responses covered both notices at 320, 390 and 1366 px in light and dark themes, with no horizontal overflow. Text contrast measured 9.4:1 in light mode and 8.2:1 in dark mode. Both targeted onboarding tests and Django migration checks passed. Physical devices were not tested.
+
 ## Account access · one method at a time
 
 - Sign-in and registration open with Google when configured or with the last successful method on this browser. The switch replaces the active form, keeps the typed email and signup declarations, and clears the password when leaving the email form. Email access uses a solid primary button. Google’s standard button uses centered logo alignment. When Django reports that Google is unconfigured, the email form opens directly.
@@ -340,7 +480,7 @@ flowchart TD
 | Area | Current state | Release gate |
 | --- | --- | --- |
 | Member account and listing | Sign-in, onboarding, drafts, profile editing, consent and dashboard are implemented. | Verify live SMTP and Google callback on staging. Complete the adult age and identity workflow and review evidence access, expiry and revocation. |
-| Directory and media | Shared eligibility controls individual listing reads and pending media stays private. Staff can review local uploads. Agencies have a separate approved-and-consented directory. | Validate production media storage and processing, abuse triage, removal and privacy workflows. Production video uploads are currently disabled. Exercise the agency publish workflow before offering it. |
+| Directory and media | Shared eligibility controls individual listing reads and pending media stays private. Staff can review local uploads. Agencies have a separate approved-and-consented directory. | Validate production media storage and processing, abuse triage, removal and privacy workflows. Production video uploads default off until enabled in Settings. Exercise the agency publish workflow before offering it. |
 | Staff operations | Local owner console covers review, manual payments, listing reports, places, service catalogue, announcements and account management. | Production URL configuration excludes the local owner console. Ship and test a production staff workflow with MFA, role scopes and audit logs before opening any market. |
 | Payments | Quotes, memberships, receipts, expiry and manual payment recording exist. | Approve the first market's rates and payment policy. Exercise successful, failed and duplicate payments, reconciliation, renewal, refund and chargeback handling before offering the corresponding flows. Live provider collection and webhook processing are pending. |
 | Release and operations | Docker and CI configuration exist. Local PostgreSQL has applied the latest Profiles migration. | Resolve the Announcements migration drift and stale pricing assertion. Require a clean release revision and successful CI. Rehearse HTTPS, health checks, backup restore, rollback, monitoring, worker execution and end-to-end flows on private staging. |
@@ -350,7 +490,7 @@ Stop a staging rollout if a private listing or unapproved media becomes public, 
 
 ### Paid listing and main-photo approval
 
-Verified the running local Next.js build in Edge with an isolated Django database. The owner recorded a membership payment while the main photo was pending. The member saw **Awaiting photo review**, and anonymous requests for both the listing and photo returned 404. After owner approval, the open dashboard changed to **Live** without a reload, and both public endpoints returned 200. A separate Edge regression verified the 15-second refresh and the different status for a payment override.
+Verified the running local Next.js build in Edge with an isolated Django database. The owner recorded a membership payment while the main photo was pending. The member saw **Awaiting photo review**, and anonymous requests for both the listing and photo returned 404. After approval, the open dashboard changed to **Live** without a reload, and both public endpoints returned 200. A separate Edge regression verified the 15-second refresh and the different status for a payment override.
 
 The current verification run passed Django system checks, Profiles and Subscriptions migration consistency, TypeScript, targeted ESLint, the production-mode web build and two focused Edge tests. The full API suite passed 54 tests and failed the existing KES 450 versus KES 500 pricing assertion. The repository-wide migration check still flags Announcements. Production Compose rendered with placeholder configuration, and the local PostgreSQL database reported zero enabled markets.
 
@@ -626,7 +766,7 @@ The first main-branch run after the console and Billing changes passed the backe
 
 Production Compose renders with staging placeholders. The production Django URL configuration and public Nginx proxy still exclude the development owner console. Before opening a market, complete private staff access with MFA and scoped roles, rehearse age and identity review and media moderation, and verify production sign-in, email, media handling, backup restore and rollback on private staging.
 
-Confirm the first market and its collection method. A manual Till launch requires an approved merchant account and a staging rehearsal from payment reconciliation through receipt, renewal and publication. Daraja remains sandbox-only. South African checkout is unavailable pending provider approval and local review. Video uploads remain disabled in production.
+Confirm the first market and its collection method. A manual Till launch requires an approved merchant account and a staging rehearsal from payment reconciliation through receipt, renewal and publication. Daraja remains sandbox-only. South African checkout is unavailable pending provider approval and local review. Review the video upload settings before enabling them in production.
 
 ## Owner console · Overview subscription mix
 
@@ -713,3 +853,43 @@ Staff invitations require an individually approved mailbox at an exact work doma
 The Analytics report reads aggregate active users and sessions for the last seven complete days using a current read-only GA_REPORT_ACCESS_TOKEN for the selected property. The operator must refresh the token. Search Console verification is published in page metadata. Tag Manager requires an explicitly enabled web container and visitor opt-in on the Privacy Policy page. An isolated frame emits directory_page_view events with a home, pricing or guides category. Configure the receiving tag in the container. Account and listing detail pages do not mount it. WHATSAPP_ACCESS_TOKEN enables a business profile lookup. Outbound WhatsApp notifications remain disabled given Meta’s restrictions on promoting adult services. Provider secrets stay in deployment configuration.
 
 Verification passed 96 Django tests, migration consistency, web lint, TypeScript and the Next.js build. An isolated PostgreSQL and Edge rehearsal exercised mailbox approval and invitation, saved connection checks, mobile settings, support email, Search Console metadata, logo and favicon uploads through nginx, and Tag Manager opt-in and withdrawal with the external script intercepted. Live provider reporting and delivery require operator credentials.
+
+### Bang Spot local roster preview
+
+The featured card slides through eligible member photos. The ignored local Compose override sets LOCAL_AGENCY_PREVIEW=bang-spot for web only. On loopback hosts, the eligible Bang Spot agency and matching approved illustrated cover unlock 11 separate fictional profile pages under /agencies/1/preview/. They share the original image source and use individual portrait positions. No database entries, slot grants or contact details are created. Remove the override entry and recreate web to disable. The preview depends on that local asset and is excluded from indexing.
+
+Verified the web build, lint, type checking, Django checks and migration consistency. Checked homepage, agency and profile widths at 320, 390, 768 and 1366 px. A non-local Host returned 404 for the preview page. Browser regression coverage is opt-in via PLAYWRIGHT_AGENCY_PREVIEW=1 and agency-preview.spec.ts. Physical device testing remains outstanding.
+
+### Diamond agency cards and public agency pages
+
+Home and the searchable directory use the same split card, with a swipeable portrait, location and team count, current profile link and separate agency link. Wide cards add direct portrait selectors. The agency detail header groups the description, enabled contact links and scrollable roster. The directory opts into the same preview serializer as featured agencies with cards=1. Existing public eligibility, the compact roster limits and contact redaction still apply.
+
+Eight targeted Django tests passed in isolated SQLite, including suspension and card privacy. Compose Django system and migration checks, TypeScript, lint and the web build passed. Playwright covers the local Bang Spot fixture, touch navigation, reduced motion, profile links, directory search and desktop selectors. No production publication or physical device testing.
+
+### Agency selection and agency-only enquiries
+
+The agency viewer replaces the individual preview pages described above. The hero strip, Our escorts grid and featured card open selections inside the eligible agency. Prior member URLs redirect into the agency. Only agency-enabled call and WhatsApp options are rendered. Personal contact options have been removed from checkout, onboarding and roster entry. The API rejects personal routing, redacts public roster contacts and leaves historical data intact.
+
+Verified 8 Django agency tests, 5 Playwright tests including all 11 local portraits and the workspace, 8 contact-rendering cases, web build, lint, type checks, Compose health and Django system and migration checks. Inspected 320–1366 px in Chromium. Bang Spot has public contact disabled. No live calls, WhatsApp messages or physical device tests.
+
+### Local Bang Spot workspace fixture
+
+The local seed command seed_bang_spot_preview replaced the old placeholder description in the agency and its onboarding record, added sample hours and amenities, and enabled calls and WhatsApp using the saved agency number. It requires the local PostgreSQL service, DEBUG and the specific illustrated cover. Repeating the command preserves edits. Only local seed data was changed.
+
+Migration locations.0013 separates illustration positions from ordinary roster entries. All eleven previews can be edited or removed in the workspace. Their portraits come from the existing illustration and are fixed to their positions. Preview rows cannot be approved, cannot consume subscription places and have no verification or permission timestamps. The web server reads the development-only projection behind the loopback and local override checks. The paid plan remains at ten places. Agency administrators can inspect roster revisions and current term expiry in the expanded agency row.
+
+Verified local PostgreSQL migration and Django consistency, eight targeted Django tests, TypeScript, lint, production web build, owner and admin responses under a rolled-back test session, and eight Chromium checks (checkout passed on isolated retry after a heading timeout). Checked the page and viewer at 320, 390, 768, 1024 and 1366 CSS pixels. Contact URLs were checked without contacting anyone. Workspace browser tests used fixtures. Physical devices and external publication were outside this local check.
+
+### Local Bang Spot media review
+
+This supersedes the fixed illustration limitation above. Both API and web need LOCAL_AGENCY_PREVIEW=bang-spot in the ignored local Compose override. DEBUG, the matching local agency, the approved illustration, publication eligibility and loopback media reads gate the preview. Each preview has its own workspace gallery. Use synthetic non-person test files. A superuser reviews them in the Agencies roster. Local approval changes the media status only. Normal listing verification and consent checks remain independent.
+
+Migration locations.0014 permits one proposed replacement per original. Approval switches files atomically and retires the previous URL. Rejection leaves the original in place. Remove a rejected proposal before retrying. The original illustration is the fallback if there is no approved main image. Refresh open viewer pages after moderation.
+
+Verified all 22 owner collections, Django upload and admin review handlers with temporary PNG and H.264 files, pending and rejected visibility, approved replacement playback in Chromium, retirement of both previous URLs and restoration of the original roster after removing the test uploads. Browser workspace tests use mock API responses. The integration run used Django test requests on the local stack and the actual public viewer. Nine Django tests and five Playwright tests passed. Docker builds, PostgreSQL migration, schema consistency, Django checks, lint and TypeScript passed. No external publication or physical device tests.
+
+### Bang Spot sample gallery
+
+Seeded the existing 11 local fictional previews with two individually stored AI-generated portfolio photos and an eight-second silent H.264 slideshow each. All 33 files were validated and seeded as approved development fixtures without a staff decision. Original portraits, verification flags, membership, capacity and production eligibility remain unchanged. Temporary encoding files were removed.
+
+All four agency preview Playwright tests passed with PLAYWRIGHT_AGENCY_PREVIEW=1 and PLAYWRIGHT_AGENCY_MEDIA=1. At 390 and 1366 CSS pixels, all 22 added photos decoded, all 11 videos played and navigation returned to the preceding photo. TypeScript, targeted ESLint and Django migration checks passed. Chromium viewport tests only.

@@ -6,7 +6,7 @@ import { CircleCheck, Clock3, Mail, RefreshCw, ShieldCheck } from "lucide-react"
 import { checkAccount, errorMessage, request, write, type Account, type Draft, type Session } from "@/lib/api";
 import "./verification-checks.css";
 
-type Checks = Pick<Draft, "age_verified_at" | "identity_verified_at" | "video_uploads_enabled">;
+type Checks = Pick<Draft, "age_verified_at" | "identity_verified_at" | "photo_uploads_enabled" | "video_uploads_enabled">;
 
 export function VerificationChecks({ account, details, agency, disabled, onChange }: {
   account: Account;
@@ -44,6 +44,7 @@ export function VerificationChecks({ account, details, agency, disabled, onChang
         onChange(current, profile ? {
           age_verified_at: profile.age_verified_at,
           identity_verified_at: profile.identity_verified_at,
+          photo_uploads_enabled: profile.photo_uploads_enabled,
           video_uploads_enabled: profile.video_uploads_enabled,
         } : null);
         setNotice({ text: current.email_verified_at ? "Verification status updated." : "Your email still needs confirmation." });

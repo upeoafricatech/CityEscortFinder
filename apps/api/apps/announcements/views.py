@@ -1,6 +1,8 @@
+from datetime import timedelta
 from heapq import merge
 from itertools import islice
 
+from django.db import models
 from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -11,6 +13,9 @@ from rest_framework.exceptions import NotFound
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+
+from apps.subscriptions.models import BillingConfiguration, PaymentNotice
+from apps.subscriptions.reminders import payment_link, unpaid
 
 from .models import Announcement, AnnouncementRead, ListingExpiryNotice
 
@@ -68,13 +73,15 @@ class AnnouncementList(generics.ListAPIView):
 
 class DashboardNoticeSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    kind = serializers.ChoiceField(choices=["announcement", "renewal"])
+    kind = serializers.ChoiceField(choices=["announcement", "renewal", "payment"])
     title = serializers.CharField()
     message = serializers.CharField()
     link = serializers.CharField()
     link_label = serializers.CharField()
     created_at = serializers.DateTimeField()
     read = serializers.BooleanField()
+    support = serializers.CharField(required=False)
+    whatsapp = serializers.CharField(required=False)
 
 
 class DashboardInboxSerializer(serializers.Serializer):
@@ -124,14 +131,30 @@ class DashboardInbox(generics.GenericAPIView):
             }
             for item in reminders.order_by("-created_at", "-pk")[:stop]
         )
+        payments = PaymentNotice.objects.filter(owner=request.user)
+        if payments.filter(reminder_rate__isnull=False).exists():
+            valid_rate = unpaid().filter(owner=request.user).values_list("rate_id", flat=True).first()
+            eligible = payments.filter(reminder_rate_id=valid_rate, reminder_rate__isnull=False,
+                                       created_at__gte=timezone.now() - timedelta(hours=72))
+            latest = eligible.order_by("-created_at").values_list("pk", flat=True).first()
+            payments = payments.filter(~models.Q(event__startswith="reminder-") | models.Q(pk=latest))
+        support = BillingConfiguration.objects.filter(pk=1).values_list("support_whatsapp", flat=True).first()
+        payment_rows = (
+            {"id": item.pk, "kind": "payment", "title": item.title, "message": item.message,
+             **({"link": payment_link(item.reminder_rate), "link_label": "Pay now", "support": "/contact",
+                 "whatsapp": "https://wa.me/" + support[1:] if support else ""} if item.reminder_rate_id else
+                {"link": "/dashboard?view=billing", "link_label": "View billing"}),
+             "created_at": item.created_at, "read": item.read_at is not None}
+            for item in payments.select_related("reminder_rate__plan").order_by("-created_at", "-pk")[:stop]
+        )
         ordered = merge(
-            announcement_rows, reminder_rows,
+            announcement_rows, reminder_rows, payment_rows,
             key=lambda item: (item["created_at"], item["kind"], item["id"]), reverse=True,
         )
         results = list(islice(ordered, offset, stop))
         return Response(self.get_serializer({
             "results": results[:limit],
-            "unread": announcements.filter(read=False).count() + reminders.filter(read_at__isnull=True).count(),
+            "unread": payments.filter(read_at__isnull=True).count() + announcements.filter(read=False).count() + reminders.filter(read_at__isnull=True).count(),
             "has_more": len(results) > limit,
         }).data)
 
@@ -144,6 +167,9 @@ class MarkDashboardNoticeRead(generics.GenericAPIView):
         if kind == "announcement":
             item = get_object_or_404(dashboard_announcements(request.user), pk=pk)
             AnnouncementRead.objects.get_or_create(owner=request.user, announcement=item)
+        elif kind == "payment":
+            item = get_object_or_404(PaymentNotice, pk=pk, owner=request.user)
+            PaymentNotice.objects.filter(pk=item.pk, read_at__isnull=True).update(read_at=timezone.now())
         elif kind == "renewal":
             item = get_object_or_404(ListingExpiryNotice, pk=pk, profile__owner=request.user)
             ListingExpiryNotice.objects.filter(pk=item.pk, read_at__isnull=True).update(read_at=timezone.now())

@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.db.models.functions import Lower
@@ -100,7 +101,24 @@ class ListingOnboarding(models.Model):
     )
 
 
+def default_uploads_enabled():
+    # Preserve local development behavior until the first settings record is saved.
+    return settings.APP_ENV == "development"
+
+
 class PlatformSettings(models.Model):
+    individual_photos = models.BooleanField(default=default_uploads_enabled)
+    individual_videos = models.BooleanField(default=default_uploads_enabled)
+    agency_photos = models.BooleanField(default=default_uploads_enabled)
+    agency_videos = models.BooleanField(default=default_uploads_enabled)
+
+    @classmethod
+    def upload_policy(cls, *, agency=False):
+        prefix = "agency" if agency else "individual"
+        values = cls.objects.filter(pk=1).values_list(f"{prefix}_photos", f"{prefix}_videos").first()
+        photos, videos = values if values is not None else (default_uploads_enabled(),) * 2
+        return {"photo_uploads_enabled": photos, "video_uploads_enabled": videos}
+
     operator_name = models.CharField(max_length=100, blank=True)
     privacy_email = models.EmailField(blank=True)
     brand_name = models.CharField(max_length=60, blank=True)

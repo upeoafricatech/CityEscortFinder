@@ -6,7 +6,7 @@ import { ArrowRight, Check, Gem } from "lucide-react";
 import type { MembershipPlan, MembershipRate } from "@/lib/api";
 import { catalogMarkets, membershipAmount, membershipBenefits, membershipHref } from "@/lib/membership";
 import { MembershipOptions } from "./membership-options";
-import { MembershipPlanCard } from "./membership-plan-card";
+import { AgencyRosterNote, MembershipPlanCard } from "./membership-plan-card";
 import { useOfferClock } from "./pricing-offers";
 
 function PlanLink({ plan, rate }: { plan: MembershipPlan; rate: MembershipRate }) {
@@ -28,12 +28,13 @@ function AgencyCard({ plan, rate }: { plan: MembershipPlan; rate: MembershipRate
         <ul>
           {(plan.features ?? membershipBenefits(plan.slug, true)).map((benefit) => <li key={benefit}><Check size={17} aria-hidden /> {benefit}</li>)}
         </ul>
+        <AgencyRosterNote />
       </div>
       <div className="pricing-agency-rate">
         <p className="pricing-amount">
           {rate.offer && rate.base_amount && <del>{membershipAmount({ ...rate, amount: rate.base_amount })}</del>}
           <strong>{membershipAmount(rate)}</strong>
-          <span>Per agency for {rate.duration_days} days</span>
+          <span>Per agency · {rate.duration_days} days</span>
         </p>
         <Link className="button pricing-agency-cta" href={membershipHref("/checkout", { plan: plan.slug, country: rate.country, days: rate.duration_days })}>
           Select {plan.name} <ArrowRight size={16} aria-hidden />
@@ -87,7 +88,7 @@ export function PricingCatalog({ plans, preview }: { plans: MembershipPlan[]; pr
             .map((rate) => <AgencyCard key={`${plan.slug}-${rate.duration_days}`} plan={plan} rate={rate} />))}
         </section>
       )}
-      {countryOptions.length > 0 && <p className="pricing-market">{marketName} pricing{preview ? " · Local preview for owner review" : ""}</p>}
+      {countryOptions.length > 0 && <p className="pricing-market">{marketName} pricing{preview ? " · Local preview" : ""}</p>}
     </>
   );
 }

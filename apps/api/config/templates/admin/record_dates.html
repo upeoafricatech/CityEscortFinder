@@ -1,0 +1,9 @@
+<form popover id="{{ key }}" class="column-menu" method="get">
+  {% for name, value in request.GET.items %}{% if name != key|add:"_from" and name != key|add:"_to" and name != "p" %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endif %}{% endfor %}
+  <a href="{% querystring o='-'|add:sort p=None %}">Newest first</a>
+  <a href="{% querystring o=sort p=None %}">Oldest first</a>
+  <label>From · EAT<input type="date" name="{{ key }}_from" value="{{ start }}"></label>
+  <label>Through · EAT<input type="date" name="{{ key }}_to" value="{{ end }}"></label>
+  <button>Apply dates</button>
+  <button type="button" data-clear-range>Clear dates</button>
+</form>

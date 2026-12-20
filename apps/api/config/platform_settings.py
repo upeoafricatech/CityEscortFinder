@@ -87,6 +87,13 @@ class Measurement(forms.Form):
         return data
 
 
+class MediaUploads(forms.Form):
+    individual_photos = forms.BooleanField(required=False, label="Main and portfolio photos")
+    individual_videos = forms.BooleanField(required=False, label="Introduction videos")
+    agency_photos = forms.BooleanField(required=False, label="Main and portfolio photos")
+    agency_videos = forms.BooleanField(required=False, label="Introduction videos")
+
+
 class ApprovedAddress(forms.Form):
     email = forms.EmailField(label="Approve a work email", widget=forms.EmailInput(attrs={"placeholder": "name@company.com"}))
 
@@ -104,6 +111,7 @@ class ApprovedAddress(forms.Form):
 SECTIONS = {
     "appearance": ("Brand identity", Appearance),
     "messaging": ("Email & WhatsApp", Messaging),
+    "media": ("Media uploads", MediaUploads),
     "measurement": ("Traffic & search", Measurement),
     "access": ("Staff & sign-in", None),
     "payments": ("Payments & markets", None),
@@ -126,6 +134,8 @@ def workspace(request, site, section="appearance"):
     from .staff_access import accepted_domains, eligible_email
 
     if section not in SECTIONS:
+        raise Http404
+    if section == "media" and not request.user.is_superuser:
         raise Http404
     label, form_type = SECTIONS[section]
     record = PlatformSettings.objects.filter(pk=1).first() or PlatformSettings(pk=1)

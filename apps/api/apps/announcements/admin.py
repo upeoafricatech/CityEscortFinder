@@ -56,7 +56,9 @@ class AnnouncementAdmin(admin.ModelAdmin):
     change_list_template = "admin/announcement_change_list.html"
     change_form_template = "admin/announcement_change_form.html"
     search_fields = ("title", "message")
-    list_display = ("title",)
+    list_display = ("title", "message", "show_on_dashboards", "created_at")
+    column_labels = {"show_on_dashboards": "Shown on", "created_at": "Added · EAT"}
+    list_filter = ("show_on_dashboards", "show_on_site", "published", "created_at")
     actions = None
     fields = (
         "title",
@@ -90,7 +92,7 @@ class AnnouncementAdmin(admin.ModelAdmin):
         response = super().changelist_view(request, extra_context)
         if not hasattr(response, "context_data"):
             return response
-        response.context_data["announcements"] = response.context_data["cl"].queryset
+        response.context_data["announcements"] = response.context_data["cl"].result_list
         response.context_data["latest_id"] = (
             self.get_queryset(request)
             .order_by("-created_at", "-pk")

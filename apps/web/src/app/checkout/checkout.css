@@ -16,3 +16,85 @@
 .checkout-till form { gap: .45rem; }
 .checkout-till input { min-height: 44px; }
 .checkout-till button { justify-self: start; }
+
+.agency-checkout { max-width: 62rem; padding-block: clamp(1rem,4vw,3.5rem); overflow-wrap: anywhere; }
+.checkout-back, .agency-checkout header, .diamond-heading, .checkout-success, .diamond-summary dt { display: flex; align-items: center; gap: .6rem; }
+.checkout-back { width: fit-content; min-height: 44px; font-size: .9rem; font-weight: 650; color: var(--muted); }
+.agency-checkout h1 { font-size: clamp(1.6rem, 4vw, 2.35rem); line-height: 1.15; letter-spacing: -.04em; margin: .5rem 0 1.4rem; }
+.agency-checkout-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 1.4rem 2rem; align-items: start; }
+.agency-checkout-grid > * { min-width: 0; }
+.agency-checkout h2 { font-size: 1.15rem; letter-spacing: -.025em; line-height: 1.35; }
+.agency-checkout :is(p,small) { color: var(--muted); line-height: 1.55; }
+.agency-checkout :is(svg, .button svg) { flex: none; }
+.diamond-summary { padding: clamp(1rem, 3vw, 1.55rem); background: #260b39; color: white; border-radius: 1rem; }
+.diamond-heading { gap: .9rem; }
+.diamond-heading svg { color: #89e2db; }
+.diamond-heading h2 { font-size: 1.28rem; }
+.diamond-summary p { margin-top: .12rem; color: #e2d6ea; font-size: .87rem; }
+.diamond-summary dl { margin: 1.1rem 0 0; border-top: 1px solid #ffffff35; padding-top: .85rem; }
+.diamond-summary dl div { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; padding: .25rem 0; font-size: .88rem; color: #eee5f5; }
+.diamond-summary dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+.diamond-summary dl div:nth-child(2) dd { color: #89e2db; }
+.diamond-summary dl div:last-child { margin-top: .75rem; padding-top: .9rem; border-top: 1px dashed #ffffff50; color: white; font-weight: 650; }
+.diamond-summary dl div:last-child dd { font: 800 clamp(1.15rem, 4vw, 1.55rem)/1.2 "Manrope Variable", sans-serif; letter-spacing: -.04em; }
+.agency-payment { grid-column: 2; grid-row: 1 / span 2; padding: clamp(1rem, 3vw, 1.65rem); border-radius: 1rem; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 .6rem 2rem #250b3810; }
+.agency-checkout .agency-payment { gap: 1.05rem; font-size: .93rem; }
+.agency-payment header svg, .checkout-contacts header svg { color: var(--accent); }
+.checkout-buyer { display: grid; gap: .15rem; padding-bottom: .9rem; border-bottom: 1px solid var(--border); }
+.checkout-buyer span { color: var(--muted); font-size: .85rem; }
+.agency-payment :is(.button, input, select) { width: 100%; min-height: 48px; border-radius: .65rem; }
+.agency-payment .button { line-height: 1.35; text-align: center; }
+.agency-payment .button-secondary { background: transparent; }
+.agency-payment input, .agency-payment select { border: 1px solid var(--border); padding: .65rem; color: var(--text); background: var(--ink); font-size: 1rem; }
+.agency-payment .field-error { color: var(--danger); }
+.checkout-success { padding: .9rem; color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, transparent); border-radius: .6rem; }
+.checkout-extra { border-inline-start: 3px solid var(--ok); padding-inline-start: .8rem; }
+.checkout-contacts { grid-column: 1; padding: .25rem; }
+.checkout-contacts p { margin: .45rem 0 .9rem; font-size: .87rem; }
+.checkout-contacts [role="group"] { display: grid; gap: .55rem; }
+.checkout-contacts button { display: flex; align-items: center; gap: .7rem; padding: .65rem .85rem; border-radius: .7rem; border: 1px solid var(--border); color: var(--text); font-size: .88rem; font-weight: 700; text-align: start; }
+.checkout-contacts button[aria-pressed="true"] { background: color-mix(in srgb, var(--ok) 6%, var(--surface)); border-color: var(--ok); }
+.checkout-contacts button[aria-pressed="true"] svg { color: var(--ok); }
+.checkout-contacts button span { flex: 1; }
+.checkout-contacts button small { display: block; font-size: .82rem; font-weight: 450; }
+.agency-checkout :is(button,a):active { opacity: .75; }
+@media (max-width: 760px) {
+  .agency-checkout { max-width: 34rem; padding-top: .5rem; }
+  .agency-checkout-grid { grid-template-columns: minmax(0,1fr); gap: 1rem; }
+  .agency-checkout h1 { margin: .15rem 0 1.1rem; }
+  .agency-payment { grid-column: 1; grid-row: auto; }
+  .agency-checkout .agency-payment { gap: .85rem; }
+  .checkout-contacts { padding: .5rem 0 1rem; }
+}
+
+.agency-payment .pay-agency { gap: .65rem; background: #087458; color: #fff; border: none; font-weight: 750; }
+.agency-payment .pay-agency:hover { background: #055e49; }
+.agency-workspace-link { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: .5rem; font-weight: 720; color: #89e2db; }
+:root[data-theme="light"] .agency-workspace-link { color: #096c70; }
+.agency-workspace-link:hover { text-decoration: underline; }
+
+.checkout-payment { background:var(--surface); }
+.method-picker,.method-detail,.method-options { display:grid; gap:.7rem; min-width:0; overflow-wrap:anywhere; }
+.method-heading,.payment-due,.payment-number {display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
+.method-picker button { min-height:44px; }
+.method-options {gap:0;border-radius:14px;border:1px solid var(--border);overflow:hidden}
+.method-choice {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.8rem;padding:.85rem;text-align:start;color:var(--text);background:var(--surface)}
+.method-choice + .method-choice {border-top:1px solid var(--border)}
+.method-choice:focus-visible {outline:2px solid var(--accent);outline-offset:-3px}
+.method-choice:enabled:is(:hover,:active),.method-choice[aria-pressed=true] {background:color-mix(in srgb,var(--ok) 9%,var(--surface))}
+.method-choice small,.payment-number small,.method-picker p {display:block;font-size:.83rem;color:var(--muted);line-height:1.55}
+.method-choice:disabled {color:var(--muted);opacity:1;cursor:default}
+.method-icon {display:grid;place-items:center;width:38px;height:38px;border-radius:10px;color:white;background:#087458}
+.option-paybill .method-icon {background:#a71647}
+.option-offline .method-icon {background:#553576}
+.method-choice:disabled .method-icon {filter:grayscale(.8);opacity:.7}
+.payment-due {padding:1rem;border-radius:.8rem;background:#260b39;color:white}
+.payment-due strong:last-child {color:#89e2db;font-size:1.1rem}
+.payment-number {border-bottom:1px solid var(--border);padding:.3rem 0;font-variant-numeric:tabular-nums}
+.payment-number button {min-width:44px;display:grid;place-items:center;color:var(--ok)}
+.method-detail label {font-size:.9rem;font-weight:650}
+.method-detail input {display:block;padding:.7rem;border:1px solid var(--border);border-radius:.6rem;background:var(--ink);color:var(--text);font-size:1rem;width:100%;margin-top:.4rem;min-height:48px}
+.method-detail .pay-agency {background:#087458;color:white;min-height:48px;border-radius:.6rem}
+.method-picker .field-error {color:var(--danger)}
+.method-picker button:enabled:active {opacity:.75}
+.offline-note {white-space:pre-wrap}

@@ -1,0 +1,60 @@
+{% extends "admin/owner_sheet_change_form.html" %}
+{% load static admin_urls %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/directory-form.css' %}">{% endblock %}
+{% block bodyclass %}{{ block.super }} directory-form{% endblock %}
+{% block breadcrumbs %}
+<nav aria-label="Breadcrumbs"><div class="breadcrumbs">
+<a href="{% url 'admin:index' %}">Overview</a> ›
+<a href="{% url opts|admin_urlname:'changelist' %}">{% if opts.model_name == 'profile' %}Escorts{% elif opts.model_name == 'massageagency' %}Agencies{% else %}Accounts{% endif %}</a> ›
+{% if original %}Details{% else %}Create{% endif %}
+</div></nav>
+{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content_subtitle %}{% endblock %}
+{% block field_sets %}
+<header class="record-banner">
+  <div>
+    {% if opts.model_name == 'profile' %}
+      <small>Escort · {{ original.city }}</small><h1>{{ original.display_name|default:"Untitled listing" }}</h1>
+      <span>{{ original.get_moderation_status_display }}{% if original.paused %} · Paused{% endif %}</span>
+    {% elif opts.model_name == 'massageagency' %}
+      <small>Agency{% if original %} · {{ original.city }}{% endif %}</small><h1>{{ original.name|default:"New agency" }}</h1>
+      {% if original %}<span>{{ original.approved|yesno:"Approved,Awaiting review" }} · {{ original.owner.email|default:"Staff-managed" }}</span>{% endif %}
+    {% else %}
+      <small>Member account</small><h1>{{ original.email|default:"New account" }}</h1>
+      {% if original %}<span>{{ original.is_active|yesno:"Sign-in enabled,Sign-in disabled" }} · {{ original.email_verified_at|yesno:"Email verified,Email unconfirmed" }}</span>{% endif %}
+    {% endif %}
+  </div>
+  {% if original and not is_popup %}<a href="{% url opts|admin_urlname:'history' original.pk %}">Change history ↗</a>{% endif %}
+</header>
+{% block record_fields %}<div class="owner-sheet-editor">{% for fieldset in adminform %}{% include "admin/includes/fieldset.html" with heading_level=2 prefix="fieldset" id_prefix=0 id_suffix=forloop.counter0 %}{% endfor %}</div>
+{% if original and opts.model_name == 'massageagency' and has_change_permission %}
+  <section class="studio-review" id="photos">
+    <h2>Cover & gallery</h2>
+    <p>Review each upload independently. Photo decisions reload the page. Save any agency edits first.</p>
+
+    <div>{% for photo in photos %}
+      <article>
+        {% url 'admin:agency_gallery_preview' photo.pk as preview %}
+        <a href="{{ preview }}" target="_blank" rel="noopener"><img src="{{ preview }}" alt="Open full photo {{ forloop.counter }}" loading="lazy"></a>
+        <strong>{{ photo.cover|yesno:"Cover,Gallery" }} · {{ photo.get_status_display }}</strong>
+        {% if photo.illustrated %}<p>AI illustration · Fictional adults</p>{% endif %}
+        {% if user.is_superuser %}<div>
+          {% if photo.status != "approved" %}<button type="submit" form="agency-photo-review" name="photo_decision" value="approved:{{ photo.pk }}">Approve</button>{% endif %}
+          {% if photo.status != "rejected" %}<button type="submit" form="agency-photo-review" name="photo_decision" value="rejected:{{ photo.pk }}">Reject</button>{% endif %}
+        </div>{% endif %}
+      </article>
+    {% empty %}<p>No photos uploaded.</p>{% endfor %}</div>
+  </section>
+{% endif %}
+{% endblock %}
+{% endblock %}
+
+{% block content %}
+  {{ block.super }}
+  {% if original and opts.model_name == 'massageagency' and has_change_permission and user.is_superuser %}
+    <form method="post" id="agency-photo-review" action="{% url 'admin:locations_massageagency_manage' original.pk %}">
+      {% csrf_token %}<input type="hidden" name="action" value="gallery">
+    </form>
+  {% endif %}
+{% endblock %}

@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.contrib.admin.models import LogEntry
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.accounts.models import ListingOnboarding, User
@@ -62,7 +63,7 @@ def purge_account(owner_id, cutoff):
     remove_admin_history(MembershipReceipt, receipts.values_list("pk", flat=True))
     remove_admin_history(Subscription, terms_ids)
     remove_admin_history(MassageAgency, agencies.values_list("pk", flat=True))
-    requests = AgencyCapacityRequest.objects.filter(agency__owner=owner)
+    requests = AgencyCapacityRequest.objects.filter(Q(agency__owner=owner) | Q(draft__owner=owner))
     remove_admin_history(AgencyCapacityRequest, requests.values_list("pk", flat=True))
     requests.delete()
     AgencyCapacityRequest.objects.filter(term__in=terms).update(term=None)

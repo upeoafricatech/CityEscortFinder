@@ -1,33 +1,39 @@
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Building2, MapPin } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import type { AgencyRosterPage } from "@/lib/api";
+import { AgencySlider } from "./agency-slider";
+import { localProfiles } from "@/lib/agency-preview";
 import "./agency-directory.css";
 
-export function FeaturedAgencyCards({ agencies }: { agencies: AgencyRosterPage[] }) {
+export async function FeaturedAgencyCards({ agencies, directory = false }: {
+  agencies: AgencyRosterPage[]; directory?: boolean;
+}) {
   if (!agencies.length) return null;
-  return <section className="featured-agencies" aria-labelledby="featured-agencies-heading">
-    <div className="featured-agencies-heading">
-      <h2 id="featured-agencies-heading">Agencies</h2>
+  const previews = await Promise.all(agencies.map(localProfiles));
+  return <section className="featured-agencies" aria-label="Agency listings">
+    {!directory && <div className="featured-agencies-heading">
+      <h2>Agencies</h2>
       <Link href="/agencies" className="text-link">All agencies <ArrowUpRight size={15} aria-hidden /></Link>
-    </div>
-    <div className="featured-agencies-grid">
-      {agencies.map((agency) => <article className="featured-agency" key={agency.id}>
-        <Link className="featured-agency-link" href={'/agencies/' + agency.id}>
-          <div className="featured-agency-roster" aria-hidden>
-            {agency.roster.slice(0, 3).map((profile) => <div key={profile.id}>
-              {profile.card_photo_id
-                ? <Image src={'/api/v1/photos/' + profile.card_photo_id + '/file/'} alt="" fill unoptimized sizes="(max-width: 680px) 25vw, 105px" />
-                : <Building2 size={22} />}
-            </div>)}
-          </div>
-          <div className="featured-agency-copy">
-            <h3>{agency.name} <ArrowUpRight size={15} aria-hidden /></h3>
-            <p><MapPin size={14} aria-hidden />{[agency.location, agency.city.name].filter(Boolean).join(", ")}</p>
-            <span>{agency.roster_count} public {agency.roster_count === 1 ? "listing" : "listings"}</span>
-          </div>
-        </Link>
-      </article>)}
+    </div>}
+    <div className="diamond-grid">
+      {agencies.map((agency, index) => {
+        const preview = previews[index];
+        const slides = [
+          ...preview.map(({ name, href, photo, main }) => main ? { name, href, src:main } : { name, href, photo }),
+          ...agency.roster.filter(p => p.card_photo_id).map(p => ({
+            name: p.display_name, href: "/agencies/" + agency.id + "#profile-" + p.id, src: "/api/v1/photos/" + p.card_photo_id + "/file/",
+          })),
+          ...(agency.managed_roster ?? []).filter(p => p.main_photo).map(p => ({
+            name: p.display_name, href: "/agencies/" + agency.id + "#person-" + p.id,
+            src: "/api/v1/agency-media/" + p.main_photo + "/",
+          })),
+        ];
+        return <article className="featured-agency" key={agency.id}>
+          <AgencySlider slides={slides} label={agency.name} href={"/agencies/" + agency.id}
+            cover={agency.cover} location={[agency.location, agency.city.name].filter(Boolean).join(", ")}
+            total={agency.roster_count + preview.length} preview={!!preview.length} />
+        </article>;
+      })}
     </div>
   </section>;
 }

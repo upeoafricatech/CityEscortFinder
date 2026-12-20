@@ -119,7 +119,21 @@ class Area(models.Model):
 
 
 class MassageAgency(models.Model):
+    AMENITIES = ("Wi-Fi", "Parking", "Air conditioning", "Shower", "Wheelchair access",
+                 "Private entrance", "Waiting area", "Refreshments", "Lift", "Security")
+    opening_hours = models.CharField(max_length=280, blank=True)
+    amenities = models.JSONField(default=list, blank=True)
+    show_calls = models.BooleanField(default=False)
+    show_whatsapp = models.BooleanField(default=False)
+
     BASE_ROSTER_LIMIT = 10
+
+    class Contact(models.TextChoices):
+        AGENCY = "agency", "Agency number"
+        PERSONAL = "personal", "Individual number"
+
+    default_contact = models.CharField(max_length=8, choices=Contact, default=Contact.AGENCY)
+    instructions_requested_at = models.DateTimeField(null=True, blank=True)
 
     owner = models.OneToOneField(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT
@@ -176,9 +190,29 @@ class MassageAgency(models.Model):
         return self.name
 
 
+class AgencyPhoto(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    agency = models.ForeignKey(MassageAgency, on_delete=models.CASCADE, related_name="gallery")
+    data = models.BinaryField()
+    cover = models.BooleanField(default=False)
+    illustrated = models.BooleanField(default=False, editable=False)
+    status = models.CharField(max_length=8, choices=[
+        ("pending", "Awaiting review"), ("approved", "Approved"), ("rejected", "Rejected"),
+    ], default="pending")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-cover", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["agency"], condition=models.Q(cover=True),
+                                    name="one_agency_cover"),
+        ]
+
+
 class AgencyRosterEntry(models.Model):
     class Status(models.TextChoices):
         INVITED = "invited", "Awaiting escort consent"
+        REVIEW = "review", "Pending review"
         ACTIVE = "active", "On roster"
         REMOVED = "removed", "Removed"
 
@@ -186,14 +220,42 @@ class AgencyRosterEntry(models.Model):
         MassageAgency, related_name="roster", on_delete=models.CASCADE
     )
     profile = models.ForeignKey(
-        "profiles.Profile", related_name="agency_roster", on_delete=models.CASCADE
+        "profiles.Profile", related_name="agency_roster", on_delete=models.CASCADE,
+        null=True, blank=True,
     )
+    # A local illustration is never eligible for approval, even by a staff action.
+    preview_position = models.PositiveSmallIntegerField(null=True, editable=False)
+    display_name = models.CharField(max_length=80, blank=True)
+    introduction = models.CharField(max_length=1500, blank=True)
+    details = models.JSONField(default=dict, blank=True)
+    services = models.ManyToManyField("profiles.ListingService", blank=True)
+    contact_source = models.CharField(max_length=8, choices=MassageAgency.Contact, blank=True)
+    contact_phone = models.CharField(max_length=24, blank=True)
+    permission_at = models.DateTimeField(null=True)
+    age_verified = models.BooleanField(default=False)
+    identity_verified = models.BooleanField(default=False)
+    consent_verified = models.BooleanField(default=False)
+    revision = models.PositiveIntegerField(default=1)
     status = models.CharField(max_length=8, choices=Status, default=Status.INVITED)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["pk"]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(preview_position__isnull=True) & (models.Q(profile__isnull=False) | (
+                    ~models.Q(display_name="") & ~models.Q(contact_phone="")
+                    & models.Q(contact_source__in=["personal", "agency"], permission_at__isnull=False)
+                )) | models.Q(
+                    preview_position__range=(0, 10), preview_position__isnull=False,
+                    profile__isnull=True, status__in=["review", "removed"],
+                    permission_at__isnull=True, age_verified=False, identity_verified=False, consent_verified=False,
+                ),
+                name="managed_roster_entry_details",
+            ),
+            models.UniqueConstraint(
+                fields=["agency", "preview_position"], name="unique_agency_preview_position",
+            ),
             models.UniqueConstraint(
                 fields=["agency", "profile"], name="unique_agency_roster_entry"
             ),
@@ -205,6 +267,37 @@ class AgencyRosterEntry(models.Model):
         ]
 
 
+class AgencyRosterMedia(models.Model):
+    class Kind(models.TextChoices):
+        MAIN = "main", "Main photo"
+        PORTFOLIO = "portfolio", "Gallery photo"
+        VIDEO = "video", "Video"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entry = models.ForeignKey(AgencyRosterEntry, on_delete=models.CASCADE, related_name="media")
+    replaces = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.RESTRICT, related_name="replacement",
+    )
+    kind = models.CharField(max_length=10, choices=Kind)
+    title = models.CharField(max_length=80, blank=True)
+    data = models.BinaryField()
+    consented_at = models.DateTimeField()
+    status = models.CharField(max_length=8, choices=Status, default=Status.PENDING)
+
+    class Meta:
+        ordering = ["consented_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["entry"], condition=models.Q(kind="main", replaces__isnull=True), name="one_agency_member_main_photo"
+            )
+        ]
+
+
 class AgencyCapacityRequest(models.Model):
     class Status(models.TextChoices):
         REQUESTED = "requested", "Requested"
@@ -213,8 +306,13 @@ class AgencyCapacityRequest(models.Model):
         PAID = "paid", "Payment confirmed"
         CLOSED = "closed", "Closed"
 
+    draft = models.ForeignKey(
+        "accounts.ListingOnboarding", related_name="capacity_requests",
+        null=True, blank=True, on_delete=models.CASCADE,
+    )
     agency = models.ForeignKey(
-        MassageAgency, related_name="capacity_requests", on_delete=models.PROTECT
+        MassageAgency, related_name="capacity_requests",
+        null=True, blank=True, on_delete=models.PROTECT,
     )
     requested_limit = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(11)]
@@ -234,6 +332,19 @@ class AgencyCapacityRequest(models.Model):
     class Meta:
         ordering = ["-pk"]
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(agency__isnull=False, draft__isnull=True)
+                    | models.Q(agency__isnull=True, draft__isnull=False, term__isnull=True,
+                               status__in=["requested", "quoted", "closed"])
+                ),
+                name="capacity_request_single_owner",
+            ),
+            models.UniqueConstraint(
+                fields=["draft"],
+                condition=models.Q(status__in=["requested", "quoted"]),
+                name="one_open_draft_capacity_request",
+            ),
             models.UniqueConstraint(
                 fields=["agency"],
                 condition=models.Q(status__in=["requested", "quoted", "accepted"]),

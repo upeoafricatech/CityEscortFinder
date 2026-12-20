@@ -56,6 +56,7 @@ class OwnerAdminSite(AdminSite):
 
     def get_urls(self):
         from apps.activity.views import activity_log
+        from apps.subscriptions.finance import finance
 
         from .platform_settings import asset, workspace
         from .staff_directory import staff_action, staff_directory
@@ -69,6 +70,7 @@ class OwnerAdminSite(AdminSite):
                 lambda request, pk, action: staff_action(request, self, pk, action)
             ), name="staff-action"),
             path("activity/", self.admin_view(lambda request: activity_log(request, self)), name="activity-log"),
+            path("finance/", self.admin_view(lambda request: finance(request, self)), name="finance"),
             path("billing/", self.admin_view(self.billing), name="billing"),
             path("invite/", self.admin_view(self.invite), name="invite-owner"),
             *super().get_urls(),

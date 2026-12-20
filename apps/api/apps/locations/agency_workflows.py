@@ -4,6 +4,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.subscriptions.models import MembershipPlan, MembershipReceipt, Subscription
 
+from .contact import normalize_whatsapp_number
 from .models import AgencyCapacityRequest, AgencyRosterEntry, MassageAgency
 
 
@@ -34,7 +35,7 @@ def roster_limit(agency, at=None):
 
 
 def reserved_slots(agency):
-    return agency.roster.exclude(status=AgencyRosterEntry.Status.REMOVED).count()
+    return agency.roster.filter(preview_position__isnull=True).exclude(status=AgencyRosterEntry.Status.REMOVED).count()
 
 
 def locked_agency(pk):
@@ -53,6 +54,29 @@ def open_capacity_request(agency, at):
         status="closed"
     )
     return requests.first()
+
+
+def change_draft_capacity(draft, action, data):
+    """The caller locks the onboarding row before changing a private quote."""
+    current = draft.capacity_requests.filter(status__in=["requested", "quoted"]).first()
+    if action == "request":
+        if current:
+            if current.requested_limit == data["requested_limit"]:
+                return current
+            raise ValidationError("Close the existing request to change the roster size.")
+        return draft.capacity_requests.create(requested_limit=data["requested_limit"])
+    if not current or current.pk != data.get("request_id"):
+        raise ValidationError("The request has changed. Refresh to see its status.")
+    if action == "quote" and current.status == "requested":
+        current.quoted_amount = data["amount"]
+        current.currency = draft.agency_city.region.country.currency
+        current.status = "quoted"
+    elif action == "close":
+        current.status = "closed"
+    else:
+        raise ValidationError("This request can no longer be quoted.")
+    current.save()
+    return current
 
 
 @transaction.atomic
@@ -78,10 +102,6 @@ def change_capacity(agency_id, action, data):
         )
     if action == "quote" and current.status == "requested":
         term = active_terms(agency, now).order_by("-ends_at", "-pk").first()
-        if not term:
-            raise ValidationError(
-                "An active agency membership is needed before this request can be quoted."
-            )
         current.term = term
         current.quoted_amount = data["amount"]
         current.currency = agency.city.region.country.currency
@@ -89,8 +109,13 @@ def change_capacity(agency_id, action, data):
     elif action == "accept" and current.status == "quoted":
         current.status = "accepted"
     elif action == "confirm" and current.status == "accepted":
+        if not current.term_id:
+            current.term = active_terms(agency, now).order_by("-ends_at", "-pk").first()
+            if not current.term:
+                raise ValidationError("Activate the agency membership before confirming extra places.")
         if (
-            data["amount"] != current.quoted_amount
+            current.currency != agency.city.region.country.currency
+            or data["amount"] != current.quoted_amount
             or data["currency"].upper() != current.currency
         ):
             raise ValidationError(
@@ -115,6 +140,71 @@ def change_capacity(agency_id, action, data):
         )
     current.save()
     return current
+
+
+def agency_phone(agency):
+    from apps.accounts.models import ListingOnboarding
+
+    phone = ListingOnboarding.objects.filter(
+        owner_id=agency.owner_id, kind="organisation",
+        agency_city__region__country_id=agency.city.region.country_id,
+    ).values_list("agency_contact_phone", flat=True).first()
+    return normalize_whatsapp_number(phone, agency.city.region.country_id) if phone else None
+
+
+@transaction.atomic
+def manage_roster(agency_id, actor, data):
+    agency = locked_agency(agency_id)
+    if agency.owner_id != actor.pk:
+        raise ValidationError("This agency is unavailable.")
+    action = data["action"]
+    source = data.get("contact_source")
+    if action == "instructions":
+        if not agency.instructions_requested_at:
+            agency.instructions_requested_at = timezone.now()
+            agency.save(update_fields=["instructions_requested_at"])
+        return
+    if source != "agency":
+        raise ValidationError("All enquiries go through the agency.")
+    if action == "default_contact":
+        if not agency_phone(agency):
+            raise ValidationError("Save a valid agency number in settings first.")
+        agency.default_contact = source
+        agency.save(update_fields=["default_contact"])
+        return
+    if action == "add":
+        if reserved_slots(agency) >= roster_limit(agency):
+            raise ValidationError("Your roster is full. Request more places or remove an entry.")
+        entry = AgencyRosterEntry(agency=agency)
+    else:
+        entry = agency.roster.filter(
+            pk=data["entry_id"], profile__isnull=True, revision=data["revision"]
+        ).exclude(status="removed").first()
+        if not entry:
+            raise ValidationError("This entry changed. Refresh your roster.")
+        entry.revision += 1
+    if entry.preview_position is None and not data.get("permission"):
+        raise ValidationError("Confirm permission before saving.")
+    phone = agency_phone(agency)
+    if not phone:
+        raise ValidationError("Enter a valid contact number for the agency’s country.")
+    if agency.roster.filter(
+        profile__isnull=True, display_name__iexact=data["display_name"],
+    ).exclude(status="removed").exclude(pk=entry.pk).exists():
+        raise ValidationError("This roster name is already in use.")
+    if entry.pk and (entry.display_name != data["display_name"] or entry.details != data.get("details", entry.details)):
+        entry.media.filter(status="approved").update(status="pending")
+    entry.details = data.get("details", entry.details)
+    entry.display_name = data["display_name"]
+    entry.introduction = data.get("introduction", "")
+    entry.contact_source = source
+    entry.contact_phone = phone
+    entry.permission_at = timezone.now() if entry.preview_position is None else None
+    entry.age_verified = entry.identity_verified = entry.consent_verified = False
+    entry.status = "review"
+    entry.save()
+    if "services" in data:
+        entry.services.set(data["services"])
 
 
 @transaction.atomic
@@ -159,6 +249,12 @@ def respond_to_invitation(agency_id, entry_id, actor, action):
         .filter(pk=entry_id)
         .first()
     )
+    if entry and not entry.profile_id:
+        if actor.pk != agency.owner_id or action != "remove" or entry.status == "removed":
+            raise ValidationError("This roster entry is unavailable.")
+        entry.status = "removed"
+        entry.save(update_fields=["status"])
+        return entry
     if not entry or actor.pk not in {entry.profile.owner_id, agency.owner_id}:
         raise ValidationError("This roster entry is unavailable.")
     if (

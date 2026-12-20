@@ -6,8 +6,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Building2, Check, Images, MapPin, Pencil, Phone, Plus, ShieldCheck, UserRound, X } from "lucide-react";
-import { ApiError, errorMessage, genders, languageLevels, listingGenderChoices, request, write, type Account, type Area, type City, type Draft, type Gender, type LocationCatalog, type MembershipPlan, type OnboardingSetup, type Session, type SpokenLanguage } from "@/lib/api";
-import { catalogMarkets, membershipAmount, membershipHref, membershipMarkets, type MembershipSelection } from "@/lib/membership";
+import { ApiError, checkAccount, errorMessage, genders, languageLevels, listingGenderChoices, request, write, type Account, type AgencyCapacity, type Area, type City, type Draft, type Gender, type LocationCatalog, type MembershipPlan, type OnboardingSetup, type Session, type SpokenLanguage } from "@/lib/api";
+import { catalogMarkets, findMembershipOffer, membershipAmount, membershipHref, membershipMarkets, type MembershipSelection } from "@/lib/membership";
 import { MembershipOptions } from "./membership-options";
 import { MembershipPlanCard } from "./membership-plan-card";
 import { LocationPicker } from "./location-picker";
@@ -25,7 +25,9 @@ type Props = {
   edit?: "details" | "listing" | "media";
 };
 
-const steps = [0, 6, 1, 2, 3, 4, 5];
+// Step IDs are persisted. Only their display order changes for agencies.
+const individualSteps = [0, 6, 1, 2, 3, 4, 5];
+const agencySteps = [0, 6, 1, 2, 3, 5, 4];
 const stepLabels = ["Listing type", "Basic information", "Location", "About", "Publication", "Choose a plan", "Country & WhatsApp"];
 const sectionIcons = [null, UserRound, MapPin, Pencil, Images, null, Phone];
 const orientations = ["Straight", "Gay", "Lesbian", "Bisexual", "Pansexual", "Asexual", "Another orientation", "Prefer not to say"];
@@ -42,7 +44,7 @@ const profileDefaults = {
   contact_email: "", share_viber: false,
   services: [] as Draft["services"], meeting_preferences: ["incall", "outcall"] as Draft["meeting_preferences"],
   languages: [] as Draft["languages"],
-  video_uploads_enabled: false, age_verified_at: null as Draft["age_verified_at"], identity_verified_at: null as Draft["identity_verified_at"],
+  photo_uploads_enabled: false, video_uploads_enabled: false, age_verified_at: null as Draft["age_verified_at"], identity_verified_at: null as Draft["identity_verified_at"],
   nearby_areas: [] as Draft["nearby_areas"], additional_cities: [] as Draft["additional_cities"],
 };
 
@@ -103,11 +105,20 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
   const editStep = profile && setup.kind === "individual" ? edit === "details" ? 3 : edit === "media" ? 4 : null : null;
   const [draft, setDraft] = useState(() => {
     if (editStep !== null) return { ...setup, step: editStep };
-    if (edit === "listing" && setup.step === 5) return { ...setup, step: 1 };
+    if (setup.kind === "organisation" && setup.step === 4) {
+      if (edit === "listing" && setup.agency_listing) return { ...setup, step: 1 };
+      const saved = setup.selected_plan && findMembershipOffer(plans, setup.selected_plan);
+      if (!saved || saved.plan.audience !== setup.kind || saved.rate.country !== setup.country) {
+        return { ...setup, step: 5 };
+      }
+    }
+    if (edit === "listing" && setup.step === 5 && setup.kind === "individual") return { ...setup, step: 1 };
     const initialPlan = !setup.listing_kind_locked && setup.step === 0 && plans.find((plan) => plan.slug === initialSelection?.plan);
     return initialPlan ? { ...setup, kind: initialPlan.audience } : setup;
   });
-  const [furthestStep, setFurthestStep] = useState(Math.max(steps.indexOf(setup.step), editStep === null ? 0 : steps.indexOf(editStep)));
+  const agency = draft.kind === "organisation";
+  const steps = agency ? agencySteps : individualSteps;
+  const [furthestStep, setFurthestStep] = useState(agency ? steps.indexOf(draft.step) : Math.max(steps.indexOf(setup.step), steps.indexOf(draft.step)));
   const [personal, setPersonal] = useState(() => ({
     ...profileDefaults,
     ...profile,
@@ -120,6 +131,10 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
     shareViber: profile?.share_viber ?? false,
   });
   const [selection, setSelection] = useState(setup.selected_plan ?? initialSelection);
+  const [rosterSize, setRosterSize] = useState("");
+  const [quoteBusy, setQuoteBusy] = useState(false);
+  const capacity = agency && draft.capacity && ["requested", "quoted", "accepted"].includes(draft.capacity.status) ? draft.capacity : null;
+  const needsQuote = agency && draft.step === 5 && !capacity && rosterSize !== "";
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [catalog, setCatalog] = useState(initialCatalog);
@@ -129,7 +144,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
   const [addingBusy, setAddingBusy] = useState(false);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [servicesBusy, setServicesBusy] = useState(false);
-  const blocked = busy || addingBusy || mediaBusy || servicesBusy;
+  const blocked = busy || quoteBusy || addingBusy || mediaBusy || servicesBusy;
   const [locationNotice, setLocationNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const errorNotice = useRef<HTMLParagraphElement>(null);
@@ -137,7 +152,6 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
     if (message) errorNotice.current?.focus();
   }, [message]);
   const catalogRefresh = useRef<AbortController | null>(null);
-  const agency = draft.kind === "organisation";
   const savedCity = catalog?.cities.find(({ id }) => id === (agency ? draft.agency_city : personal.city));
   const phone = agency ? draft.agency_contact_phone || "" : personal.contact_phone;
   const [country, setCountry] = useState(() => {
@@ -176,7 +190,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
   const nearbyIds = personal.nearby_areas.filter((id) => id !== savedArea?.id && nearbyOptions.some((area) => area.id === id));
   const stepIndex = steps.indexOf(draft.step);
   const [comparisonMarket, setComparisonMarket] = useState<string | null>(null);
-  const market = comparisonMarket ?? city?.country ?? country;
+  const market = (agency ? null : comparisonMarket) ?? city?.country ?? country;
   const marketName = catalog?.countries.find(({ code }) => code === market)?.name
     ?? membershipMarkets.find(({ code }) => code === market)?.name;
   const comparing = Boolean(city && market !== city.country);
@@ -193,6 +207,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
       rate.country === selection.country && rate.duration_days === selection.days))
     ? selection : null;
   const payableSelection = !comparing && duration === currentSelection?.days ? currentSelection : null;
+  const agencyOffer = agency && currentSelection && findMembershipOffer(plans, currentSelection);
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -234,6 +249,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
     const cityId = kind === "individual" ? personal.city : draft.agency_city;
     const cityCountry = catalog?.cities.find(({ id }) => id === cityId)?.country;
     setCountry(previousCountries.current[kind] ?? cityCountry ?? initialSelection?.country ?? "");
+    setRosterSize("");
     update("kind", kind);
     setFurthestStep(0);
     setMessage("");
@@ -349,6 +365,31 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
     }
   }
 
+  async function updateQuote(action: "request" | "close" | "refresh", offer: MembershipSelection) {
+    if (blocked) return;
+    setMessage("");
+    setQuoteBusy(true);
+    try {
+      if (action === "refresh") {
+        const [session, saved] = await Promise.all([request<Session>("auth/session/"), request<OnboardingSetup>("auth/onboarding/")]);
+        checkAccount(session, account.email);
+        setDraft((previous) => ({ ...previous, capacity: saved.capacity }));
+      } else {
+        const body = action === "request"
+          ? { selection: offer, capacity_action: { action, requested_limit: Number(rosterSize) } }
+          : { capacity_action: { action, request_id: capacity?.id } };
+        const saved = await write<OnboardingSetup>("auth/onboarding/", body, "PUT", account.email);
+        setDraft(saved);
+        setSelection(saved.selected_plan);
+        setRosterSize("");
+      }
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setQuoteBusy(false);
+    }
+  }
+
   async function save(target: number, leave = false, checkout = false, confirmPublication = false) {
     if (blocked) return;
     setBusy(true);
@@ -399,7 +440,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
           ...(edit === 2 && catalog ? { agency_city: city?.id ?? null, agency_area: savedArea?.id ?? null } : {}),
           ...(edit === 6 && countryInfo && !draft.agency_city ? { agency_city: null, agency_area: null } : {}),
           ...(edit === 6 && (phoneMatches || !phone) ? { agency_contact_phone: phone } : {}),
-          ...(edit === 4 && target === 5 ? { submit_agency: true } : {}),
+          ...(edit === 4 && checkout ? { submit_agency: true, selection: currentSelection } : {}),
           agency_description: draft.agency_description, agency_website: draft.agency_website,
           agency_consent: draft.agency_consent,
         } : {}),
@@ -418,6 +459,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
     } catch (error) {
       if (error instanceof ApiError && error.fields.selection) {
         setSelection(null);
+        if (agency) goBack(5);
         setMessage("That plan is no longer available. Choose another plan or save your draft.");
       } else {
         setMessage(errorMessage(error));
@@ -428,6 +470,15 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
   }
 
   function validateStep(step: number) {
+    if (needsQuote) {
+      setMessage("Request a quote or clear the roster size to use the included 10 places.");
+      return false;
+    }
+    if (agency && (step === 4 || step === 5) && !payableSelection) {
+      goBack(5);
+      setMessage("Choose an agency plan for your listing’s country before continuing.");
+      return false;
+    }
     if (step === 4 && agency && (!confirmed || !draft.agency_consent)) {
       setMessage(!confirmed ? "Confirm your email before submitting the agency." : "Give publication consent before submitting the agency.");
       return false;
@@ -471,7 +522,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
     event.preventDefault();
     if (adding || (draft.step === 5 && !payableSelection)) return;
     if (!validateStep(draft.step)) return;
-    void save(steps[Math.min(stepIndex + 1, steps.length - 1)], false, draft.step === 5, draft.step === 4);
+    void save(steps[Math.min(stepIndex + 1, steps.length - 1)], false, stepIndex === steps.length - 1, draft.step === 4);
   }
 
   function locationEditor(level: LocationLevel) {
@@ -497,13 +548,13 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
         <Link className="onboarding-brand" href="/">{brandLogo ? <Image unoptimized src={brandLogo} width={24} height={24} alt="" style={{objectFit:"contain"}} /> : <MapPin size={20} aria-hidden />} {brandName}</Link>
         <button form="listing-onboarding" type="button" className="button button-secondary" disabled={blocked} onClick={() => void save(draft.step, true, false, draft.step === 4)}>Save and exit</button>
       </header>
-      <div className="onboarding-layout" data-plan-step={draft.step === 5 || undefined}>
+      <div className="onboarding-layout" data-plan-step={(!agency && draft.step === 5) || undefined}>
         <nav className="onboarding-timeline" aria-label="Onboarding progress">
           <h2>Your listing</h2>
           <ol>
             {steps.map((step, index) => (
               <li key={step} data-complete={index < stepIndex || undefined} aria-current={step === draft.step ? "step" : undefined}>
-                {index <= furthestStep && step !== draft.step ? (
+                {index <= furthestStep && step !== draft.step && (!agency || index <= stepIndex + 1) ? (
                   <button type="button" disabled={blocked || (!agency && draft.step === 4 && index > stepIndex)} onClick={() => {
                     if (index < stepIndex) goBack(step);
                     else if (validateStep(draft.step)) void save(step);
@@ -689,13 +740,15 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
                   <Building2 size={20} aria-hidden />
                   <div>
                     <h2>{draft.agency_name || "Agency listing"}</h2>
+                    {agencyOffer && <p><strong>{agencyOffer.plan.name}</strong> · {membershipAmount(agencyOffer.rate)} for {agencyOffer.rate.duration_days} days</p>}
                     {city && <p>{[savedArea?.name, city.name, countryInfo?.name].filter(Boolean).join(", ")}</p>}
+                    {capacity && <p><RosterStatus capacity={capacity} /></p>}
                     {draft.agency_description && <p>{draft.agency_description}</p>}
                     {draft.agency_website && <p>{draft.agency_website}</p>}
                   </div>
                 </section>}
                 <div className="onboarding-note"><ShieldCheck size={22} aria-hidden /><p className="onboarding-guide">
-                  {agency ? "Your agency can go live after review, active membership and an open market. The roster includes 10 places. Escorts accept their own invitations in the agency workspace." : "Your draft stays private. Your listing can go live after review once your membership is active and your market is open."}
+                  {agency ? "Your agency can go live after review, active membership and an open market. Add people directly in your agency workspace. All enquiries go through your agency." : "Your draft stays private. Your listing can go live after review once your membership is active and your market is open."}
                 </p></div>
                 <label className="checkbox-label">
                   <input type="checkbox" checked={agency ? draft.agency_consent : publicationChoices.consent} onChange={(event) => {
@@ -720,21 +773,27 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
                 </div>}
               </>}
               {draft.step === 5 && <>
-                <p className="onboarding-guide">{city ? `Choose a placement and how long it runs. Your listing is set up for ${countryInfo?.name ?? city.country}.` : "Add a location to choose a plan for your listing."}</p>
-                {agency && <Link href="/dashboard/agency" className="text-link">Open agency workspace</Link>}
-                <MembershipOptions markets={catalogMarkets(plans)} market={market} onMarket={(code) => { setComparisonMarket(code === city?.country ? null : code); setComparisonDuration(null); }}
-                  durations={durations} duration={duration} onDuration={selectDuration} />
+                <p className="onboarding-guide">{!city ? "Add a location to choose a plan for your listing." : agency
+                  ? `Monthly agency plan for ${countryInfo?.name ?? city.country}.`
+                  : `Choose a placement and how long it runs. Your listing is set up for ${countryInfo?.name ?? city.country}.`}</p>
+                {!agency && <MembershipOptions markets={catalogMarkets(plans)} market={market} onMarket={(code) => { setComparisonMarket(code === city?.country ? null : code); setComparisonDuration(null); }}
+                  durations={durations} duration={duration} onDuration={selectDuration} />}
                 {comparing && <p role="status">You’re viewing {marketName} pricing. Switch back to {countryInfo?.name ?? city?.country} to choose a plan for this listing.</p>}
                 {preview && rates.length > 0 && <p className="onboarding-guide">Local preview rates. Online payments are in development.</p>}
                 {durations.length > 0 ? (
                   <div className="onboarding-plan-grid">
                     {rates.filter(({ rate }) => rate.duration_days === duration).map(({ plan, rate }) => {
                       const selected = payableSelection?.plan === plan.slug;
+                      const offer = { plan: plan.slug, country: rate.country, days: rate.duration_days };
                       return (
-                        <MembershipPlanCard key={plan.slug} plan={plan} rate={rate} selected={selected}>
+                        <MembershipPlanCard key={plan.slug} plan={plan} rate={rate} selected={selected}
+                          roster={agency && city && <RosterPricing capacity={capacity} size={rosterSize}
+                            onSize={(value) => { setRosterSize(value); setMessage(""); if (value) setSelection(offer); }}
+                            onAction={(action) => void updateQuote(action, offer)} busy={quoteBusy} />}
+                        >
                           {!comparing && city && <label className="onboarding-plan-choice">
                             <input type="radio" name="plan" aria-label={`${plan.name} ${membershipAmount(rate)}`} checked={selected}
-                              onChange={() => setSelection({ plan: plan.slug, country: rate.country, days: rate.duration_days })} />
+                              onChange={() => setSelection(offer)} />
                             <span>{selected ? "Selected" : `Select ${plan.name}`}</span>
                           </label>}
                         </MembershipPlanCard>
@@ -747,9 +806,9 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
             {message && <p role="alert" tabIndex={-1} ref={errorNotice} className="field-error">{message}</p>}
             <footer className="onboarding-actions">
               {stepIndex > 0 && <button type="button" className="button button-secondary" disabled={blocked} onClick={() => goBack(steps[stepIndex - 1])}><ArrowLeft size={16} aria-hidden /> Back</button>}
-              {draft.step === 5 && <button type="button" className="button button-secondary onboarding-save-draft" disabled={blocked} onClick={() => void save(5, true)}>Save as draft</button>}
-              <button className="button button-primary" disabled={blocked || !!adding || (draft.step === 5 && !payableSelection)}>
-                {busy ? "Saving…" : draft.step === 5 ? "Pay now" : draft.step === 4 ? agency ? "Submit for review" : "Confirm and continue" : "Continue"} <ArrowRight size={16} aria-hidden />
+              {!agency && draft.step === 5 && <button type="button" className="button button-secondary onboarding-save-draft" disabled={blocked} onClick={() => void save(5, true)}>Save as draft</button>}
+              <button className="button button-primary" disabled={blocked || !!adding || needsQuote || (draft.step === 5 && !payableSelection)}>
+                {busy ? "Saving…" : draft.step === 5 && !agency ? "Pay now" : draft.step === 4 ? agency ? "Submit for review" : "Confirm and continue" : "Continue"} <ArrowRight size={16} aria-hidden />
               </button>
             </footer>
           </form>
@@ -823,4 +882,51 @@ function LocationEditor({ level, open, busy, onToggle, onAdd }: {
       </div>}
     </div>
   </div>;
+}
+
+
+function RosterStatus({ capacity }: { capacity: AgencyCapacity }) {
+  const amount = capacity.quoted_amount && membershipAmount({ currency: capacity.currency, amount: capacity.quoted_amount });
+  return <>
+    <strong>{capacity.requested_limit} escorts</strong> · {amount
+      ? `${amount} extra${capacity.status === "accepted" ? " · Accepted" : ""}`
+      : "Quote requested"}
+  </>;
+}
+
+function RosterPricing({ capacity, size, busy, onSize, onAction }: {
+  capacity: AgencyCapacity | null;
+  size: string;
+  busy: boolean;
+  onSize: (value: string) => void;
+  onAction: (action: "request" | "refresh" | "close") => void;
+}) {
+  const valid = /^\d+$/.test(size) && Number(size) > 10 && Number(size) <= 32767;
+  return <section className="agency-roster-note roster-pricing" aria-label="Custom roster pricing">
+    {capacity ? <>
+      <div role="status"><RosterStatus capacity={capacity} /></div>
+      <span>{capacity.status === "requested"
+        ? "You can continue while the team prepares your quote. Review it here or in your agency workspace after submission."
+        : "The quote covers extra places only. Manage it in your agency workspace after submission."}</span>
+      <div className="roster-pricing-actions">
+        <button type="button" onClick={() => onAction("refresh")}>{busy ? "Please wait…" : "Check status"}</button>
+        {capacity.status !== "accepted" && <button type="button" onClick={() => onAction("close")}>Cancel request</button>}
+      </div>
+    </> : <>
+      <strong>More than 10 escorts?</strong>
+      <span id="roster-pricing-help">Enter your total, including the 10 places in Diamond. We’ll quote the extra cost separately.</span>
+      <div className="roster-pricing-actions">
+        <label>Total escorts
+          <input type="text" inputMode="numeric" placeholder="11 or more" value={size}
+            onChange={(event) => onSize(event.target.value)}
+            aria-invalid={Boolean(size && !valid)} aria-describedby="roster-pricing-help roster-pricing-error"
+            onKeyDown={(event) => {
+              if (event.key === "Enter") { event.preventDefault(); if (valid && !busy) onAction("request"); }
+            }} />
+        </label>
+        <button type="button" disabled={!valid || busy} onClick={() => onAction("request")}>{busy ? "Sending…" : "Request quote"}</button>
+      </div>
+      <span id="roster-pricing-error" role="status">{size && !valid ? "Enter a whole number from 11 to 32,767 or clear the field for 10 places." : ""}</span>
+    </>}
+  </section>;
 }

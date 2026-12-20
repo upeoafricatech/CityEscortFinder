@@ -25,29 +25,11 @@ LABELS = {
 }
 
 GROUPS = (
-    (
-        "Listings",
-        (
-            "Profile",
-            "MassageAgency",
-            "ListingService",
-            "IntroductionTemplate",
-            "ContentReport",
-            "ProfileReview",
-        ),
-    ),
-    (
-        "Places",
-        ("Country", "Region", "City", "Area"),
-    ),
-    (
-        "Membership",
-        ("MembershipPlan", "Subscription", "MembershipReceipt"),
-    ),
-    (
-        "Accounts",
-        ("User", "ListingOnboarding", "Announcement"),
-    ),
+    ("Directory", ("Profile", "MassageAgency")),
+    ("Finance", ("MembershipReceipt", "Subscription", "MembershipPlan")),
+    ("Moderation", ("ContentReport", "ProfileReview")),
+    ("Directory setup", ("Country", "Region", "City", "Area", "ListingService", "IntroductionTemplate")),
+    ("Community", ("User", "Announcement")),
 )
 
 
@@ -155,7 +137,7 @@ def owner_navigation(context):
         if indexed.get("Country", {}).get("admin_url")
         else set()
     )
-    used.add("Group")
+    used.update({"Group", "ListingOnboarding"})
     sections = []
     for title, names in GROUPS:
         items = []
@@ -171,14 +153,17 @@ def owner_navigation(context):
                     staff_url = reverse("admin:staff-directory")
                     items.append({"name": "Admin", "icon": svg("Admin"), "url": staff_url,
                                   "current": path.startswith(staff_url) or path == reverse("admin:invite-owner")})
-        if title == "Membership" and context["request"].user.is_superuser:
-            billing_url = reverse("admin:billing")
-            items.append({
-                "name": "Billing",
+        if title == "Finance" and context["request"].user.is_superuser:
+            billing_url = reverse("admin:finance")
+            items.insert(0, {
+                "name": "Payments",
                 "icon": svg("Billing"),
                 "url": billing_url,
                 "current": path.startswith(billing_url),
             })
+            methods_url = reverse("admin:billing")
+            items.append({"name": "Payment methods", "icon": svg("Settings"), "url": methods_url,
+                          "current": path.startswith(methods_url)})
         if items:
             sections.append({"title": title, "items": items})
     other = []

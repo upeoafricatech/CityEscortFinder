@@ -3,7 +3,7 @@
 
 {% block responsive %}
   {{ block.super }}
-  <link rel="stylesheet" href="{% static 'owner/escorts.css' %}?v=13">
+  <link rel="stylesheet" href="{% static 'owner/escorts.css' %}?v=14">
 {% endblock %}
 
 {% block extrahead %}
@@ -21,17 +21,7 @@
       {% endfor %}
       <a href="{% url 'admin:profile-trash' %}">Trash</a>
     </nav>
-    <form class="escort-search" method="get" role="search" aria-label="Search escorts">
-      <button type="submit" aria-label="Run search">
-        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-          <circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>
-        </svg>
-      </button>
-      <input name="q" type="search" value="{{ cl.query }}" placeholder="Search" aria-label="Search by name, account email or city">
-      {% for key, values in cl.filter_params.items %}
-        {% if key != 'q' %}{% for value in values %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}{% endif %}
-      {% endfor %}
-    </form>
+
   </div>
 {% endblock %}
 

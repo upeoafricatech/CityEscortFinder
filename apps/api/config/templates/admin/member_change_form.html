@@ -1,9 +1,9 @@
-{% extends "admin/owner_sheet_change_form.html" %}
+{% extends "admin/directory_form.html" %}
 {% load static %}
 {% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/member-account.css' %}">{% endblock %}
 {% block breadcrumbs %}<nav aria-label="Breadcrumbs"><div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:accounts_user_changelist' %}">Accounts</a> › Member access</div></nav>{% endblock %}
 {% block content_subtitle %}{% endblock %}
-{% block field_sets %}
+{% block record_fields %}
 <div class="member-editor">
   <section aria-labelledby="member-access"><h2 id="member-access">Member access</h2>
     {% if adminform.form.email %}

@@ -33,7 +33,7 @@ from apps.subscriptions.models import (
     Subscription,
 )
 from apps.subscriptions.terms import continuous_membership_window
-from config.owner_sheet import OwnerSheetAdmin
+from config.owner_sheet import OverviewScope, OwnerSheetAdmin
 
 from .models import (
     ContentReport,
@@ -173,6 +173,18 @@ class EscortAgeFilter(admin.SimpleListFilter):
 
 @admin.register(Profile)
 class ProfileAdmin(ReadOnlyAdmin):
+    change_form_template = "admin/directory_form.html"
+    fieldsets = (
+        ("Verification", {"fields": ("verified_birth_date", "age_verified_at", "identity_verified_at",
+                                     "publication_consent", "moderation_status", "paused")}),
+        ("Listing details", {"fields": ("owner", "display_name", "contact_phone", "city", "area",
+                                       "additional_cities", "nearby_areas")}),
+        ("Public profile", {"fields": ("introduction", "introduction_template", "availability",
+                                      "services", "meeting_preferences", "languages", "interests")}),
+        ("Personal details", {"fields": ("declared_age", "show_age", "gender", "orientation", "ethnicity",
+                                        "nationality", "body_type", "bust_size", "share_appearance",
+                                        "share_demographics")}),
+    )
     actions = (
         "record_adult_age",
         "record_identity",
@@ -204,6 +216,7 @@ class ProfileAdmin(ReadOnlyAdmin):
     search_fields = ("display_name", "owner__email", "city__name")
     list_filter = (
         EscortQueueFilter,
+        OverviewScope,
         EscortMembershipFilter,
         EscortPublicationFilter,
         EscortAgeFilter,
@@ -286,7 +299,7 @@ class ProfileAdmin(ReadOnlyAdmin):
             subscription__owner_id=models.OuterRef("owner_id"),
             reference=models.OuterRef("reference"),
         )
-        pending_till = OfflinePaymentSubmission.objects.filter(rate__isnull=False).exclude(
+        pending_till = OfflinePaymentSubmission.objects.filter(rate__isnull=False, rejected_at__isnull=True).exclude(
             models.Exists(recorded_till)
         ).select_related("rate__country", "rate__plan")
         return (
@@ -402,6 +415,13 @@ class ProfileAdmin(ReadOnlyAdmin):
         accounts = get_user_model().objects.filter(trashed_at__isnull=False).annotate(
             purge_at=models.F("trashed_at") + RETENTION,
         ).order_by("-trashed_at", "pk")
+        query = request.GET.get("q", "").strip()
+        if query:
+            profiles = profiles.filter(models.Q(display_name__icontains=query) | models.Q(owner__email__icontains=query))
+            accounts = accounts.filter(email__icontains=query)
+        if request.GET.get("expiry") == "soon":
+            profiles = profiles.order_by("trashed_at", "pk")
+            accounts = accounts.order_by("trashed_at", "pk")
         return TemplateResponse(request, "admin/escort_trash.html", {
             **self.admin_site.each_context(request),
             "title": "Escort Trash",
@@ -1281,6 +1301,8 @@ class MediaReviewAdmin(admin.ModelAdmin):
 
 @admin.register(ProfileReview)
 class ProfileReviewAdmin(admin.ModelAdmin):
+    change_list_template = "admin/review_list.html"
+    list_filter = ("rating", "status", "created_at")
     list_display = ("profile", "rating", "status", "created_at")
     search_fields = ("profile__display_name", "comment")
     ordering = ("status", "-created_at")
@@ -1296,6 +1318,8 @@ class ReportAdmin(admin.ModelAdmin):
     actions = None
     change_list_template = "admin/report_change_list.html"
     list_display = ("profile", "reason", "status", "created_at")
+    list_filter = ("reason", "status", "created_at")
+    column_labels = {"profile": "Listing", "created_at": "Received · EAT"}
     search_fields = ("profile__display_name", "details")
 
     def has_add_permission(self, request):
@@ -1448,6 +1472,7 @@ class ListingServiceAdmin(OwnerSheetAdmin, admin.ModelAdmin):
     change_list_template = "admin/listing_service_change_list.html"
     fields = ("name", "active")
     list_display = ("name", "availability")
+    list_filter = ("active",)
     search_fields = ("name",)
     sheet_title = "Services"
     record_name = "service"

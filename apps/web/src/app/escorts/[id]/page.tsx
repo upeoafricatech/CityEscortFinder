@@ -189,7 +189,7 @@ export default async function Profile({ params }: { params: Promise<{ id: string
             <div className="public-profile-review-meta">
               <ReviewStars rating={review.rating} />
               <span>{review.rating} out of 5</span>
-              <time dateTime={review.created_at}>{new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(review.created_at))}</time>
+              <time dateTime={review.created_at}>{new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "Africa/Nairobi" }).format(new Date(review.created_at))}</time>
             </div>
             <p>{review.comment}</p>
           </li>)}

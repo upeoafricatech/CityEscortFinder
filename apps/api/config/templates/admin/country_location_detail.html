@@ -33,15 +33,32 @@
   </div>
   {% if group.children %}
     <table class="country-inner-table">
-      <thead><tr><th scope="col">Name</th><th scope="col" class="country-area-status-column">Status</th><th scope="col" class="country-area-actions-column">Actions</th></tr></thead>
+      <thead class="console-columns"><tr>
+        <th><button type="button" class="column-trigger{% if neighbourhood %} applied{% endif %}" popovertarget="area-search">Name</button>
+          <form method="get" popover id="area-search" class="console-menu">
+            <input type="hidden" name="places" value="{{ places.country.pk }}">
+            <input type="hidden" name="city" value="{{ places.city.object.pk }}">
+            <input type="hidden" name="location" value="{{ location.pk }}">
+            <input type="hidden" name="visibility" value="{{ visibility }}">
+            <input name="neighbourhood" type="search" value="{{ neighbourhood }}" aria-label="Neighbourhood name" autofocus>
+            <button>Search</button><a href="{{ group.url }}">Reset filters</a>
+          </form>
+        </th>
+        <th><button type="button" class="column-trigger{% if visibility %} applied{% endif %}" popovertarget="area-state">Status</button>
+          <div popover class="console-menu" id="area-state">
+            <a href="{% querystring places=places.country.pk city=places.city.object.pk location=location.pk neighbourhood=neighbourhood %}">All statuses</a>
+            <a href="{% querystring places=places.country.pk city=places.city.object.pk location=location.pk neighbourhood=neighbourhood visibility='visible' %}">Approved</a>
+            <a href="{% querystring places=places.country.pk city=places.city.object.pk location=location.pk neighbourhood=neighbourhood visibility='hidden' %}">Rejected or location rejected</a>
+          </div>
+        </th><th>Actions</th></tr></thead>
       <tbody>
-        {% for row in group.children %}
+        {% for row in group.matches %}
           <tr>
             <th scope="row">{{ row.object.name }}<span class="country-area-status-inline">{% include "admin/country_area_status.html" %}</span></th>
             <td class="country-area-status-column">{% include "admin/country_area_status.html" %}</td>
             <td class="country-area-actions-column">{% include "admin/country_area_actions.html" with kind="area" %}</td>
           </tr>
-        {% endfor %}
+        {% empty %}<tr><td colspan="3">No matching neighbourhoods. <a href="{{ group.url }}">Reset filters</a></td></tr>{% endfor %}
       </tbody>
     </table>
   {% else %}

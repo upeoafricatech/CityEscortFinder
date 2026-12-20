@@ -1,0 +1,21 @@
+{% extends "admin/finance_form.html" %}
+{% load static %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/receipt.css' %}">{% endblock %}
+{% block field_sets %}
+{% if original %}
+  <section class="receipt-total">
+    <div><strong>{{ original.currency }} {{ original.amount|floatformat:"2g" }}</strong>
+      <span>{{ original.reference }} · {{ original.paid_at|date:"j M Y, H:i T" }}</span>
+    </div>
+    <a href="{% url 'admin:subscriptions_subscription_change' original.subscription_id %}">{{ original.subscription.plan.name|default:"Membership" }} · View subscription ↗</a>
+  </section>
+  {% url 'admin:receipt_image' original.pk as image_url %}
+  <div class="receipt-layout">
+    <section class="receipt-printer">
+      <div class="receipt-slot"><img src="{{ image_url }}" alt="Membership receipt {{ original.reference }} · {{ original.payment_method }}"></div>
+      <a class="billing-download" href="{{ image_url }}" download="receipt-{{ original.pk }}.png">Download PNG ↓</a>
+    </section>
+    <div><p>Payment method · <strong>{{ original.payment_method }}</strong></p>{{ block.super }}</div>
+  </div>
+{% else %}{{ block.super }}{% endif %}
+{% endblock %}

@@ -6,14 +6,41 @@ import { errorMessage, request, write, type BillingPreferences, type MembershipR
 
 type PendingPayment = Pick<MembershipReceipt, "reference" | "plan" | "amount" | "currency"> & { submitted_at: string };
 type Receipts = { results: MembershipReceipt[]; pending?: PendingPayment[]; next: string | null; previous: string | null };
-const receiptDate = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
+const receiptDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Africa/Nairobi" });
 const receiptAmount = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function amountLabel(currency: string, amount: string) {
   return `${currency} ${receiptAmount.format(Number(amount))}`;
 }
 
+function ReceiptPrinter({ receipt }: { receipt: MembershipReceipt }) {
+  const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
+  const [attempt, retry] = useState(0);
+  const url = `/api/v1/billing/me/receipts/${receipt.id}/png/`;
+  return (
+    <div className="receipt-printer">
+      {state === "failed" ? (
+        <button type="button" className="button button-secondary" onClick={() => { setState("loading"); retry(attempt + 1); }}>
+          Preview unavailable · Retry
+        </button>
+      ) : (
+        <div className="receipt-slot">
+          {state === "loading" && <p role="status">Preparing receipt…</p>}
+          {/* Same-origin private image must bypass the Next image cache. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img key={attempt} hidden={state !== "ready"} src={url} alt={`Receipt for ${receipt.reference}, paid by ${receipt.payment_method}`}
+            onLoad={() => setState("ready")} onError={() => setState("failed")} />
+        </div>
+      )}
+      {state !== "loading" && <a className="button button-primary billing-download" href={url} download={`receipt-${receipt.id}.png`}>
+        <Download size={16} aria-hidden /> Download PNG
+      </a>}
+    </div>
+  );
+}
+
 export function DashboardBilling({ accountEmail, membershipLink }: { accountEmail: string; membershipLink: ReactNode }) {
+  const [opened, setOpened] = useState<number | null>(null);
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const [receipts, setReceipts] = useState<Receipts | null>(null);
@@ -62,7 +89,10 @@ export function DashboardBilling({ accountEmail, membershipLink }: { accountEmai
               <ul className="billing-receipt-list">
                 {receipts.results.map((receipt) => (
                   <li key={receipt.id}>
-                    <details>
+                    <details name="billing-receipt" onToggle={(event) => {
+                      const open = event.currentTarget.open;
+                      setOpened((current) => open ? receipt.id : current === receipt.id ? null : current);
+                    }}>
                       <summary>
                         <span><strong>{receipt.plan || "Membership"}</strong><time dateTime={receipt.paid_at}>{receiptDate.format(new Date(receipt.paid_at))}</time></span>
                         <strong>{amountLabel(receipt.currency, receipt.amount)}</strong>
@@ -70,13 +100,12 @@ export function DashboardBilling({ accountEmail, membershipLink }: { accountEmai
                       </summary>
                       <dl>
                         <div><dt>Reference</dt><dd>{receipt.reference}</dd></div>
+                        <div><dt>Method</dt><dd>{receipt.payment_method}</dd></div>
                         <div><dt>Market</dt><dd>{receipt.country}</dd></div>
                         <div><dt>Membership term</dt><dd>{receipt.term_days} days</dd></div>
                         {receipt.refunded_at && <div><dt>Refund</dt><dd>{amountLabel(receipt.currency, receipt.refunded_amount)} · {receiptDate.format(new Date(receipt.refunded_at))}</dd></div>}
                       </dl>
-                      <a className="button button-secondary billing-download" href={`/api/v1/billing/me/receipts/${receipt.id}/pdf/`} download>
-                        <Download size={16} aria-hidden /> Download PDF
-                      </a>
+                      {opened === receipt.id && <ReceiptPrinter receipt={receipt} />}
                     </details>
                   </li>
                 ))}

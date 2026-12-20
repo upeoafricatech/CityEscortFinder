@@ -8,25 +8,3 @@
     </div>
   {% endif %}
 {% endblock %}
-
-{% block search %}
-  {% with status=cl.params.active__exact %}
-    <form class="service-filters" method="get" role="search" aria-label="Filter services">
-      <div class="service-search">
-        <button type="submit" aria-label="Search services">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-            <circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>
-          </svg>
-        </button>
-        <input name="q" type="search" value="{{ cl.query }}" placeholder="Search" aria-label="Search by service name">
-      </div>
-      <select name="active__exact" aria-label="Status">
-        <option value="">All statuses</option>
-        <option value="1"{% if status == "1" %} selected{% endif %}>Active</option>
-        <option value="0"{% if status == "0" %} selected{% endif %}>Inactive</option>
-      </select>
-      {% if cl.params.o %}<input type="hidden" name="o" value="{{ cl.params.o }}">{% endif %}
-      <button class="service-apply" type="submit">Apply filters</button>
-    </form>
-  {% endwith %}
-{% endblock %}

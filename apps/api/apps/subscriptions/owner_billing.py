@@ -2,22 +2,23 @@ from django import forms
 from django.contrib import messages
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.core.exceptions import PermissionDenied
-from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import OuterRef, Subquery
 from django.shortcuts import redirect, render
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from apps.profiles.models import Profile
-
-from .daraja import callback_origin, configured_sandbox, encryption, sandbox_enabled
+from .daraja import (
+    callback_origin,
+    configured_sandbox,
+    encryption,
+    live_enabled,
+    sandbox_enabled,
+)
 from .daraja_forms import DarajaCredentialsForm, DarajaTestPaymentForm
+from .finance import CollectionSettings
 from .models import (
     BillingConfiguration,
     DarajaSandboxConfiguration,
-    DarajaSandboxPayment,
-    OfflinePaymentSubmission,
 )
 
 
@@ -39,7 +40,7 @@ class PayBillForm(forms.ModelForm):
     class Meta:
         model = BillingConfiguration
         fields = ("paybill_number", "paybill_account", "paybill_enabled")
-        labels = {"paybill_number": "PayBill business number", "paybill_account": "Receiving account number",
+        labels = {"paybill_number": "PayBill business number", "paybill_account": "Account number or shortcode",
                   "paybill_enabled": "Offer bank PayBill at checkout"}
 
     def clean(self):
@@ -60,9 +61,17 @@ def owner_billing(request, site):
     method = request.GET.get("method", "paybill")
     if action in {"connect-daraja", "test-daraja"}:
         method = "daraja"
-    if method not in {"daraja", "till", "paybill", "paypal", "south-africa"}:
+    if method not in {"daraja", "till", "paybill", "offline", "icons", "support"}:
         method = "daraja"
     till_settings = BillingConfiguration.objects.filter(pk=1).first()
+    options = None
+    if method in {"offline", "daraja", "icons", "support"}:
+        options = CollectionSettings(request.POST if action == "options" else None,
+                                     request.FILES or None, instance=till_settings, section=method)
+        if action == "options" and options.is_valid():
+            options.store()
+            messages.success(request, "Checkout settings saved.")
+            return redirect(f"{request.path}?method={method}")
     bank_form = PayBillForm(request.POST if action == "save-paybill" else None, instance=till_settings)
     if action == "save-paybill":
         method = "paybill"
@@ -91,21 +100,14 @@ def owner_billing(request, site):
         return redirect(f"{request.path}?method=daraja")
     if action == "test-daraja" and test_form.is_valid() and test_form.send():
         messages.success(request, "Test payment sent. The sandbox will verify the result automatically.")
-        return redirect(f"{request.path}?method=daraja#sandbox-payments")
+        return redirect(f"{request.path}?method=daraja")
 
     sandbox = configured_sandbox() is not None
     origin = callback_origin()
     connection = DarajaSandboxConfiguration.objects.filter(pk=1).first() if sandbox else None
-    attempts = DarajaSandboxPayment.objects.select_related("owner", "receipt").order_by("-created_at")[:12] if sandbox_enabled() else []
-    profiles = Profile.objects.available().filter(owner_id=OuterRef("owner_id"))
-    submissions = (
-        OfflinePaymentSubmission.with_receipt_status().select_related("owner")
-        .annotate(profile_id=Subquery(profiles.values("pk")[:1]))
-        .order_by("confirmed", "-submitted_at", "-pk")
-    )
     return render(request, "admin/owner_billing.html", {
-        **site.each_context(request), "title": "Billing", "form": form,
-        "method": method,
+        **site.each_context(request), "title": "Payment methods", "form": form,
+        "method": method, "offline_on": bool(till_settings and till_settings.offline_enabled),
         "bank_form": bank_form, "paybill_enabled": bool(till_settings and till_settings.paybill_enabled),
         "mpesa_enabled": bool(till_settings and till_settings.mpesa_enabled),
         "sandbox_enabled": sandbox_enabled(),
@@ -115,6 +117,7 @@ def owner_billing(request, site):
         "callback_origin": origin,
         "credentials_form": credentials_form,
         "test_form": test_form,
-        "attempts": attempts,
-        "submissions": Paginator(submissions, 25).get_page(request.GET.get("page")),
+        "tab": "methods", "options": options, "config": till_settings, "live": live_enabled(),
+        "stk_on": bool(till_settings and (till_settings.live_stk_enabled if live_enabled()
+                       else till_settings.stk_enabled and sandbox and origin)),
     })

@@ -95,6 +95,14 @@ class MembershipPlan(models.Model):
 
 
 class MembershipRate(models.Model):
+    @classmethod
+    def catalog_rates(cls):
+        # Keep historical and staff records intact, but only offer monthly agency terms.
+        return cls.objects.filter(archived=False, plan__archived=False).filter(
+            models.Q(plan__audience=MembershipPlan.Audience.INDIVIDUAL)
+            | models.Q(duration_days=30)
+        )
+
     plan = models.ForeignKey(
         MembershipPlan, on_delete=models.PROTECT, related_name="rates"
     )
@@ -165,6 +173,7 @@ class Subscription(models.Model):
 
 
 class MembershipReceipt(models.Model):
+    recorded_method = models.CharField(max_length=32, null=True, editable=False)
     subscription = models.OneToOneField(
         Subscription, on_delete=models.PROTECT, related_name="receipt"
     )
@@ -209,7 +218,18 @@ class MembershipReceipt(models.Model):
         return self.reference
 
 
+PAYBILL_ACCOUNT_PATTERN = r"\A(?:[0-9]{4,32}|[A-Za-z][A-Za-z0-9]{2,30}#)\Z"
+
+
 class BillingConfiguration(models.Model):
+    support_whatsapp = models.CharField(max_length=16, blank=True, validators=[
+        RegexValidator(r"^\+[1-9][0-9]{7,14}$", "Use an international number starting with +.")
+    ])
+    method_icons = models.JSONField(default=dict, blank=True)
+    offline_enabled = models.BooleanField(default=False)
+    offline_instructions = models.CharField(max_length=500, blank=True)
+    live_stk_enabled = models.BooleanField(default=False)
+    stk_enabled = models.BooleanField(default=False)
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     mpesa_till = models.CharField(
         max_length=12, blank=True,
@@ -220,7 +240,7 @@ class BillingConfiguration(models.Model):
         RegexValidator(r"^[0-9]{5,12}$", "Enter the bank-issued PayBill number."),
     ])
     paybill_account = models.CharField(max_length=32, blank=True, validators=[
-        RegexValidator(r"^[0-9]{4,32}$", "Enter the receiving bank account number."),
+        RegexValidator(PAYBILL_ACCOUNT_PATTERN, "Enter a 4–32 digit account number or a bank shortcode ending in #."),
     ])
     paybill_enabled = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
@@ -240,6 +260,16 @@ class BillingConfiguration(models.Model):
 
 
 class OfflinePaymentSubmission(models.Model):
+    offline_instructions = models.CharField(max_length=500, blank=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=200, blank=True)
+
+    @property
+    def channel(self):
+        if self.offline_instructions:
+            return "Offline"
+        return "PayBill" if self.paybill_account else "Till"
+
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     rate = models.ForeignKey(MembershipRate, null=True, on_delete=models.SET_NULL)
     reference = models.CharField(max_length=20)
@@ -260,6 +290,7 @@ class OfflinePaymentSubmission(models.Model):
         return cls.objects.annotate(confirmed=models.Exists(matching))
 
     class Meta:
+        indexes = [models.Index(fields=["-submitted_at", "-id"], name="finance_latest_refs")]
         constraints = [
             models.UniqueConstraint(fields=["owner", "reference"], name="unique_owner_till_reference"),
         ]
@@ -276,7 +307,34 @@ class DarajaSandboxConfiguration(models.Model):
         ]
 
 
+class PushDevice(models.Model):
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    endpoint = models.CharField(max_length=1500, unique=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PaymentNotice(models.Model):
+    reminder_rate = models.ForeignKey(MembershipRate, null=True, on_delete=models.SET_NULL)
+    push_status = models.CharField(max_length=16, blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    event = models.CharField(max_length=96, unique=True)
+    title = models.CharField(max_length=100)
+    message = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["owner", "created_at"]),
+                   models.Index(fields=["push_status", "id"], name="finance_push_queue")]
+
+
 class DarajaSandboxPayment(models.Model):
+    # Existing attempts predate live mode and must always stay in the sandbox.
+    is_sandbox = models.BooleanField(default=True)
+    shortcode = models.CharField(max_length=12, blank=True)
+    checked_at = models.DateTimeField(null=True)
+    check_count = models.PositiveIntegerField(default=0)
+
     class Status(models.TextChoices):
         STARTING = "starting", "Sending request"
         PENDING = "pending", "Awaiting Daraja"
@@ -298,7 +356,8 @@ class DarajaSandboxPayment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        indexes = [models.Index(fields=["status", "next_check_at"])]
+        indexes = [models.Index(fields=["status", "next_check_at"]),
+                   models.Index(fields=["is_sandbox", "-created_at"], name="finance_latest_stk")]
         constraints = [
             models.UniqueConstraint(
                 fields=["owner"], condition=models.Q(status__in=["starting", "pending"]),

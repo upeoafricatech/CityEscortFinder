@@ -2,6 +2,12 @@
 {% load static %}
 
 {% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/record-sheets.css' %}?v=2">{% endblock %}
+{% block content_title %}
+{% if opts.model_name == "membershipreceipt" %}{{ block.super }}{% else %}
+  {% include "admin/editor_header.html" %}
+{% endif %}
+{% endblock %}
+{% block content_subtitle %}{% endblock %}
 {% block object-tools %}{% endblock %}
 {% block field_sets %}
   <div class="owner-sheet-editor{% if adminform.fieldsets|length == 1 %} is-single{% endif %}">

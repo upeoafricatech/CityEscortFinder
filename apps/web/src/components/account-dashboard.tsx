@@ -2,6 +2,7 @@
 
 import { VerificationChecks } from "./verification-checks";
 import { DashboardMembership } from "@/components/dashboard-membership";
+import { MembershipCountdown, renewalWindow, useMembershipClock } from "./membership-countdown";
 import { DashboardBilling } from "@/components/dashboard-billing";
 import { DashboardInboxPage, DashboardNotices } from "@/components/dashboard-notices";
 import { DashboardSettings } from "@/components/dashboard-settings";
@@ -10,8 +11,8 @@ import { MembershipTierIcon } from "@/components/membership-perks";
 import { ListingPreviewCard } from "@/components/listing-preview-card";
 import Link from "next/link";
 import { redirect, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { ArrowRight, ArrowUpRight, Building2, Clock3, Compass, CreditCard, Eye, EyeOff, FileText, Images, LayoutDashboard, LogOut, Pencil, ReceiptText, Settings, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, Building2, UsersRound, Clock3, Compass, CreditCard, Eye, EyeOff, FileText, Images, LayoutDashboard, LogOut, Pencil, ReceiptText, Settings, ShieldCheck } from "lucide-react";
 import { type Account, type Draft, type Locations, type MembershipPlan, type OnboardingSetup, type Session, errorMessage, request, write } from "@/lib/api";
 import { findMembershipOffer, membershipAmount, membershipHref } from "@/lib/membership";
 import { publicProfileHref } from "@/lib/profile-links";
@@ -118,55 +119,6 @@ const publicationReasons: Record<string, string> = {
   adult_policy: "Adult policy acceptance needed",
   consent: "Publication consent needed",
 };
-function subscribeClock(notify: () => void) {
-  const timer = window.setInterval(notify, 1000);
-  window.addEventListener("focus", notify);
-  return () => { window.clearInterval(timer); window.removeEventListener("focus", notify); };
-}
-const readClock = () => Math.floor(Date.now() / 1000) * 1000;
-const serverClock = () => 0;
-const idleClock = () => () => {};
-
-const dayMs = 24 * 60 * 60 * 1000;
-const renewalWindow = 3 * dayMs;
-
-function countdownUnits(seconds: number) {
-  return [
-    ["Days", Math.floor(seconds / 86_400)],
-    ["Hours", Math.floor(seconds / 3600) % 24],
-    ["Minutes", Math.floor(seconds / 60) % 60],
-    ["Seconds", seconds % 60],
-  ] as const;
-}
-
-function MembershipCountdown({ remaining, termDays }: { remaining: number; termDays: number }) {
-  const seconds = Math.max(0, Math.ceil(remaining / 1000));
-  const [tick, setTick] = useState<{ seconds: number; previous: number | null }>({ seconds, previous: null });
-  if (tick.seconds !== seconds) {
-    setTick({ seconds, previous: tick.seconds === seconds + 1 ? tick.seconds : null });
-  }
-  const fadeWindow = (Math.max(termDays, 4) - 3) * dayMs;
-  const progress = Math.max(0, Math.min(1, 1 - (remaining - renewalWindow) / fadeWindow));
-  const tone = progress < 0.5 ? "green" : "amber";
-  const mix = Math.round((progress < 0.5 ? progress : progress - 0.5) * 2000) / 10;
-  const previousUnits = tick.previous === null ? null : countdownUnits(tick.previous);
-  return <dl className="workspace-countdown" role="timer" aria-label="Membership time remaining"
-    data-tone={remaining <= renewalWindow ? "red" : tone} style={{ "--countdown-mix": `${mix}%` } as CSSProperties}>
-    {countdownUnits(seconds).map(([label, value], index) => {
-      const previous = previousUnits?.[index][1];
-      const rolling = previous !== undefined && previous !== value;
-      return <div key={label}>
-        <dt>{label}</dt>
-        <dd>
-          <span className="countdown-number" key={value} data-rolling={rolling}>
-            <span className="countdown-current">{String(value).padStart(2, "0")}</span>
-            {rolling && <span className="countdown-previous" aria-hidden="true">{String(previous).padStart(2, "0")}</span>}
-          </span>
-        </dd>
-      </div>;
-    })}
-  </dl>;
-}
 const dashboardSections = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "listings", label: "Listings", icon: FileText },
@@ -232,13 +184,13 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
   const savedSelection = onboarding?.selected_plan ?? null;
   const listingName = (agency ? onboarding?.agency_name : draft?.display_name)?.trim() || (agency ? "Untitled agency" : "Untitled profile");
   const paymentAllowed = agency || draft?.moderation_status !== "restricted";
-  const paidEnd = !agency ? draft?.membership_ends_at : null;
+  const paidEnd = agency ? onboarding?.agency_listing?.membership_end : draft?.membership_ends_at;
   const overrideEnd = !agency && draft?.publication_payment_override ? draft.publication_override_ends_at : null;
-  const runClock = Boolean((draft?.active_membership && paidEnd) || overrideEnd);
-  const now = useSyncExternalStore(runClock ? subscribeClock : idleClock, runClock ? readClock : serverClock, serverClock);
-  const membershipActive = agency ? onboarding?.agency_listing?.status === "live"
+  const runClock = Boolean(((agency || draft?.active_membership) && paidEnd) || overrideEnd);
+  const now = useMembershipClock(runClock);
+  const membershipActive = agency ? Boolean(paidEnd && now < Date.parse(paidEnd))
     : Boolean(draft?.active_membership && (!paidEnd || now < Date.parse(paidEnd)));
-  const paidPlan = membershipActive && !agency ? draft?.paid_plan : null;
+  const paidPlan = membershipActive ? (agency ? onboarding?.agency_listing?.paid_plan : draft?.paid_plan) : null;
   const selection = paidPlan?.slug ? { country: paidPlan.country, days: paidPlan.days, plan: paidPlan.slug } : savedSelection;
   const offer = selection && selection.country === market ? findMembershipOffer(plans, selection) : null;
   const plan = offer?.plan.audience === (agency ? "organisation" : "individual") ? offer : null;
@@ -309,6 +261,7 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
           age: current.age,
           age_verified_at: current.age_verified_at,
           identity_verified_at: current.identity_verified_at,
+          photo_uploads_enabled: current.photo_uploads_enabled,
           video_uploads_enabled: current.video_uploads_enabled,
         } : saved);
       } catch {
@@ -328,8 +281,8 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
     };
   }, [agency, publicationProfile, onAccountChange, account.email, account.profile_in_trash]);
   const agencyListing = agency ? onboarding?.agency_listing : null;
-  const agencyStatus = { live: "Live", consent_needed: "Publication consent needed", approved: "Approved · private", pending: "Awaiting review" };
-  const live = agency ? agencyListing?.status === "live" : Boolean(draft?.published && hasPublicationAccess);
+  const agencyStatus = { live: "Live", consent_needed: "Publication consent needed", approved: "Reviewed · private", pending: "Awaiting review" };
+  const live = agency ? membershipActive && agencyListing?.status === "live" : Boolean(draft?.published && hasPublicationAccess);
   let listingStatus = agencyListing ? agencyStatus[agencyListing.status] : agency || !draft ? "Draft" : reviewLabels[draft.moderation_status];
   const listingHref = live ? agencyListing ? `/agencies/${agencyListing.id}` : draft ? publicProfileHref(draft) : undefined : undefined;
   if (draft && !agency && draft.moderation_status === "approved") {
@@ -354,7 +307,7 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
     })}>Activate {bonus.days} free days</button>;
   const previewTier = plan?.plan.directory_tier || (plan?.plan.slug === "vip" || plan?.plan.slug === "vvip" ? plan.plan.slug : undefined);
   const listingTier = agency ? undefined : membershipActive ? draft?.directory_tier : previewTier;
-  const planIcon = agency && plan ? "agency-diamond" : listingTier || paidPlan?.slug || plan?.plan.slug;
+  const planIcon = agency && (plan || paidPlan) ? "agency-diamond" : listingTier || paidPlan?.slug || plan?.plan.slug;
   const membershipIcon = planIcon ? <MembershipTierIcon plan={planIcon} /> : <CreditCard size={19} aria-hidden />;
   const checkoutHref = plan && selection ? membershipHref("/checkout", selection) : "/onboarding";
   const publishRequiresRenewal = expiredPublication && draft?.moderation_status === "approved";
@@ -426,7 +379,8 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
     <div className="dashboard-shell" data-section={section.id}>
       <aside className="dashboard-rail">
         <nav aria-label="Dashboard">
-          {dashboardSections.map(({ id, label, icon: Icon }) => (
+          {dashboardSections.map(({ id, label, icon: Icon }) => agencyListing && id === "listings"
+            ? <Link key={id} href="/dashboard/agency"><UsersRound size={19} aria-hidden />Roster</Link> : (
             <DashboardLink key={id} section={id} current={section.id === id}><Icon size={19} aria-hidden />{label}</DashboardLink>
           ))}
         </nav>
@@ -486,8 +440,16 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
               {showCountdown && endsAt > 0 && <div className="listing-card-countdown">
                 <strong><Clock3 size={17} aria-hidden />{live ? "Time left live" : "Membership time left"}</strong>
                 {now > 0 && <MembershipCountdown remaining={endsAt - now} termDays={planDays ?? 7} />}
-                <p>Ends <time dateTime={deadline ?? undefined}>{new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(endsAt)}</time></p>
+                <p>Ends <time dateTime={deadline ?? undefined}>{new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Nairobi" }).format(endsAt) + " EAT"}</time></p>
                 {bonus && (bonus.claimed ? <p>{bonus.days} free days added</p> : bonusAction)}
+              </div>}
+              {membershipActive && agencyListing && <div className="agency-next">
+                <strong>Membership active</strong>
+                <Link href="/dashboard/agency">
+                  {(agencyListing.used ?? 0) < (agencyListing.limit ?? 0)
+                    ? `Add members · ${agencyListing.used} of ${agencyListing.limit} places filled` : "Manage roster"} →
+                </Link>
+                <Link href="/dashboard?view=billing">View receipts →</Link>
               </div>}
               {publishRequiresRenewal && <p className="listing-visibility-note">Your membership expired. Renew to publish your listing again.</p>}
               {!agency && hasPublicationAccess && draft?.photos_pending_review && draft.moderation_status !== "restricted" && <p className="listing-visibility-note">{draft.main_photo_status === "pending" ? (membershipActive ? "Membership is active. Your main photo is awaiting review." : "Your main photo is awaiting review.") : "Some photos are awaiting review."}</p>}

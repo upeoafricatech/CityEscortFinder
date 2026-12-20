@@ -1,4 +1,4 @@
-{% extends "admin/owner_sheet_change_form.html" %}
+{% extends "admin/finance_form.html" %}
 {% load static tz %}
 
 {% block responsive %}
@@ -12,7 +12,8 @@
     {% if add %}
       Enter dates and times in {{ term_timezone }}. To record an offline payment and issue a receipt, use <a href="{% url 'admin:profiles_profile_changelist' %}">Escorts</a>.
     {% else %}
-      You can update the status here. Use <a href="{% url 'admin:profiles_profile_changelist' %}">Escorts</a> to record a payment or renewal.
+      <a href="{{ listing_url }}">{{ listing_label }} ↗</a>
+      {% if original.receipt %} · <a href="{% url 'admin:subscriptions_membershipreceipt_change' original.receipt.pk %}">View receipt ↗</a>{% endif %}
     {% endif %}
   </p>
   {{ block.super }}

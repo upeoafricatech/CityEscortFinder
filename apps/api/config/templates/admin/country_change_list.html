@@ -9,23 +9,13 @@
     {% include "admin/country_places.html" %}
   {% else %}
   <div class="country-tools">
-    <form class="country-search" method="get" role="search" aria-label="Search countries">
-      <button type="submit" aria-label="Search countries">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
-          <circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/>
-        </svg>
-      </button>
-      <input name="q" type="search" value="{{ cl.query }}" placeholder="Search" aria-label="Search by country name or code">
-    </form>
+
     {% if has_add_permission %}<a class="country-add" href="{% add_preserved_filters add_url %}">New country</a>{% endif %}
   </div>
   <div id="changelist">
     <div class="results">
       <table id="result_list" class="country-table">
-        <thead><tr>
-          <th scope="col">Name</th><th scope="col" class="country-list-secondary">Code</th><th scope="col" class="country-list-secondary">Currency</th>
-          <th scope="col" class="country-list-secondary">Listed</th><th scope="col">Market</th><th scope="col">Actions</th>
-        </tr></thead>
+        {% load owner_sheet %}{% console_columns cl "Actions" %}
         <tbody>
           {% for country, actions, places_url in country_rows %}
             <tr>
