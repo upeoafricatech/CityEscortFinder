@@ -872,6 +872,7 @@ test("homepage desktop filters preserve the home route and support clearing", as
   await expect(page).toHaveURL(/\/\?[^#]*q=NoMatch39401.*#featured-listings$/);
   expect(new URL(page.url()).pathname).toBe("/");
   await expect(page.getByRole("heading", {name: "No matching profiles"})).toBeVisible();
+  await expect(page.getByRole("link", { name: "Shuffle" })).toHaveCount(0);
   await expect(form.getByLabel("Profile name")).toHaveValue("NoMatch39401");
   await page.getByRole("region", {name: "Escort listings"}).getByRole("link", {name: "Clear filters"}).click();
   await expect(form.getByLabel("Profile name")).toHaveValue("");
@@ -884,8 +885,17 @@ test("homepage country and city links select real directory filters", async ({ p
   await expect(listings.getByText("Individual listings", {exact:true})).toHaveCount(0);
   await expect(listings.getByRole("link", {name:"All agencies"})).toHaveCount(0);
   await expect(listings.getByRole("navigation", { name: "Listing tier" })).toHaveCount(0);
-  await listings.getByRole("link", { name: "Shuffle" }).click();
-  await expect(page).toHaveURL(/shuffle=\d+#featured-listings$/);
+  const cards = listings.locator(".public-directory-card");
+  const shuffle = listings.getByRole("link", { name: "Shuffle" });
+  // CI seeds locations and plans only. A populated directory can also exercise reordering.
+  await expect(listings.locator(".public-directory-card, .home-empty").first()).toBeVisible();
+  if (await cards.count() > 1) {
+    await shuffle.click();
+    await expect(page).toHaveURL(/\/\?[^#]*shuffle=\d+#featured-listings$/);
+  } else {
+    await expect(shuffle).toHaveCount(0);
+    if (!await cards.count()) await expect(listings.getByRole("heading", { name: "No individual listings yet." })).toBeVisible();
+  }
   await expect(page.locator(".home-destinations")).toHaveText(/^CityEscortFinder helps you find verified escorts near you/);
   await expect(page.locator(".home-destinations").getByRole("link", { name: "Kenya" })).toHaveCSS("font-weight", "400");
   await expect(page).toHaveTitle(/^CityEscortFinder/);
