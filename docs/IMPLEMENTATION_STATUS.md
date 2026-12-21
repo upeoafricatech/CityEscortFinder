@@ -2,6 +2,7 @@
 
 ## Selected identity and agency discovery · local only
 
+- Videos uses the shared centered page title above the search field. The local production build and four Chromium checks passed for the responsive route audit, mobile search, feed playback and stalled connection recovery. Populated and empty results fit at 320, 390 and 1440 px without horizontal scrolling.
 - Homepage browser coverage checks that Shuffle is absent with fewer than two individual listings and stays on the homepage when used with multiple listings. Both targeted Chromium tests, TypeScript and targeted ESLint passed locally. The integration workflow seeds only locations and plans.
 - The selected design pairs the pink and gold C portrait with the two-tone CityEscortFinder wordmark. Public pages, onboarding, the dashboard and agency workspace, staff access, console sidebar, favicons, notification artwork and both install manifests share the new defaults. Appearance settings retain uploaded overrides and offer default PNG downloads. Installed apps have separate standard and maskable artwork.
 - The unfiltered homepage shows every eligible agency, including those without cover photos. Card previews batch the public roster, approved media and current capacity. The API test covers 13 eligible agencies out of 16 with a six-query budget. Shuffle replaces All agencies and the individual results heading is gone. Agency portrait cards keep the play overlay and accessible counts, with gender symbols next to their labels.

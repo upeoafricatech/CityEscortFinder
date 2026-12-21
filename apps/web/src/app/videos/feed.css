@@ -2,9 +2,8 @@
   display: grid; grid-template-rows: auto minmax(0, 1fr);
   height: calc(100dvh - 4.75rem); min-height: 28rem; padding: 0 0 1rem;
 }
-.reels-bar { display: flex; align-items: center; justify-content: center; gap: 1.5rem; padding: .8rem 1rem; }
-.reels-bar h1 { margin: 0; font-size: 1.35rem; letter-spacing: -.04em; }
-.reels-bar .collection-search { margin: 0; width: min(22rem, 55%); }
+.reels-bar { display: grid; justify-items: center; gap: .65rem; padding: .8rem 1rem; text-align: center; }
+.reels-bar .collection-search { margin: 0; width: min(100%, 28rem); min-width: 0; }
 .reels-bar .collection-search input { min-width: 0; }
 .reels-frame { height: 100%; position: relative; margin-inline: auto; width: min(100%, 28rem, 54dvh); }
 .reels {
@@ -45,9 +44,8 @@
   .reels-frame { width: min(100%, 30rem); }
   .reels { border-radius: 0; }
   .reel-arrows { display: none; }
-  .reels-bar { padding: .35rem .75rem; gap: .65rem; }
-  .reels-bar h1 { font-size: 1rem; white-space: nowrap; }
-  .reels-bar .collection-search { flex: 1; min-width: 0; gap: .25rem; }
+  .reels-bar { padding: .35rem .75rem; gap: .35rem; }
+  .reels-bar .collection-search { gap: .25rem; }
   .reels-bar .collection-search :is(button,a) { width: 44px; height: 44px; flex-basis: 44px; }
   .reels-bar .collection-search input[type=search] { height: 44px; padding-inline: .55rem; font-size: 16px; }
   .reel-info { padding-inline: .8rem; }
