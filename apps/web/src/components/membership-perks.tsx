@@ -1,10 +1,11 @@
-import { Award, ChevronDown, Crown, Gem, Medal, Tag } from "lucide-react";
+import { ChevronDown, Gem, Medal, Tag } from "lucide-react";
+import { tierOptions } from "./tier-icons";
 import "./membership-perks.css";
 
 const icons: Readonly<Record<string, typeof Tag>> = {
   regular: Medal,
-  vip: Crown,
-  vvip: Award,
+  vip: tierOptions.vip.icon,
+  vvip: tierOptions.vvip.icon,
   "agency-diamond": Gem,
 };
 

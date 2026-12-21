@@ -1,4 +1,4 @@
-export type City = { id: string; name: string; region: string; region_id: number; country: string };
+export type City = { cover_photo_id?: string | null; id: string; name: string; region: string; region_id: number; country: string };
 export type Country = { code: string; name: string; currency: string; division_label: string };
 export type Area = { id: string; name: string; city: string; parent: string | null; parent_name: string | null };
 export type Region = { id: number; name: string; country: string };
@@ -24,7 +24,7 @@ export type MembershipOffer = { title: string; percent: number; ends_at: string 
 export type MembershipRate = { country: string; country_name: string; currency: string; duration_days: number; amount: string; base_amount?: string; offer?: MembershipOffer | null };
 export type MembershipPlan = { slug: string; name: string; audience: "individual" | "organisation"; summary: string; featured: boolean; accent?: "" | "rose" | "plum" | "teal" | "gold"; directory_tier?: DirectoryTier | ""; features?: string[]; bonus_days?: number; rates: MembershipRate[] };
 export type DirectoryTier = "vip" | "vvip";
-export type PublicProfile = { id: string; slug?: string | null; display_name: string; introduction: string; gender: Gender | ""; directory_tier: DirectoryTier | ""; badge_tier?: DirectoryTier | ""; age: number | null; city: City; area: Area | null; card_photo_id: string | null; has_video?: boolean; contact_phone?: string | null };
+export type PublicProfile = { local_preview?: boolean; id: string; slug?: string | null; display_name: string; introduction: string; gender: Gender | ""; directory_tier: DirectoryTier | ""; badge_tier?: DirectoryTier | ""; age: number | null; city: City; area: Area | null; card_photo_id: string | null; has_video?: boolean; is_new?: boolean; contact_phone?: string | null };
 export type AgencyImage = { id: string; illustrated: boolean };
 export type PublicAgency = { cover?: AgencyImage | null; id: number; name: string; description: string; website: string; city: City };
 export type MemberDetails = {
@@ -88,7 +88,7 @@ export type PublicProfileDetail = PublicProfile & {
 };
 export type ProfilePage = { count: number; next: string | null; previous: string | null; results: PublicProfile[] };
 export type Announcement = { id: number; title: string; message: string; link: string; link_label: string; created_at: string };
-export type Account = { email: string; email_verified_at: string | null; profile_in_trash?: boolean };
+export type Account = { initials?: string; email: string; email_verified_at: string | null; profile_in_trash?: boolean };
 export type BillingPreferences = { billing_name: string; receipt_email: string };
 export type MembershipReceipt = {
   payment_method: string;
@@ -138,6 +138,7 @@ export type Draft = {
   paused: boolean;
   age_verified_at: string | null;
   identity_verified_at: string | null;
+  edit_status?: "pending" | "rejected" | "";
   moderation_status: "draft" | "pending" | "approved" | "rejected" | "restricted";
   published: boolean;
   active_membership: boolean;

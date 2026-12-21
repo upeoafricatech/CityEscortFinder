@@ -94,9 +94,13 @@ class EscortQueueFilter(admin.SimpleListFilter):
     parameter_name = "queue"
 
     def lookups(self, request, model_admin):
-        return (("media", "Media to review"), ("restricted", "Suspended"))
+        return (("edits", "Listing edits"), ("redrafts", "Returned to draft"), ("media", "Media to review"), ("restricted", "Suspended"))
 
     def queryset(self, request, queryset):
+        if self.value() == "redrafts":
+            return queryset.filter(moderation_status="draft", listing_edit__status="draft")
+        if self.value() == "edits":
+            return queryset.filter(moderation_status="approved", listing_edit__status="pending")
         if self.value() == "media":
             return queryset.filter(
                 models.Exists(ProfilePhoto.objects.filter(
@@ -335,7 +339,7 @@ class ProfileAdmin(ReadOnlyAdmin):
                         pk=models.OuterRef("pk")
                     )
                 ),
-                publicly_live=models.Exists(Profile.objects.published(at=now).filter(pk=models.OuterRef("pk"))),
+                publicly_live=models.Exists(Profile.objects.published(at=now, include_samples=True).filter(pk=models.OuterRef("pk"))),
                 membership_audience=models.Subquery(
                     active.values("plan__audience")[:1]
                 ),
@@ -387,6 +391,7 @@ class ProfileAdmin(ReadOnlyAdmin):
     def get_urls(self):
         return [
             path("trash/", self.admin_site.admin_view(require_safe(self.trash)), name="profile-trash"),
+            path("<uuid:pk>/sample-edit/", self.admin_site.admin_view(require_POST(self.sample_edit)), name="profile-sample-edit"),
             path("trash/<str:kind>/<uuid:pk>/restore/", self.admin_site.admin_view(require_POST(self.restore_trash)), name="profile-trash-restore"),
             path(
                 "publication-status/",
@@ -403,8 +408,67 @@ class ProfileAdmin(ReadOnlyAdmin):
                 self.admin_site.admin_view(require_POST(self.hold)),
                 name="profile-hold",
             ),
+            path(
+                "<uuid:pk>/review-edit/",
+                self.admin_site.admin_view(require_POST(self.review_edit)),
+                name="profile-review-edit",
+            ),
             *super().get_urls(),
         ]
+
+    @transaction.atomic
+    def sample_edit(self, request, pk):
+        from .models import local_cards_enabled
+        from .views import DraftSerializer, stage_approved_edit
+
+        if not local_cards_enabled() or not self.has_change_permission(request):
+            raise PermissionDenied
+        profile = get_object_or_404(
+            Profile.objects.available().select_for_update(), pk=pk, local_sample__isnull=False,
+            moderation_status=Profile.Moderation.APPROVED,
+        )
+        if (profile.listing_edit or {}).get("status") == "pending":
+            return JsonResponse({"detail": "Review the existing edit first."}, status=409)
+        data = DraftSerializer(profile, data={"display_name": request.POST.get("sample_name")}, partial=True)
+        if not data.is_valid() or not data.validated_data.get("display_name"):
+            return JsonResponse(data.errors or {"detail": "Enter a name."}, status=400)
+        stage_approved_edit(profile, data, {})
+        self.log_change(request, profile, "Simulated local profile edit")
+        return redirect("admin:profiles_profile_change", pk)
+
+    @transaction.atomic
+    def review_edit(self, request, pk):
+        from .views import DraftSerializer
+
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        profile = get_object_or_404(
+            Profile.objects.available().select_for_update(), pk=pk, moderation_status=Profile.Moderation.APPROVED,
+        )
+        edit = profile.listing_edit or {}
+        decision = request.POST.get("edit_decision")
+        if edit.get("status") != "pending" or decision not in ("approve", "reject") or (
+            request.POST.get("edit_version") != edit["version"]
+        ):
+            return JsonResponse({"detail": "The edit changed. Reload before reviewing."}, status=409)
+        if decision == "approve":
+            data = DraftSerializer(profile, data=edit["changes"], partial=True)
+            if not data.is_valid():
+                return JsonResponse(data.errors, status=400)
+            if not data.validated_data.get("city", profile.city) or not data.validated_data.get(
+                "display_name", profile.display_name
+            ):
+                return JsonResponse({"detail": "A name and city are required."}, status=400)
+            template = profile.introduction_template
+            if "introduction" in data.validated_data:
+                template = "" if data.validated_data["introduction"] else template or IntroductionTemplate.current_text()
+            data.save(listing_edit=None, introduction_template=template)
+        else:
+            profile.listing_edit = {"status": "rejected"}
+            profile.save(update_fields=["listing_edit", "updated_at"])
+        self.log_change(request, profile, "Listing edits approved" if decision == "approve" else "Listing edits rejected")
+        self.message_user(request, "Listing edits approved." if decision == "approve" else "Listing edits declined.")
+        return redirect("admin:profiles_profile_change", pk)
 
     def trash(self, request):
         if not self.has_change_permission(request):
@@ -500,7 +564,7 @@ class ProfileAdmin(ReadOnlyAdmin):
             .select_related("city__region")
             .with_active_membership(at)
             .with_main_photo_review()
-            .annotate(publicly_live=models.Exists(Profile.objects.published(at=at).filter(pk=models.OuterRef("pk"))))
+            .annotate(publicly_live=models.Exists(Profile.objects.published(at=at, include_samples=True).filter(pk=models.OuterRef("pk"))))
         )
         paid_profiles = [profile for profile in profiles if profile.publicly_live and profile.active_membership]
         terms_by_market = {}

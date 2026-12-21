@@ -1,13 +1,28 @@
-<details class="owner-pop owner-notices">
+<details class="owner-pop owner-notices" data-announcements="{{ announcement_count }}">
   <summary aria-label="Notifications">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 9.5a5.8 5.8 0 0 1 11.6 0c0 4.2 1.4 5.6 1.4 5.6H4.8s1.4-1.4 1.4-5.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 18.2a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-    {% if notice_count %}<span class="notice-count">{{ notice_count }}</span>{% endif %}
+    <span class="notice-count" data-alert-total {% if not notice_count %}hidden{% endif %}>{{ notice_count }}</span>
   </summary>
   <div class="notice-panel">
     <header>
       <strong>Notifications</strong>
-      {% if notice_count %}<span>{{ notice_count }}</span>{% endif %}
+      <span data-alert-total {% if not notice_count %}hidden{% endif %}>{{ notice_count }}</span>
     </header>
+    <div class="review-alerts" aria-live="polite">
+      <div data-review-items>
+        {% for item in reviews.items %}
+          <a href="{{ item.url }}"><strong>{{ item.name }}</strong> · {{ item.label }}</a>
+        {% endfor %}
+      </div>
+      <a href="{% url 'admin:profiles_profile_changelist' %}?queue=edits">Listing edits</a>
+      <a href="{% url 'admin:profiles_profile_changelist' %}?queue=redrafts">Returned to draft</a>
+      {% if push_key %}
+        {% csrf_token %}
+        <button type="button" data-review-push="{{ push_key }}">Enable device alerts</button>
+      {% endif %}
+      <small data-push-note>{% if not push_key %}Device alerts are not configured.{% endif %}</small>
+      <small data-review-error></small>
+    </div>
     {% if notices %}
       <ul>
         {% for notice in notices %}

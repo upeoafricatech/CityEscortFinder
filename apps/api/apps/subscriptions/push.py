@@ -97,7 +97,7 @@ def notify(device, key):
             return result.status in (200, 201, 202, 204)
     except HTTPError as error:
         if error.code in (404, 410):
-            PushDevice.objects.filter(pk=device.pk, owner_id=device.owner_id).delete()
+            type(device).objects.filter(pk=device.pk, owner_id=device.owner_id, endpoint=device.endpoint).delete()
     except OSError:
         pass
     return False

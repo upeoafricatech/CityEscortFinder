@@ -36,7 +36,7 @@ function isEmailTokenMissing() {
   return !link.get("uid") || !link.get("token");
 }
 
-export function AuthForm({ mode, membership, googleError }: { mode: AuthMode; membership: MembershipSelection | null; googleError?: string }) {
+export function AuthForm({ mode, membership, googleError, onAuthenticated }: { onAuthenticated?: () => void; mode: AuthMode; membership: MembershipSelection | null; googleError?: string }) {
   const router = useRouter();
   const lastMethod = useLastMethod();
   const [choice, setChoice] = useState<AccessMethod | null>(null);
@@ -59,12 +59,13 @@ export function AuthForm({ mode, membership, googleError }: { mode: AuthMode; me
     request<Session>("auth/session/", { signal: controller.signal })
       .then((session) => {
         if (controller.signal.aborted) return;
+        if (session.account && onAuthenticated) return onAuthenticated();
         setSession(session);
         setSignedInEmail(session.account?.email ?? null);
       })
       .catch(() => { if (!controller.signal.aborted) setSession(false); });
     return () => controller.abort();
-  }, [accountAccess, attempt]);
+  }, [accountAccess, attempt, onAuthenticated]);
   const schema = fields.superRefine((values, ctx) => {
     if (email && !emailFormat.safeParse(values.email.trim()).success) {
       ctx.addIssue({ code: "custom", path: ["email"], message: "Enter a valid email address." });
@@ -124,7 +125,10 @@ export function AuthForm({ mode, membership, googleError }: { mode: AuthMode; me
 
     try {
       await write(`auth/${paths[mode]}/`, body);
-      if (accountAccess) rememberMethod("email");
+      if (accountAccess) {
+        rememberMethod("email");
+        if (onAuthenticated) return onAuthenticated();
+      }
       if (mode === "register") {
         router.replace(membership ? membershipHref("/onboarding", membership) : "/onboarding");
         return;
@@ -229,7 +233,7 @@ export function AuthForm({ mode, membership, googleError }: { mode: AuthMode; me
       {session && method === "google" && (
         <div className="auth-google">
           {googleReady ? (
-            <GoogleSignIn onPending={setGooglePending} signup={signup} csrf={session.csrf_token} membership={membership} />
+            <GoogleSignIn onAuthenticated={onAuthenticated} onPending={setGooglePending} signup={signup} csrf={session.csrf_token} membership={membership} />
           ) : <>
             <GoogleButtonPlaceholder signup={signup} description="google-status" />
             <p id="google-status" className="auth-method-note" role="status">

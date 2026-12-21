@@ -40,7 +40,7 @@ test("mobile navigation works at 320px without overflow", async ({ page }) => {
   await toggle.click();
   await menu.click();
   await top.getByRole("link", { name: "All escorts" }).click();
-  const browse = page.getByRole("heading", { name: "Browse escorts" });
+  const browse = page.getByRole("heading", { level: 1, name: "Browse escorts", exact: true });
   await expect(browse).toBeVisible();
   expect(await browse.evaluate((heading) => parseFloat(getComputedStyle(heading).fontSize))).toBe(titleSize);
   await toggle.click();
@@ -159,6 +159,7 @@ test("registration, validation, private draft persistence, deletion and sign out
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
   await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Set up your listing" })).toBeVisible();
   const next = page.getByRole("button", { name: "Continue", exact: true });
   await next.click();
@@ -609,7 +610,7 @@ test("production web serves an offline shell without caching profile or account 
   await page.goto("/auth/register");
   await openEmail(page);
   await page.goto("/onboarding");
-  await expect(page.getByRole("heading", { name: "Set up your listing" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
   await page.goto("/dashboard");
   // Let the guest redirect finish before changing the network state.
   await expect(page).toHaveURL("/auth/login");
@@ -854,10 +855,8 @@ test("desktop keeps sidebar while mobile starts with location search", async ({ 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.setViewportSize({ width: 320, height: 850 });
-  const actions = page.getByRole("region", { name: "Escort listings" }).locator(".home-listing-actions");
-  await expect(actions.getByRole("link", { name: "All" })).toBeVisible();
-  const mobileActions = await actions.boundingBox();
-  expect(mobileActions!.x + mobileActions!.width).toBeLessThanOrEqual(320);
+  await expect(page.getByRole("navigation", {name:"Listing tier"})).toHaveCount(0);
+  await expect(page.locator(".city-photos img")).toHaveCount(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -866,13 +865,9 @@ test("homepage country and city links select real directory filters", async ({ p
   await page.goto("/");
   const listings = page.getByRole("region", { name: "Escort listings" });
   await expect(listings.locator(".home-listing-count")).toHaveText(/\d[\d,]*(?:–[\d,]+)? of [\d,]+ listings?/);
-  const tiers = listings.getByRole("navigation", { name: "Listing tier" });
-  await expect(tiers.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "true");
-  await tiers.getByRole("link", { name: "VVIP", exact: true }).click();
-  await expect(tiers.getByRole("link", { name: "VVIP", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(listings.getByRole("navigation", { name: "Listing tier" })).toHaveCount(0);
   await listings.getByRole("link", { name: "Shuffle" }).click();
-  await expect(page).toHaveURL(/tier=vvip&shuffle=\d+#featured-listings$/);
-  await expect(tiers.getByRole("link", { name: "All" })).toHaveAttribute("href", /\/\?shuffle=\d+#featured-listings$/);
+  await expect(page).toHaveURL(/shuffle=\d+#featured-listings$/);
   await expect(page.locator(".home-destinations")).toHaveText(/^CityEscortFinder helps you find verified escorts near you/);
   await expect(page.locator(".home-destinations").getByRole("link", { name: "Kenya" })).toHaveCSS("font-weight", "400");
   await expect(page).toHaveTitle(/^CityEscortFinder/);
@@ -1010,8 +1005,9 @@ test("selected published-catalog identifiers preserve the checkout total through
   await page.getByRole("button", { name: "Save as draft" }).click();
   const listing = page.getByRole("region", { name: "Individual listing" });
   await expect(listing.getByRole("heading", { name: "Directory test draft" })).toBeVisible();
-  await expect(listing.getByRole("link", { name: /^WhatsApp/ })).toHaveAttribute("href", "https://wa.me/254700000000");
-  await expect(listing.getByRole("link", { name: /^Call/ })).toHaveAttribute("href", "tel:+254700000000");
+  // Publication was accepted above, but sharing the contact number was left off.
+  await expect(listing.locator('a[href^="https://wa.me/"], a[href^="tel:"]')).toHaveCount(0);
+  await expect(listing).not.toContainText("254700000000");
   await expect(page.locator(".site-header")).toBeHidden();
   await expect(page.locator(".site-footer")).toBeHidden();
   await expect(listing.getByText("Draft", { exact: true })).toBeVisible();

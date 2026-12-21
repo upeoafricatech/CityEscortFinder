@@ -8,7 +8,7 @@ test("city shortcuts, neighbourhood search and tab history use catalogue IDs", a
   const area = catalog.areas.find((item: { name: string; city: string }) => item.name === "Kiembeni" && item.city === mombasa.id);
   await page.goto("/");
   const tabs = page.getByRole("navigation", { name: "Main tabs" });
-  await expect(tabs.getByRole("link")).toHaveText(["Explore", "Videos", "Agencies", "Account"]);
+  await expect(tabs.getByRole("link")).toHaveText(["Explore", "Videos", "List profile", "Agencies", "Account"]);
   await expect(page.getByRole("link", { name: "Mombasa", exact: true })).toHaveAttribute("href", `/escorts?country=KE&city=${mombasa.id}`);
   await page.getByRole("button", { name: "City or neighbourhood" }).tap();
   const search = page.getByRole("searchbox", { name: "City or neighbourhood" });
@@ -94,4 +94,30 @@ test("device theme follows changes until a manual override", async ({ page }) =>
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});
+
+
+test("guest listing action switches to account initials after sign in", async ({page}) => {
+  let signedIn = false;
+  await page.route("**/api/v1/auth/session/", route => route.fulfill({ json: {
+    account: signedIn ? { email: "tester@example.invalid", initials: "DS" } : null,
+  }}));
+  await page.goto("/");
+  const tabs = page.getByRole("navigation", { name: "Main tabs" });
+  const create = tabs.getByRole("link", { name: "List profile" });
+  await expect(create).toHaveAttribute("href", "/onboarding");
+  await expect(page.locator(".browse-intro")).toHaveCSS("text-align", "center");
+  for (const width of [320, 390, 430]) {
+    await page.setViewportSize({width, height: 844});
+    const box = (await create.boundingBox())!;
+    expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(1);
+    expect(await tabs.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+  signedIn = true;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(tabs.locator(".tab-initials")).toHaveText("DS");
+  await expect(create).toHaveCount(0);
+  await expect(tabs.getByRole("link")).toHaveCount(4);
+  await tabs.getByRole("link", {name: "Account"}).tap();
+  await expect(page).toHaveURL(/\/dashboard/);
 });

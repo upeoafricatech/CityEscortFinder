@@ -65,3 +65,20 @@ test("approved photos support swipe, zoom, keyboard and Back without leaving the
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
+
+
+test("the entire listing card including the displayed number opens contact details", async ({page}) => {
+  await page.goto("/");
+  const card = page.locator('a.public-directory-card[href^="/escorts/"]').filter({has:page.locator(".public-directory-card-call")}).first();
+  test.skip(!await card.count(), "Requires a published profile sharing a phone number");
+  const phone = card.locator(".public-directory-card-call");
+  const href = await card.getAttribute("href");
+  await expect(card).toHaveCSS("cursor","pointer");
+  await expect(card.locator("a")).toHaveCount(0);
+  await expect(phone).toBeVisible();
+  await phone.tap();
+  await expect(page).toHaveURL(href!);
+  await expect(page.locator(".public-profile-phone-group a").first()).toHaveAttribute("href",/^tel:/);
+  await expect(page.locator(".public-profile-whatsapp").first()).toHaveAttribute("href",/^https:\/\/wa\.me\//);
+  await expect(page.getByRole("button",{name:"Copy phone number"}).first()).toBeAttached();
+});

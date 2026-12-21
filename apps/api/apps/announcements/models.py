@@ -71,3 +71,10 @@ class ListingExpiryNotice(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["profile", "expires_at"], name="one_listing_notice_per_expiry"),
         ]
+
+
+class ConsoleDevice(models.Model):
+    """Dedicated console subscription, independent of member push settings."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    endpoint = models.CharField(max_length=1500, unique=True)

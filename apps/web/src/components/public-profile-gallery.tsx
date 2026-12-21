@@ -10,7 +10,7 @@ function Photo({ src, label }: { src: string; label: string }) {
     <Image src={src} alt={label} fill unoptimized loading="eager" draggable={false} onError={() => setFailed(true)} />;
 }
 
-export function PublicProfileGallery({ name, photos }: { name: string; photos: { id: string }[] }) {
+export function PublicProfileGallery({ name, photos, preview = false }: { name: string; preview?: boolean; photos: { id: string }[] }) {
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -36,7 +36,7 @@ export function PublicProfileGallery({ name, photos }: { name: string; photos: {
   }, [selected]);
 
   if (!current) return null;
-  const src = `/api/v1/photos/${current.id}/file/`;
+  const src = preview ? `/preview-media/${current.id}.webp` : `/api/v1/photos/${current.id}/file/`;
   const label = `${name}, photo ${selected + 1}`;
   const count = `${selected + 1} / ${photos.length}`;
 
@@ -98,7 +98,7 @@ export function PublicProfileGallery({ name, photos }: { name: string; photos: {
     {photos.length > 1 && <div ref={strip} className="public-profile-thumbnails" aria-label="Choose a photo">
       {photos.map(({ id }, i) => <button key={id} type="button" aria-label={`Show photo ${i + 1}`}
         aria-pressed={selected === i} onClick={() => choose(i)}>
-        <Image src={`/api/v1/photos/${id}/file/`} alt="" width={72} height={72} unoptimized />
+        <Image src={preview ? `/preview-media/${id}.webp` : `/api/v1/photos/${id}/file/`} alt="" width={72} height={72} unoptimized />
       </button>)}
     </div>}
     <dialog className="photo-viewer" ref={dialog} aria-label={`${name} photos`}

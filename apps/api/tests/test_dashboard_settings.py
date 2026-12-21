@@ -48,8 +48,9 @@ def test_profile_privacy_changes_require_review_and_do_not_grant_consent(workspa
     )
     assert result.status_code == 200, result.data
     profile.refresh_from_db()
-    assert profile.display_name == "Updated"
-    assert profile.moderation_status == Profile.Moderation.DRAFT
+    assert profile.display_name == "Original"
+    assert profile.listing_edit["changes"]["display_name"] == "Updated"
+    assert profile.moderation_status == Profile.Moderation.APPROVED
     assert profile.show_age and not profile.share_contact and not profile.share_viber
     assert not profile.publication_consent and not result.data["published"]
     assert not result.data["age_verified_at"] and not result.data["identity_verified_at"]

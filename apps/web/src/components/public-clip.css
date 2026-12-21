@@ -2,7 +2,10 @@
   display: grid;
   position: relative;
   place-items: center;
-  width: 100%;
+  /* Match the directory portraits and leave room for playback controls. */
+  width: min(100%, 24rem, 52dvh);
+  aspect-ratio: 2 / 3;
+  margin-inline: auto;
   overflow: hidden;
   border-radius: 1rem;
   background: #1d1028;
@@ -19,9 +22,8 @@
   object-fit: contain;
   background: transparent;
 }
-.public-clip { aspect-ratio: 4 / 3; }
-.public-clip[data-status="idle"] video { object-fit: cover; }
-.public-clip button {
+.public-clip[data-status="idle"] video[poster] { object-fit: cover; }
+.public-clip .clip-start {
   position: absolute;
   inset: 0;
   display: flex;
@@ -31,10 +33,76 @@
   font-weight: 700;
   background: linear-gradient(transparent, #16071b66);
 }
-.public-clip button:focus-visible { outline: 3px solid white; outline-offset: -5px; }
-.public-clip button svg { background: #220e2dbd; border: 1px solid #ffffff99; border-radius: 50%; padding: 1rem; width: 3.75rem; height: 3.75rem; }
-.public-clip button:active svg { background: var(--brand-primary); }
-.public-clip[data-status="failed"] button { background: #201129; flex-direction: column; }
-@media (max-width: 839px) {
-  .public-clip { aspect-ratio: 4 / 5; max-height: 58dvh; }
+.public-clip .clip-start:focus-visible { outline: 3px solid white; outline-offset: -5px; }
+.public-clip .clip-start svg { background: #220e2dbd; border: 1px solid #ffffff99; border-radius: 50%; padding: 1rem; width: 3.75rem; height: 3.75rem; }
+.public-clip .clip-start:active svg { background: var(--brand-primary); }
+.public-clip[data-status="failed"] .clip-start { background: #201129; flex-direction: column; }
+
+.player-stage {
+  position:absolute;
+  inset:0;
+  container-type:size;
+  background:#1d1028;
+}
+html:has(.player-stage[data-expanded=true]) { overflow:hidden; }
+.player-stage[data-expanded=true] {
+  position:fixed;
+  inset:0;
+  z-index:9999;
+  width:100%;
+  height:100dvh;
+  background:#08050b;
+  touch-action:manipulation;
+}
+.public-clip .player-stage[data-expanded=true] video {
+  width:min(100cqw, calc(100cqh * 2 / 3));
+  height:min(150cqw, 100cqh);
+  margin:auto;
+  object-fit:contain;
+  background:#1d1028;
+}
+.clip-controls {
+  position:absolute;
+  inset:auto 0 0;
+  display:flex;
+  align-items:center;
+  padding:1rem 0 0;
+  background:linear-gradient(transparent, #090410df 65%);
+  color:white;
+  font-size:.8rem;
+  font-variant-numeric:tabular-nums;
+}
+.player-stage[data-expanded=true] .clip-controls {
+  padding:1.5rem env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  justify-content:center;
+}
+.public-clip .clip-controls button {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  flex:none;
+  padding:0;
+  color:white;
+  background:transparent;
+  border-radius:50%;
+  cursor:pointer;
+}
+.clip-controls svg { width:20px; height:20px; }
+.clip-controls input[type=range] {
+  flex:1;
+  min-width:0;
+  max-width:32rem;
+  height:44px;
+  margin:0;
+  padding:0;
+  border:0;
+  accent-color:var(--brand-primary);
+  cursor:pointer;
+}
+.clip-controls span { margin-left:.5rem; }
+.public-clip .clip-controls button:active { background:#ffffff40; }
+.clip-controls :focus-visible { outline:2px solid white; outline-offset:-3px; }
+@container (width < 255px) {
+  .clip-controls span { display:none; }
 }

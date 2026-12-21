@@ -207,7 +207,8 @@ export function DashboardSettings({ signOut, unsavedChanges, account, onAccountC
             });
           }}>
             <fieldset className="stack" disabled={pending}>
-              {["approved", "pending"].includes(draft.moderation_status) && <p className="settings-hint">Changes to your text, location or contact details return your listing to draft for review.</p>}
+              {draft.moderation_status === "approved" && <p className="settings-hint">{draft.edit_status === "pending" ? "Edits awaiting review. " : ""}Your approved details stay in use while edits are reviewed. Pausing and turning off sharing take effect immediately.</p>}
+              {draft.moderation_status === "pending" && <p className="settings-hint">Resubmit your listing after editing details under review.</p>}
               <label>Display name<input name="display_name" maxLength={60} defaultValue={draft.display_name} /></label>
               <label>Introduction<textarea name="introduction" rows={4} maxLength={500} defaultValue={draft.introduction} /></label>
               <label>Gender<select name="gender" defaultValue={draft.gender ?? ""}>

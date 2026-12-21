@@ -263,13 +263,16 @@ def test_draft_permissions_and_invalidation(eligible):
     public = eligible["profile"]
     assert Profile.objects.published().filter(pk=public.pk).exists()
     client.force_login(eligible["owner"])
-    assert (
-        client.put(endpoint, {"display_name": "Revised"}, format="json").json()[
-            "moderation_status"
-        ]
-        == "draft"
-    )
-    assert not Profile.objects.published().exists()
+    saved = client.put(endpoint, {"display_name": "Revised"}, format="json").json()
+    assert saved["edit_status"] == "pending" and saved["published"]
+    assert Profile.objects.published().get().display_name == "Fixture"
+    public.refresh_from_db()
+    old = public.listing_edit["version"]
+    assert client.put(endpoint, {"display_name": "Second"}, format="json").status_code == 200
+    review_edit(public, version=old)
+    review_edit(public, decision="reject")
+    assert client.get(endpoint).json()["edit_status"] == "rejected"
+    assert Profile.objects.published().get().display_name == "Fixture"
     assert client.delete(endpoint).status_code == 204
     assert client.get(endpoint).json() is None
     assert Profile.objects.filter(owner=other).count() == 1
@@ -534,6 +537,7 @@ def test_public_location_filters_and_report(eligible):
         "meeting_preferences",
         "contact_phone",
         "has_video",
+        "is_new",
         "contact_email",
         "viber_phone",
         "reviews",
@@ -605,6 +609,38 @@ def test_readiness_and_request_identifier():
     assert live.headers["X-Request-ID"] != ready.headers["X-Request-ID"]
 
 
+@override_settings(ROOT_URLCONF="config.owner_urls", ADMIN_EMAIL_DOMAINS={"example.test"})
+def review_edit(profile, decision="approve", version=None):
+    from django.conf import settings
+    from django.test import Client
+    from django.urls import reverse
+
+    from config.staff_access import STAFF_SESSION
+
+    clear_url_caches()
+    staff, _ = get_user_model().objects.get_or_create(
+        email="listing-editor@example.test", defaults={"is_staff": True, "is_superuser": True}
+    )
+    client = Client()
+    client.force_login(staff)
+    session = client.session
+    session[STAFF_SESSION] = str(staff.pk)
+    session.save()
+    client.cookies[settings.OWNER_SESSION_COOKIE_NAME] = session.session_key
+    del client.cookies[settings.SESSION_COOKIE_NAME]
+    profile.refresh_from_db()
+    url = reverse("admin:profile-review-edit", args=[profile.pk])
+    sheet = client.get(reverse("admin:profiles_profile_change", args=[profile.pk]))
+    assert url in sheet.content.decode()
+    response = client.post(url, {
+        "edit_decision": decision, "edit_version": version or profile.listing_edit["version"],
+    })
+    assert response.status_code == (409 if version else 302), response.content[:200]
+    profile.refresh_from_db()
+    if not version:
+        assert (profile.listing_edit or {}).get("status") != "pending"
+
+
 @pytest.mark.django_db
 def test_neighbourhood_filter_and_draft_city_consistency(eligible):
     profile = eligible["profile"]
@@ -639,7 +675,13 @@ def test_neighbourhood_filter_and_draft_city_consistency(eligible):
     response = client.put(url, {"city": str(other_city.pk)}, format="json")
     assert response.status_code == 200
     assert response.json()["area"] is None
-    assert response.json()["moderation_status"] == "draft"
+    assert response.json()["city"] == str(other_city.pk)
+    assert Profile.objects.published().get(pk=profile.pk).city_id == city.pk
+    assert client.get(url).json()["city"] == str(other_city.pk)
+    assert response.json()["moderation_status"] == "approved"
+    assert response.json()["edit_status"] == "pending"
+    review_edit(profile)
+    assert Profile.objects.published().get(pk=profile.pk).city_id == other_city.pk
 
 
 @pytest.mark.django_db
@@ -715,7 +757,9 @@ def test_age_search_requires_consent_and_verified_birth_date(eligible):
         },
         format="json",
     )
-    assert response.json()["moderation_status"] == "draft"
+    assert response.json()["moderation_status"] == "approved"
+    assert response.json()["edit_status"] == "pending"
+    review_edit(profile)
     profile.refresh_from_db()
     assert profile.verified_birth_date == birthday_cutoff(timezone.localdate(), 35)
     assert profile.gender == Profile.Gender.TRANS_WOMAN
@@ -920,15 +964,14 @@ def test_automatic_introduction_respects_approval_and_owner_text(eligible):
         },
         format="json",
     ).json()
-    assert saved["moderation_status"] == "draft"
+    assert saved["edit_status"] == "pending"
     assert saved["introduction"] == ""
+    assert APIClient().get(detail).json()["introduction"] == profile.introduction
+    review_edit(profile)
+    saved = owner.get(draft).json()
     assert (
         saved["generated_introduction"]
         == "Meet Fixture in Eastleigh, Nairobi. They offer Dinner date. They’re also available around Komarock."
-    )
-    assert APIClient().get(detail).status_code == 404
-    Profile.objects.filter(pk=profile.pk).update(
-        moderation_status=Profile.Moderation.APPROVED
     )
     IntroductionTemplate.objects.filter(pk=1).update(text="New template for {name}.")
     response = APIClient().get(detail).json()
@@ -943,7 +986,7 @@ def test_automatic_introduction_respects_approval_and_owner_text(eligible):
     ).json()
     assert written["introduction"] == "A personal introduction."
     assert written["generated_introduction"] == ""
-    assert written["moderation_status"] == "draft"
+    assert written["edit_status"] == "pending"
     template.text = "{owner.email}"
     with pytest.raises(ValidationError):
         template.full_clean()
@@ -1002,13 +1045,11 @@ def test_catalog_and_meeting_preferences_are_reviewed(eligible):
     )
     assert updated.status_code == 200
     assert updated.json()["meeting_preferences"] == ["incall", "outcall"]
-    assert updated.json()["moderation_status"] == "draft"
+    assert updated.json()["edit_status"] == "pending"
     profile = eligible["profile"]
     detail = f"/api/v1/profiles/{profile.pk}/"
-    assert public.get(detail).status_code == 404
-    Profile.objects.filter(pk=profile.pk).update(
-        moderation_status=Profile.Moderation.APPROVED
-    )
+    assert public.get(detail).status_code == 200
+    review_edit(profile)
     assert public.get(detail).json()["services"] == []
     ListingService.objects.filter(pk=pending["id"]).update(active=True)
     assert public.get(detail).json()["services"] == [pending["name"]]
@@ -1085,9 +1126,9 @@ def test_public_contact_channels_require_owner_opt_in_and_review(eligible):
         format="json",
     )
     assert saved.status_code == 200
-    assert saved.json()["moderation_status"] == "draft"
-    assert public.get(detail).status_code == 404
-    Profile.objects.filter(pk=profile.pk).update(moderation_status=Profile.Moderation.APPROVED)
+    assert saved.json()["edit_status"] == "pending"
+    assert public.get(detail).json()["contact_email"] != email
+    review_edit(profile)
     published = public.get(detail).json()
     assert published["contact_email"] == email
     assert published["viber_phone"] == phone
@@ -1162,12 +1203,10 @@ def test_profile_details_have_distinct_privacy_review_and_location_rules(eligibl
         format="json",
     )
     assert saved.status_code == 200
-    assert saved.json()["moderation_status"] == "draft"
+    assert saved.json()["edit_status"] == "pending"
     assert saved.json()["declared_age"] == 30
-    assert public.get(detail).status_code == 404
-    Profile.objects.filter(pk=profile.pk).update(
-        moderation_status=Profile.Moderation.APPROVED
-    )
+    assert public.get(detail).status_code == 200
+    review_edit(profile)
     data = public.get(detail).json()
     assert data["languages"] == [{"name": "English", "level": "fluent"}]
     assert data["interests"] == ["Photography"]
@@ -1180,33 +1219,27 @@ def test_profile_details_have_distinct_privacy_review_and_location_rules(eligibl
     assert data["contact_phone"] is None and "declared_age" not in data
     assert (
         client.put(draft, {"share_contact": True}, format="json").json()[
-            "moderation_status"
+            "edit_status"
         ]
-        == "draft"
+        == "pending"
     )
-    assert public.get(detail).status_code == 404
-    Profile.objects.filter(pk=profile.pk).update(
-        moderation_status=Profile.Moderation.APPROVED
-    )
+    assert public.get(detail).status_code == 200
+    review_edit(profile)
     assert public.get(detail).json()["contact_phone"] == "+254700000000"
     assert public.get("/api/v1/profiles/", {"city": town.pk}).json()["count"] == 1
     assert public.get("/api/v1/profiles/", {"area": area.pk}).json()["count"] == 1
     assert (
         client.put(draft, {"share_demographics": True}, format="json").json()[
-            "moderation_status"
+            "edit_status"
         ]
-        == "draft"
+        == "pending"
     )
-    Profile.objects.filter(pk=profile.pk).update(
-        moderation_status=Profile.Moderation.APPROVED
-    )
+    review_edit(profile)
     assert public.get(detail).json()["orientation"] == "Bisexual"
     saved = client.put(draft, {"share_appearance": True}, format="json")
-    assert saved.json()["moderation_status"] == "draft"
-    assert public.get(detail).status_code == 404
-    Profile.objects.filter(pk=profile.pk).update(
-        moderation_status=Profile.Moderation.APPROVED
-    )
+    assert saved.json()["edit_status"] == "pending"
+    assert public.get(detail).status_code == 200
+    review_edit(profile)
     data = public.get(detail).json()
     assert (data["nationality"], data["body_type"], data["bust_size"]) == (
         "Kenyan",
@@ -1731,3 +1764,96 @@ def test_agency_onboarding_roster_and_paid_capacity(eligible):
     )
     agency.refresh_from_db()
     assert not agency.publication_consent
+
+
+@pytest.mark.django_db
+def test_city_covers_follow_public_tier_order_and_stay_local(eligible):
+    client = APIClient()
+    city = eligible["profile"].city
+    Country.objects.filter(pk=eligible["country"].pk).update(listed_in_directory=True)
+    City.objects.filter(pk=city.pk).update(listed_in_directory=True)
+    other = City.objects.create(region=city.region, name="Another town", listed_in_directory=True)
+    now = timezone.now()
+
+    def photo(profile):
+        return ProfilePhoto.objects.create(
+            profile=profile, kind=ProfilePhoto.Kind.MAIN, status=ProfileVideo.Status.APPROVED,
+            consented_at=now, data=b"fixture",
+        )
+
+    def member(tier):
+        owner = get_user_model().objects.create_user(
+            email=f"{tier}@example.test", email_verified_at=now, adult_policy_acknowledged_at=now,
+        )
+        profile = Profile.objects.create(
+            owner=owner, city=city, display_name=tier, publication_consent=True, paused=False,
+            age_verified_at=now, identity_verified_at=now, moderation_status=Profile.Moderation.APPROVED,
+        )
+        Subscription.objects.create(
+            owner=owner, plan=MembershipPlan.objects.create(slug=tier, name=tier, directory_tier=tier),
+            country=eligible["country"], status=Subscription.Status.ACTIVE,
+            starts_at=now - timedelta(days=1), ends_at=now + timedelta(days=1),
+        )
+        return photo(profile)
+
+    def cover():
+        cities = client.get("/api/v1/location-catalog/?covers=1").json()["cities"]
+        covers = {row["id"]: row["cover_photo_id"] for row in cities}
+        assert covers[str(other.pk)] is None
+        return covers[str(city.pk)]
+
+    regular = photo(eligible["profile"])
+    top = member("vvip")
+    vip = member("vip")
+    assert cover() == str(top.pk)
+    feed = client.get("/api/v1/profiles/featured/?tier=all").json()["results"]
+    assert [row["card_photo_id"] for row in feed] == [str(top.pk), str(vip.pk), str(regular.pk)]
+    Profile.objects.filter(pk=top.profile_id).update(paused=True)
+    assert cover() == str(vip.pk)
+    ProfilePhoto.objects.filter(pk=vip.pk).update(status=ProfileVideo.Status.PENDING)
+    assert cover() == str(regular.pk)
+    Profile.objects.filter(pk=regular.profile_id).update(publication_consent=False)
+    assert cover() is None
+
+
+@pytest.mark.django_db
+def test_new_profile_card_and_edit_alert_lifecycle(eligible, monkeypatch, settings, django_capture_on_commit_callbacks):
+    from apps.announcements import tasks
+    from apps.announcements.models import ConsoleDevice
+
+    profile = eligible["profile"]
+    client = APIClient()
+    public = "/api/v1/profiles/"
+    assert client.get(public).json()["results"][0]["is_new"] is True
+    Profile.objects.filter(pk=profile.pk).update(created_at=timezone.now() - timedelta(days=8))
+    assert client.get(public).json()["results"][0]["is_new"] is False
+    client.force_login(eligible["owner"])
+    endpoint = "/api/v1/profile/me/"
+    queued = []
+    sent = []
+    settings.WEB_PUSH_PRIVATE_KEY = "mock"
+    settings.WEB_PUSH_CONTACT = "mailto:test@example.test"
+    settings.ADMIN_EMAIL_DOMAINS = {"example.test"}
+    staff = get_user_model().objects.create_superuser("alerts@example.test", None)
+    ConsoleDevice.objects.create(owner=staff, endpoint="https://web.push.apple.com/testonly")
+    ConsoleDevice.objects.create(owner=profile.owner, endpoint="https://web.push.apple.com/testonly2")
+    monkeypatch.setattr(tasks.send_edit_alert, "delay", lambda *args: queued.append(args))
+    monkeypatch.setattr(tasks, "delivery_key", lambda: object())
+    monkeypatch.setattr(tasks, "notify", lambda device, key: sent.append(device.owner_id))
+    with django_capture_on_commit_callbacks(execute=True):
+        for name in ("One", "One", "Two"):
+            assert client.put(endpoint, {"display_name": name}, format="json").status_code == 200
+        assert not queued
+    assert len(queued) == 2 and tasks.outstanding().count() == 1
+    tasks.send_edit_alert(*queued[0])
+    assert not sent
+    tasks.send_edit_alert(*queued[1])
+    assert sent == [staff.pk]
+    assert client.get(public).json()["results"][0]["display_name"] == "Fixture"
+    review_edit(profile, "reject")
+    assert not tasks.outstanding().exists()
+    Profile.objects.filter(pk=profile.pk).update(moderation_status="pending")
+    assert client.put(endpoint, {"display_name": "Three"}, format="json").json()["moderation_status"] == "draft"
+    assert tasks.outstanding().get().listing_edit["status"] == "draft"
+    assert client.post(endpoint + "submit/").status_code == 200
+    assert not tasks.outstanding().exists()

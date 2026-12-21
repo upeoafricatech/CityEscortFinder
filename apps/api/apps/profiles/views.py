@@ -1,3 +1,6 @@
+from datetime import timedelta
+from uuid import uuid4
+
 from django.db import models, transaction
 from django.db.models.functions import MD5, Cast, Concat
 from django.http import JsonResponse
@@ -63,6 +66,13 @@ class PaidPlanSerializer(serializers.Serializer):
 
 
 class DraftSerializer(serializers.ModelSerializer):
+    edit_status = serializers.SerializerMethodField()
+
+    def get_edit_status(self, profile) -> str:
+        if profile.moderation_status != Profile.Moderation.APPROVED:
+            return ""
+        return (profile.listing_edit or {}).get("status", "")
+
     generated_introduction = serializers.SerializerMethodField()
     city = serializers.PrimaryKeyRelatedField(
         queryset=City.objects.filter(
@@ -148,6 +158,7 @@ class DraftSerializer(serializers.ModelSerializer):
             "display_name",
             "introduction",
             "generated_introduction",
+            "edit_status",
             "gender",
             "contact_phone",
             "share_contact",
@@ -390,6 +401,11 @@ class DraftSerializer(serializers.ModelSerializer):
 
     def to_representation(self, profile):
         data = super().to_representation(profile)
+        if data["edit_status"] == "pending":
+            changes = profile.listing_edit["changes"]
+            data.update(changes)
+            if "introduction" in changes:
+                data["generated_introduction"] = ""
         if not profile.active_membership:
             return data
         term, end, _ = membership_window(
@@ -429,6 +445,11 @@ class PublicProfileSerializer(serializers.ModelSerializer):
     age = serializers.IntegerField(source="public_age", allow_null=True, read_only=True)
     card_photo_id = serializers.UUIDField(read_only=True, allow_null=True)
     has_video = serializers.BooleanField(read_only=True)
+    is_new = serializers.SerializerMethodField()
+
+    def get_is_new(self, profile) -> bool:
+        return profile.created_at >= timezone.now() - timedelta(days=7)
+
     contact_phone = serializers.SerializerMethodField()
 
     def get_contact_phone(self, obj) -> str | None:
@@ -467,6 +488,7 @@ class PublicProfileSerializer(serializers.ModelSerializer):
             "area",
             "card_photo_id",
             "has_video",
+            "is_new",
             "contact_phone",
         ]
 
@@ -665,6 +687,43 @@ class ClaimMembershipBonus(generics.GenericAPIView):
         return Response(DraftSerializer(owner_drafts().get(pk=profile.pk)).data)
 
 
+def stage_approved_edit(profile, data, previous):
+    # Keep the canonical row and its relations intact until staff review.
+    changes = {}
+    immediate = {}
+    for field, value in data.validated_data.items():
+        if field in {"paused", "publication_consent", "show_age", "declared_age"}:
+            immediate[field] = value
+            continue
+        if field in {"share_contact", "share_viber", "share_demographics", "share_appearance"} and not value:
+            immediate[field] = False
+            continue
+        if field == "contact_email" and not value:
+            immediate[field] = ""
+            continue
+        if field in {"additional_cities", "nearby_areas", "services"}:
+            if set(getattr(profile, field).values_list("pk", flat=True)) != {v.pk for v in value}:
+                changes[field] = [str(v.pk) for v in value]
+        elif getattr(profile, field) != value:
+            changes[field] = str(value.pk) if isinstance(value, models.Model) else value
+    if changes and changes != previous:
+        immediate["listing_edit"] = {
+            "status": "pending", "version": str(uuid4()), "changes": changes,
+        }
+    elif not changes and previous:
+        immediate["listing_edit"] = None
+    if {"publication_consent", "show_age", "paused"} & immediate.keys():
+        immediate["publication_preferences_confirmed"] = True
+    if immediate.get("listing_edit") and not profile.local_sample:
+        from apps.announcements.tasks import queue_edit_alert
+
+        queue_edit_alert(profile.pk, immediate["listing_edit"]["version"])
+    if immediate:
+        for key, value in immediate.items():
+            setattr(profile, key, value)
+        profile.save(update_fields=[*immediate, "updated_at"])
+
+
 class ProfileDraft(generics.GenericAPIView):
     serializer_class = DraftSerializer
 
@@ -692,7 +751,12 @@ class ProfileDraft(generics.GenericAPIView):
                 {"detail": "This profile is in Trash. Contact support to request a restore."},
                 status=status.HTTP_409_CONFLICT,
             )
-        data = self.get_serializer(profile, data=request.data, partial=True)
+        approved = profile.moderation_status == Profile.Moderation.APPROVED
+        previous = (profile.listing_edit or {}).get("changes", {}) if approved else {}
+        payload = request.data
+        if previous and hasattr(payload, "items"):
+            payload = {**previous, **dict(payload.items())}
+        data = self.get_serializer(profile, data=payload, partial=True)
         data.is_valid(raise_exception=True)
         template = profile.introduction_template
         if "introduction" in data.validated_data:
@@ -723,6 +787,10 @@ class ProfileDraft(generics.GenericAPIView):
             "share_viber",
             "contact_email",
         }
+        if approved:
+            stage_approved_edit(profile, data, previous)
+            return Response(self.get_serializer(owner_drafts().get(pk=profile.pk)).data)
+
         content_changed = any(
             getattr(profile, field) != value
             for field, value in data.validated_data.items()
@@ -738,7 +806,6 @@ class ProfileDraft(generics.GenericAPIView):
         if (
             content_changed or template != profile.introduction_template
         ) and next_status in {
-            Profile.Moderation.APPROVED,
             Profile.Moderation.PENDING,
             Profile.Moderation.REJECTED,
         }:
@@ -747,8 +814,17 @@ class ProfileDraft(generics.GenericAPIView):
             field in data.validated_data
             for field in ("publication_consent", "show_age", "paused")
         )
+        alert = None
+        if next_status == Profile.Moderation.DRAFT and profile.moderation_status == Profile.Moderation.PENDING:
+            from apps.announcements.tasks import queue_edit_alert
+
+            alert = {"status": "draft", "version": str(uuid4())}
+            queue_edit_alert(profile.pk, alert["version"])
+        elif next_status == Profile.Moderation.DRAFT and (profile.listing_edit or {}).get("status") == "draft":
+            alert = profile.listing_edit
         data.save(
             moderation_status=next_status,
+            listing_edit=alert,
             introduction_template=template,
             publication_preferences_confirmed=confirmed,
         )
@@ -822,10 +898,11 @@ class ProfileSubmit(generics.GenericAPIView):
                 {"detail": "Review submissions are unavailable in this market."}
             )
         profile.moderation_status = Profile.Moderation.PENDING
+        profile.listing_edit = None
         if not profile.introduction and not profile.introduction_template:
             profile.introduction_template = IntroductionTemplate.current_text()
         profile.save(
-            update_fields=["moderation_status", "introduction_template", "updated_at"]
+            update_fields=["moderation_status", "listing_edit", "introduction_template", "updated_at"]
         )
         return Response(self.get_serializer(owner_drafts().get(pk=profile.pk)).data)
 

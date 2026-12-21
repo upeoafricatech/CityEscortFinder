@@ -43,6 +43,12 @@
       </form>
     </header>
 
+    <section class="review-alerts review-overview" aria-live="polite" hidden>
+      <strong data-review-title></strong>
+      <div data-review-items></div>
+      <a href="{{ profiles_url }}?queue=edits">Listing edits</a>
+      <a href="{{ profiles_url }}?queue=redrafts">Returned to draft</a>
+    </section>
     <section class="kpi-row" aria-label="Market overview">
       <a class="kpi cash" href="{{ receipts_url }}{{ period }}">
         <h2>Payments received</h2>

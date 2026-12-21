@@ -27,6 +27,31 @@
   </div>
   {% if original and not is_popup %}<a href="{% url opts|admin_urlname:'history' original.pk %}">Change history ↗</a>{% endif %}
 </header>
+{% if original.local_sample %}
+<section class="owner-sheet-editor">
+  <h2>Local test profile</h2>
+  <p>Fictional account with simulated verification. Visible only in the local preview.</p>
+  {% if original.moderation_status == 'approved' and original.listing_edit.status != 'pending' and has_change_permission %}
+  <label for="sample_name">Test a name change</label>
+  <input id="sample_name" name="sample_name" value="{{ original.display_name }}">
+  <button type="submit" class="button" formnovalidate formaction="{% url 'admin:profile-sample-edit' original.pk %}">Submit edit for review</button>
+  {% endif %}
+</section>
+{% endif %}
+{% if opts.model_name == 'profile' and original.moderation_status == 'approved' and original.listing_edit.status == 'pending' and has_change_permission %}
+<section class="owner-sheet-editor">
+  <h2>Listing edits awaiting review</h2>
+  <p>The approved version remains in use until you accept these changes.</p>
+  <dl style="overflow-wrap:anywhere">
+    {% for field, value in original.edit_summary %}
+      <dt><strong>{{ field|capfirst }}</strong></dt><dd>{{ value|default_if_none:"Cleared" }}</dd>
+    {% endfor %}
+  </dl>
+  <input type="hidden" name="edit_version" value="{{ original.listing_edit.version }}">
+  <button type="submit" class="button" formnovalidate formaction="{% url 'admin:profile-review-edit' original.pk %}" name="edit_decision" value="approve">Approve edits</button>
+  <button type="submit" class="button" formnovalidate formaction="{% url 'admin:profile-review-edit' original.pk %}" name="edit_decision" value="reject">Decline edits</button>
+</section>
+{% endif %}
 {% block record_fields %}<div class="owner-sheet-editor">{% for fieldset in adminform %}{% include "admin/includes/fieldset.html" with heading_level=2 prefix="fieldset" id_prefix=0 id_suffix=forloop.counter0 %}{% endfor %}</div>
 {% if original and opts.model_name == 'massageagency' and has_change_permission %}
   <section class="studio-review" id="photos">

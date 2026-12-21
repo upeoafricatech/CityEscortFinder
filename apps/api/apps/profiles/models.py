@@ -128,7 +128,7 @@ class ProfileQuerySet(models.QuerySet):
             main_photo_status=models.Subquery(main.values("status")[:1])
         )
 
-    def published(self, at=None, tier=None, *, include_paused=False):
+    def published(self, at=None, tier=None, *, include_paused=False, include_samples=False):
         at = at or timezone.now()
         membership = models.Q(active_membership=True)
         if not tier:
@@ -146,6 +146,14 @@ class ProfileQuerySet(models.QuerySet):
                 | models.Q(main_photo_status=ProfileVideo.Status.APPROVED),
             )
         )
+        if include_samples and local_cards_enabled():
+            profiles = profiles.filter(
+                models.Q(local_sample__isnull=True)
+                | models.Q(age_verified_at__isnull=False, identity_verified_at__isnull=False,
+                           active_membership=True, main_photo_status="approved")
+            )
+        else:
+            profiles = profiles.filter(local_sample__isnull=True)
         return profiles if include_paused else profiles.filter(paused=False)
 
 
@@ -195,6 +203,8 @@ class IntroductionTemplate(models.Model):
 
 
 class Profile(models.Model):
+    local_sample = models.SlugField(max_length=40, null=True, unique=True, editable=False)
+
     class Gender(models.TextChoices):
         WOMAN = "woman", "Female"
         MAN = "man", "Male"
@@ -274,6 +284,7 @@ class Profile(models.Model):
     paused = models.BooleanField(default=True)
     age_verified_at = models.DateTimeField(null=True, blank=True)
     identity_verified_at = models.DateTimeField(null=True, blank=True)
+    listing_edit = models.JSONField(null=True, editable=False)
     moderation_status = models.CharField(
         max_length=10, choices=Moderation, default=Moderation.DRAFT
     )
@@ -377,6 +388,20 @@ class Profile(models.Model):
             - ((today.month, today.day) < (birth.month, birth.day))
         )
         return age if 18 <= age <= 120 else None
+
+    @property
+    def edit_summary(self):
+        for key, value in (self.listing_edit or {}).get("changes", {}).items():
+            field = self._meta.get_field(key)
+            if field.is_relation and value:
+                keys = value if field.many_to_many else [value]
+                value = ", ".join(str(item) for item in field.related_model.objects.filter(pk__in=keys))
+            if isinstance(value, list):
+                value = ", ".join(
+                    f"{item['name']} ({item['level']})" if isinstance(item, dict) else str(item)
+                    for item in value
+                )
+            yield field.verbose_name, value if value or isinstance(value, bool) else "Cleared"
 
     def active_service_names(self):
         if hasattr(self, "active_listing_services"):
@@ -522,3 +547,9 @@ class ProfilePhoto(models.Model):
         return cls.objects.filter(
             status=ProfileVideo.Status.APPROVED, profile__in=Profile.objects.published()
         )
+
+
+def local_cards_enabled():
+    import os
+
+    return settings.DEBUG and os.environ.get("LOCAL_INDIVIDUAL_PREVIEW") == "cards"

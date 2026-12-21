@@ -47,7 +47,8 @@ const messages: Record<string, string> = {
   register: "This Google account is new here. Create an account to continue.",
 };
 
-export function GoogleSignIn({ signup, csrf, membership, onPending }: {
+export function GoogleSignIn({ signup, csrf, membership, onPending, onAuthenticated }: {
+  onAuthenticated?: () => void;
   onPending: (pending: boolean) => void;
   signup: boolean;
   csrf: string;
@@ -99,7 +100,8 @@ export function GoogleSignIn({ signup, csrf, membership, onPending }: {
             .then(({ next }) => {
               if (controller.signal.aborted) return;
               rememberMethod("google");
-              router.replace(next);
+              if (onAuthenticated) onAuthenticated();
+              else router.replace(next);
             })
             .catch(fail);
         },
@@ -127,7 +129,7 @@ export function GoogleSignIn({ signup, csrf, membership, onPending }: {
       observer?.disconnect();
       element.replaceChildren();
     };
-  }, [loaded, signup, csrf, plan, country, days, router, attempt, onPending]);
+  }, [loaded, signup, csrf, plan, country, days, router, attempt, onPending, onAuthenticated]);
 
   return (
     <div className="google-access">

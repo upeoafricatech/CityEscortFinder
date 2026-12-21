@@ -4,7 +4,8 @@ import Image from "next/image";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { AccountEntry } from "./account-entry";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Building2, Check, Images, MapPin, Pencil, Phone, Plus, ShieldCheck, UserRound, X } from "lucide-react";
 import { ApiError, checkAccount, errorMessage, genders, languageLevels, listingGenderChoices, request, write, type Account, type AgencyCapacity, type Area, type City, type Draft, type Gender, type LocationCatalog, type MembershipPlan, type OnboardingSetup, type Session, type SpokenLanguage } from "@/lib/api";
 import { catalogMarkets, findMembershipOffer, membershipAmount, membershipHref, membershipMarkets, type MembershipSelection } from "@/lib/membership";
@@ -51,22 +52,35 @@ const profileDefaults = {
 export function Onboarding(props: Props) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ setup: OnboardingSetup; profile: Draft | null; initialAccount: Account } | "guest" | "error" | null>(null);
+  const reload = useCallback(() => {
+    setState(null);
+    setAttempt(value => value + 1);
+  }, []);
+
 
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all([
-      request<Session>("auth/session/", options),
-      request<OnboardingSetup>("auth/onboarding/", options),
-      request<Draft | null>("profile/me/", options),
-    ]).then(([session, setup, profile]) => {
-      if (!controller.signal.aborted) setState(session.account
-        ? { setup, profile, initialAccount: session.account } : "guest");
-    }).catch((error) => {
-      if (!controller.signal.aborted) setState(error instanceof ApiError && [401, 403].includes(error.status) ? "guest" : "error");
+    request<Session>("auth/session/", options).then(async ({ account }) => {
+      if (controller.signal.aborted) return;
+      if (!account) return setState("guest");
+      const [setup, profile] = await Promise.all([
+        request<OnboardingSetup>("auth/onboarding/", options),
+        request<Draft | null>("profile/me/", options),
+      ]);
+      if (!controller.signal.aborted) setState({ setup, profile, initialAccount: account });
+    }).catch(() => {
+      if (!controller.signal.aborted) setState("error");
     });
     return () => controller.abort();
   }, [attempt]);
+
+  if (state === "guest") {
+    const offer = props.initialSelection && findMembershipOffer(props.plans, props.initialSelection);
+    return <AccountEntry initialMode="register" brandName={props.brandName} onAuthenticated={reload}
+      membership={offer ? props.initialSelection : null}
+      quote={offer ? { name: offer.plan.name, audience: offer.plan.audience, rate: offer.rate, preview: props.preview } : null} />;
+  }
 
   return (
     <div className="onboarding-shell">
@@ -78,15 +92,9 @@ export function Onboarding(props: Props) {
           </header>
           <section className="wrap onboarding-empty">
             <h1>Set up your listing</h1>
-            {state === "guest" ? <><p className="onboarding-guide">Start with a free private draft. Already have an account? Sign in to resume it.</p><div className="hero-actions">
-              <Link className="button button-primary" href={props.initialSelection ? membershipHref("/auth/register", props.initialSelection) : "/auth/register"}>Create an account</Link>
-              <Link className="button button-secondary" href={props.initialSelection ? membershipHref("/auth/login", props.initialSelection) : "/auth/login"}>Sign in</Link>
-            </div></> : state === "error" ? <div className="stack">
+            {state === "error" ? <div className="stack">
               <p role="alert">Your draft couldn’t load. Check your connection and try again.</p>
-              <button type="button" className="button button-primary" onClick={() => {
-                setState(null);
-                setAttempt((value) => value + 1);
-              }}>Retry</button>
+              <button type="button" className="button button-primary" onClick={reload}>Retry</button>
             </div> : <p role="status">Loading your draft…</p>}
           </section>
         </>

@@ -1,6 +1,7 @@
 import unicodedata
 
-from django.db import transaction
+from django.db import models, transaction
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -83,10 +84,17 @@ class CatalogCountrySerializer(CountrySerializer):
         return calling_code_for_country(country.pk)
 
 
+class CatalogCitySerializer(CitySerializer):
+    cover_photo_id = serializers.UUIDField(read_only=True, required=False)
+
+    class Meta(CitySerializer.Meta):
+        fields = [*CitySerializer.Meta.fields, "cover_photo_id"]
+
+
 class LocationCatalogSerializer(serializers.Serializer):
     countries = CatalogCountrySerializer(many=True)
     regions = RegionSerializer(many=True)
-    cities = CitySerializer(many=True)
+    cities = CatalogCitySerializer(many=True)
     areas = AreaSerializer(many=True)
 
 
@@ -101,6 +109,19 @@ class LocationCatalog(generics.GenericAPIView):
             listed_in_directory=True,
             region__country__in=countries,
         )
+        if request.query_params.get("covers") == "1":
+            from apps.profiles.models import Profile
+
+            now = timezone.now()
+            covers = (
+                Profile.objects.published(at=now)
+                .filter(city_id=models.OuterRef("pk"))
+                .with_directory_tier(at=now)
+                .with_card_photo()
+                .filter(card_photo_id__isnull=False)
+                .order_by("-directory_tier", "-created_at", "id")
+            )
+            cities = cities.annotate(cover_photo_id=models.Subquery(covers.values("card_photo_id")[:1]))
         return Response(
             self.get_serializer(
                 {

@@ -845,3 +845,12 @@ html[data-theme="dark"] .owner-console .owner-invite :is(input[type="text"], inp
 #nav-sidebar .owner-nav a[aria-current] {background:#F5B82E;color:#1E0021;font-weight:700}
 #nav-sidebar .owner-brand-name {color:white}
 #nav-sidebar .owner-nav a:active {box-shadow:inset 0 0 0 2px #ffffff70}
+
+.owner-notices .notice-panel { max-height: min(72dvh, 38rem); overflow-y: auto; }
+.owner-notices [hidden], .review-overview[hidden] { display: none !important; }
+.review-alerts { padding: .8rem 1rem; overflow-wrap: anywhere; }
+.review-overview { background: white; border: 1px solid #e6deed; border-left: 4px solid #74328b; border-radius: .7rem; margin-bottom: 1rem; color: #281337; }
+.review-alerts a, .review-alerts button { display: inline-flex; min-height: 44px; align-items: center; margin-right: .65rem; font-size: .85rem; font-weight: 600; }
+.review-alerts [data-review-items] a { display: block; padding-block: .7rem; border-bottom: 1px solid #8883; }
+.review-alerts button { border: 0; border-radius: .5rem; background: #74328b; color: white; padding: 0 .75rem; cursor: pointer; }
+.review-alerts small { display: block; }

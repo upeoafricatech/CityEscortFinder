@@ -85,13 +85,27 @@ class ResetSerializer(TokenSerializer):
 
 class AccountSerializer(serializers.ModelSerializer):
     profile_in_trash = serializers.SerializerMethodField()
+    initials = serializers.SerializerMethodField()
+
+    def get_initials(self, user) -> str:
+        from apps.locations.models import MassageAgency
+
+        name = (
+            Profile.objects.available().filter(owner=user).values_list("display_name", flat=True).first()
+            or MassageAgency.objects.filter(owner=user).values_list("name", flat=True).first()
+            or user.get_full_name()
+            or user.email.partition("@")[0]
+        )
+        words = name.split()
+        return (words[0][0] + (words[-1][0] if len(words) > 1 else "")).upper()[:2] if words else "?"
+
 
     def get_profile_in_trash(self, user) -> bool:
         return Profile.objects.filter(owner=user, trashed_at__isnull=False).exists()
 
     class Meta:
         model = User
-        fields = ["email", "email_verified_at", "profile_in_trash"]
+        fields = ["email", "email_verified_at", "profile_in_trash", "initials"]
 
 
 class SessionSerializer(serializers.Serializer):

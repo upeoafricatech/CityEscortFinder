@@ -29,7 +29,7 @@ export async function FeaturedAgencyCards({ agencies, directory = false }: {
           })),
         ];
         return <article className="featured-agency" key={agency.id}>
-          <AgencySlider slides={slides} label={agency.name} href={"/agencies/" + agency.id}
+          <AgencySlider phone={agency.contact?.calls ? agency.contact.phone : undefined} slides={slides} label={agency.name} href={"/agencies/" + agency.id}
             cover={agency.cover} location={[agency.location, agency.city.name].filter(Boolean).join(", ")}
             total={agency.roster_count + preview.length} preview={!!preview.length} />
         </article>;

@@ -71,10 +71,11 @@
 .account-entry-content .page-heading { margin: 0; }
 .account-entry-content .page-heading p { font-size: .92rem; }
 .account-entry[data-mode="register"] h1 { font-size: clamp(1.55rem, 1.2rem + 1.05vw, 2.1rem); letter-spacing: -.035em; }
+.account-entry-tabs button { border: 0; background: transparent; cursor: pointer; font-family: inherit; }
 .account-entry-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border); }
-.account-entry-tabs a { display: grid; place-items: center; min-height: 2.65rem; text-align: center; color: var(--muted); font-size: .88rem; font-weight: 750; }
-.account-entry-tabs a:hover, .account-entry-tabs a[aria-current="page"] { color: var(--accent); }
-.account-entry-tabs a[aria-current="page"] { box-shadow: inset 0 -2px var(--accent); }
+.account-entry-tabs :is(a, button) { display: grid; place-items: center; min-height: 2.65rem; text-align: center; color: var(--muted); font-size: .88rem; font-weight: 750; }
+.account-entry-tabs :is(a, button):hover, .account-entry-tabs :is(a[aria-current="page"], button[aria-pressed="true"]) { color: var(--accent); }
+.account-entry-tabs :is(a[aria-current="page"], button[aria-pressed="true"]) { box-shadow: inset 0 -2px var(--accent); }
 .account-entry-content .membership-total { padding: .85rem 1rem; border-radius: 0; }
 .account-entry .auth-form, .account-entry .auth-form form { gap: .85rem; }
 .auth-google { display: grid; gap: .45rem; min-width: 0; }
@@ -181,8 +182,8 @@
   .account-entry-content { gap: clamp(1rem, 3dvh, 1.6rem); min-width: 0; }
   .account-entry[data-mode="register"] { margin-top: .35rem; }
   .account-entry-tabs { padding: 4px; border: 0; border-radius: .8rem; background: #ffffff17; }
-  .account-entry-tabs a { min-height: 44px; color: #eee6f4; font-size: .85rem; border-radius: .58rem; }
-  .account-entry-tabs a[aria-current="page"] { background: white; color: var(--ink); box-shadow: 0 2px 7px #12041b55; }
+  .account-entry-tabs :is(a, button) { min-height: 44px; color: #eee6f4; font-size: .85rem; border-radius: .58rem; }
+  .account-entry-tabs :is(a[aria-current="page"], button[aria-pressed="true"]) { background: white; color: var(--ink); box-shadow: 0 2px 7px #12041b55; }
   .account-entry .page-heading h1 { text-align: left; letter-spacing: -.04em; }
   .account-entry .page-heading p { display: none; }
   .account-entry .form-field { gap: .5rem; }

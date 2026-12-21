@@ -1,0 +1,51 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { AuthForm } from "./auth-form";
+import { DesktopAccountMap } from "./desktop-account-map";
+import { MembershipTotal } from "./membership-total";
+import { membershipHref, type MembershipSelection } from "@/lib/membership";
+import type { MembershipQuote } from "@/lib/membership-catalog";
+
+const modes = {
+  register: { title: "Create your account", description: "Start with a private draft and decide later whether to publish." },
+  login: { title: "Sign in", description: "Manage your profile and privacy settings." },
+};
+
+type Props = {
+  initialMode: keyof typeof modes;
+  brandName: string;
+  membership: MembershipSelection | null;
+  quote: MembershipQuote | null;
+  googleError?: string;
+  onAuthenticated?: () => void;
+};
+
+export function AccountEntry({ initialMode, brandName, membership, quote, googleError, onAuthenticated }: Props) {
+  const [mode, setMode] = useState(initialMode);
+  const href = (path: "/auth/login" | "/auth/register") => membership ? membershipHref(path, membership) : path;
+  return (
+    <section className="account-entry" data-mode={mode}>
+      <div className="account-entry-main">
+        <div className="account-entry-content">
+          <nav className="account-entry-tabs" aria-label="Account access">
+            {onAuthenticated ? <>
+              <button type="button" aria-pressed={mode === "register"} onClick={() => setMode("register")}>Create account</button>
+              <button type="button" aria-pressed={mode === "login"} onClick={() => setMode("login")}>Sign in</button>
+            </> : <>
+              <Link href={href("/auth/login")} aria-current={mode === "login" ? "page" : undefined}>Sign in</Link>
+              <Link href={href("/auth/register")} aria-current={mode === "register" ? "page" : undefined}>Create an account</Link>
+            </>}
+          </nav>
+          <header className="page-heading"><h1>{modes[mode].title}</h1><p>{modes[mode].description}</p></header>
+          {quote && <MembershipTotal quote={quote} />}
+          <AuthForm key={mode} mode={mode} membership={membership} googleError={googleError} onAuthenticated={onAuthenticated} />
+          <Link className="access-back" href="/"><ArrowLeft size={16} aria-hidden />Back to directory</Link>
+        </div>
+      </div>
+      <DesktopAccountMap brandName={brandName} />
+    </section>
+  );
+}

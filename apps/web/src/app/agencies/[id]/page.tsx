@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DirectoryRetry } from "@/components/directory-retry";
 import { PublicProfileShare } from "@/components/public-profile-share";
-import { ArrowLeft, ExternalLink, Gem, Images, Info, MapPin, Users, Video } from "lucide-react";
+import { ExternalLink, Gem, Images, Info, MapPin, Users, Video } from "lucide-react";
 import { AgencyGallery } from "@/components/agency-gallery";
 import { AgencyContact, AgencySelection, type Selection } from "@/components/agency-selection";
 import { genders, type AgencyRosterPage } from "@/lib/api";
@@ -55,7 +55,11 @@ export default async function AgencyDetail({ params }: { params: Promise<{ id: s
   const contact = <AgencyContact name={agency.name} contact={agency.contact} />;
   return <section className="wrap directory-page agency-page agency-showcase">
     <div className="agency-bar">
-      <Link className="text-link" href="/agencies"><ArrowLeft size={18} aria-hidden />All agencies</Link>
+      <nav className="agency-crumbs" aria-label="Breadcrumb">
+        <Link href="/">Home</Link><span aria-hidden>›</span>
+        <Link href="/agencies">Agencies</Link><span aria-hidden>›</span>
+        <span aria-current="page">{agency.name}</span>
+      </nav>
       <PublicProfileShare name={agency.name} label="Share this agency" />
     </div>
     <AgencySelection people={people} name={agency.name} contact={agency.contact} intro={

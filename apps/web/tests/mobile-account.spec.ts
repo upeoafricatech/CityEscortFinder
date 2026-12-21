@@ -757,3 +757,53 @@ test("local preview media replaces an approved photo and video through review", 
   expect(submitted).toEqual(["/api/v1/agency-workspace/11/photos/","/api/v1/agency-workspace/11/videos/"]);
   await fits(page);
 });
+
+
+for (const mode of ["register", "login", "google"] as const) {
+  test(`listing entry opens registration and resumes setup via ${mode}`, async ({page}) => {
+    const state = await accountApi(page);
+    state.step = 0;
+    state.guest = true;
+    state.google = mode === "google";
+    const endpoint = mode === "google" ? "google/credential" : mode;
+    await page.route(`**/api/v1/auth/${endpoint}/`, route => {
+      expect(route.request().headers()["x-csrftoken"]).toBe("test");
+      state.guest = false;
+      return route.fulfill({ json: { next: "/dashboard" } });
+    });
+    if (state.google) await page.route("https://accounts.google.com/gsi/client", route => route.fulfill({
+      contentType: "application/javascript",
+      body: `let config; window.google = { accounts: { id: {
+        initialize(options) { config = options; },
+        renderButton(el) {
+          const button = document.createElement("button");
+          button.textContent = "Sign in with Google";
+          button.onclick = () => config.callback({credential:"fixture"});
+          el.append(button);
+        }
+      }}};`,
+    }));
+    await page.setViewportSize({width:mode === "login" ? 1280 : 320, height:800});
+    await page.goto("/onboarding");
+    const tabs = page.getByRole("navigation", {name:"Account access"});
+    await expect(tabs.getByRole("button")).toHaveText(["Create account","Sign in"]);
+    await expect(tabs.getByRole("button").first()).toHaveAttribute("aria-pressed","true");
+    await expect(page.getByRole("heading", {name:"Create your account"})).toBeVisible();
+    await fits(page);
+    if (mode === "register") {
+      await page.getByRole("checkbox", { name: /at least 18/ }).check();
+      await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
+    } else {
+      await tabs.getByText("Sign in").click();
+      await expect(page.getByRole("heading", {name:"Sign in",exact:true})).toBeVisible();
+    }
+    if (state.google) await page.getByRole("button", {name:"Sign in with Google"}).click();
+    else {
+      await page.getByLabel("Email address").fill(state.email);
+      await page.getByLabel("Password", {exact:true}).fill("test-input");
+      await page.locator("#account-email-form").getByRole("button", {name:mode === "login" ? "Sign in" : "Create account",exact:true}).click();
+    }
+    await expect(page.getByRole("navigation", {name:"Onboarding progress"})).toBeVisible();
+    await expect(page).toHaveURL("/onboarding");
+  });
+}

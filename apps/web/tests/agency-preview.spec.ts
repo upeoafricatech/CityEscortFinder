@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 
 test.skip(process.env.PLAYWRIGHT_AGENCY_PREVIEW !== "1", "Requires the local Bang Spot illustration");
 test.use({ viewport: {width:390,height:844}, hasTouch:true, serviceWorkers:"block" });
@@ -9,7 +9,7 @@ test("slides through individual profiles and links to matching portraits", async
   const slider = page.getByRole("group", {name:"Bang Spot profiles"});
   await slider.scrollIntoViewIfNeeded();
   await expect(slider).toContainText("2 / 11", {timeout:12000});
-  await slider.getByLabel("Pause slideshow").click();
+  await expect(slider.getByLabel("Pause slideshow")).toHaveCount(0);
   await slider.getByLabel("Previous profile").click();
   await expect(slider).toContainText("1 / 11");
   await page.waitForTimeout(500);
@@ -66,7 +66,10 @@ test("reduced motion starts paused and wraps between first and last", async ({pa
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
   const slider = page.getByRole("group", {name:"Bang Spot profiles"});
-  await expect(slider.getByLabel("Play slideshow")).toBeVisible();
+  await slider.scrollIntoViewIfNeeded();
+  await expect(page.locator(".diamond-current")).toHaveText("Zuri");
+  await page.waitForTimeout(4500);
+  await expect(page.locator(".diamond-current")).toHaveText("Zuri");
   await slider.getByLabel("Previous profile").click();
   await expect(page.locator(".diamond-current")).toHaveText("Kito");
   await slider.getByLabel("Next profile").click();
@@ -82,12 +85,15 @@ test("Diamond agency card stays split on home and directory and opens the agency
     for (const width of [320,390,768,1366]) {
       await page.setViewportSize({width, height:850});
       await expect(card).toBeVisible();
+      await expect(card.locator(".diamond-call")).toHaveAttribute("href", /^tel:\+\d+$/);
       const photo = (await card.locator(".agency-slider").boundingBox())!;
       const info = (await card.locator(".diamond-info").boundingBox())!;
       expect(Math.abs(photo.x + photo.width - info.x)).toBeLessThan(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     }
-    await card.getByRole("button",{name:"Show Maya"}).click();
+    const pick = card.getByRole("button",{name:"Show Maya"});
+    if (await pick.isVisible()) await pick.click();
+    else await card.getByRole("button",{name:"Next profile"}).click();
     await expect(card.locator(".diamond-current")).toHaveText("Maya");
     await card.getByRole("link",{name:"View agency"}).click();
     await expect(page.locator(".diamond-hero h1")).toHaveText("Bang Spot");
@@ -134,6 +140,7 @@ test("seeded galleries decode two distinct additional photos and play each local
         return clip.currentSrc;
       }));
       await expect.poll(() => video.evaluate((clip: HTMLVideoElement) => clip.currentTime)).toBeGreaterThan(0);
+      await expectPortraitPlayer(video);
       await modal.getByLabel("Previous media").click();
       await expect(modal).toContainText("3 of 4");
       await modal.getByLabel("Close viewer").click();
@@ -175,4 +182,186 @@ test("thumbnail taps, swipes and keyboard navigation share the active slide", as
   await expect(page.locator(".viewer-strip [aria-pressed=true]")).toHaveAccessibleName("Photo 1");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("agency directory and homepage use two desktop columns and preserve breadcrumbs", async ({page}) => {
+  await page.setViewportSize({width:1280,height:800});
+  for (const path of ["/?tier=vip", "/agencies"]) {
+    await page.goto(path);
+    const grid = page.locator(".diamond-grid");
+    await expect(grid).toBeVisible();
+    expect(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(2);
+    await expect(page.getByRole("navigation",{name:"Listing tier"})).toHaveCount(0);
+  }
+  const crumbs = page.getByRole("navigation",{name:"Breadcrumb"});
+  await expect(crumbs.getByRole("link",{name:"Home"})).toHaveAttribute("href","/");
+  await page.setViewportSize({width:360,height:740});
+  expect(await page.locator(".diamond-grid").evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(1);
+  await page.getByRole("link",{name:"View agency"}).first().click();
+  await expect(crumbs.locator("[aria-current]")).toHaveText("Bang Spot");
+  await crumbs.getByRole("link",{name:"Agencies"}).click();
+  await expect(page).toHaveURL(/\/agencies$/);
+});
+
+
+test("local individual previews show all tiers with playable media and stay out of public data", async ({page}) => {
+  test.skip(process.env.PLAYWRIGHT_LOCAL_CARDS !== "1", "Requires the six local QA memberships");
+  test.setTimeout(150000);
+  const links = 'a.public-directory-card[href^="/preview/individuals/"]';
+  for (const width of [320,390,1366]) {
+    await page.setViewportSize({width,height:844});
+    await page.goto("/");
+    const cards = page.locator(links);
+    await expect(cards).toHaveCount(6);
+    if (width < 840) {
+      await expect(page.getByRole("heading", {name:"Browse Escorts & Call Girls"})).toBeVisible();
+      await expect(page.getByText("Filter by town or search for a name.", {exact:true})).toBeVisible();
+      const covers = page.locator(".city-shortcuts img");
+      for (const [index, town] of ["Nairobi", "Mombasa", "Kisumu"].entries()) {
+        const portraits = await page.locator("a.public-directory-card").filter({hasText:town})
+          .locator("img").evaluateAll(images => images.map(img => img.getAttribute("src")));
+        expect(portraits).toContain(await covers.nth(index).getAttribute("src"));
+      }
+    }
+    await expect(cards.locator(".card-new")).toHaveCount(3);
+    await expect(cards.locator(".public-directory-card-play")).toHaveCount(6);
+    await expect(cards.locator('[data-tier-icon="vvip"].lucide-award')).toHaveCount(2);
+    const poster = cards.first().locator(".public-directory-card-media");
+    const play = poster.locator(".public-directory-card-play");
+    const frame = (await poster.boundingBox())!;
+    const icon = (await play.boundingBox())!;
+    expect(icon.width).toBeGreaterThan(frame.width * .38);
+    expect(Math.abs(icon.x + icon.width / 2 - frame.x - frame.width / 2)).toBeLessThan(1);
+    expect(Math.abs(icon.y + icon.height / 2 - frame.y - frame.height / 2)).toBeLessThan(1);
+    expect(await cards.evaluateAll(rows => rows.map(row=>row.getAttribute("data-tier"))))
+      .toEqual(["vvip","vvip","vip","vip","regular","regular"]);
+    expect(await cards.evaluateAll(rows => rows.every(el => el.scrollWidth <= el.clientWidth))).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+    for (const image of await cards.locator("img").all()) {
+      await image.scrollIntoViewIfNeeded();
+      await image.evaluate((img:HTMLImageElement)=>img.decode());
+    }
+  }
+  const searchName = await page.locator(links).first().locator("h3 span").first().innerText();
+  const paths = await page.locator(links).evaluateAll(rows => rows.map(row => row.getAttribute("href")!));
+  const live = await (await page.request.get("/api/v1/profiles/featured/?tier=all")).json();
+  expect(live.results.some((row:{id:string}) => row.id.startsWith("sample-"))).toBe(false);
+  for (const width of [390,1366]) {
+    await page.setViewportSize({width,height:844});
+    for (const href of paths) {
+      await page.goto(href);
+      const id = href.split("/").pop();
+      await expect(page.locator("a[href^='tel:'],a[href*='wa.me']")).toHaveCount(0);
+      expect(await page.locator(".photo-open img").evaluate((img:HTMLImageElement)=>img.src)).toBe(new URL("/preview-media/"+id+".webp", page.url()).href);
+      await page.locator(".photo-open").click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+      const video = page.locator(".public-clip video");
+      expect(await video.evaluate((v:HTMLVideoElement)=>v.src)).toBe(new URL("/preview-media/"+id+".mp4",page.url()).href);
+      await page.locator(".public-clip button").click();
+      await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeGreaterThan(0);
+    }
+  }
+  for (const tier of ["vvip","vip"]) {
+    await page.goto("/escorts?tier="+tier);
+    await expect(page.locator(links)).toHaveCount(2);
+  }
+  await page.goto("/escorts?q=" + encodeURIComponent(searchName));
+  await expect(page.locator(links)).toHaveCount(1);
+});
+
+
+test.describe("desktop video indicator", () => {
+  test.use({ hasTouch: false, viewport: {width: 1366, height: 900} });
+  test("video indicator gives way to View on hover", async ({page}) => {
+    test.skip(process.env.PLAYWRIGHT_LOCAL_CARDS !== "1", "Requires local QA memberships");
+    await page.goto("/");
+    const play = page.locator(".public-directory-card-play").first();
+    await expect(play).toHaveCSS("opacity", "1");
+    await play.locator("..").hover();
+    await expect(play).toHaveCSS("opacity", "0");
+    await expect(play.locator("..").locator(".card-view")).toHaveCSS("opacity", "1");
+  });
+});
+
+
+async function expectPortraitPlayer(video: Locator) {
+  await expect(video).toHaveCSS("object-fit", "contain");
+  await expect.poll(() => video.evaluate(el => {
+    const { width, height } = el.getBoundingClientRect();
+    return width / height;
+  })).toBeCloseTo(2 / 3, 2);
+}
+
+test("landscape footage stays contained in portrait profile and agency players", async ({page}) => {
+  test.skip(process.env.PLAYWRIGHT_LOCAL_CARDS !== "1" || process.env.PLAYWRIGHT_AGENCY_MEDIA !== "1",
+    "Requires local QA media");
+  for (const agency of [false, true]) {
+    await page.goto(agency ? "/agencies/1#preview-maya" : "/");
+    if (!agency) await page.locator('a[href^="/preview/individuals/"]').first().click();
+    if (agency) await page.getByRole("dialog").getByLabel("Video 1", {exact:true}).tap();
+    const video = page.locator(agency ? ".viewer-canvas video" : ".public-clip video");
+    await video.scrollIntoViewIfNeeded();
+    await video.evaluate(async (player: HTMLVideoElement) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 360;
+      const ctx = canvas.getContext("2d")!;
+      player.muted = true;
+      player.srcObject = canvas.captureStream(10);
+      ctx.fillStyle = "#74328b";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      await player.play();
+    });
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.videoWidth / v.videoHeight)).toBeCloseTo(16/9);
+    for (const [width, height] of [[390,844],[844,390],[1366,768]]) {
+      await page.setViewportSize({width,height});
+      await expectPortraitPlayer(video);
+      const box = (await video.boundingBox())!;
+      expect(box.height).toBeLessThanOrEqual(height);
+      expect(box.width).toBeLessThanOrEqual(width);
+    }
+    const stage = page.locator(".player-stage");
+    await stage.getByLabel("Enter fullscreen").click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className)).toBe("player-stage");
+    await expectPortraitPlayer(video);
+    await stage.getByLabel("Exit fullscreen").click();
+    await expect(stage).toHaveAttribute("data-expanded", "false");
+    await video.evaluate((player: HTMLVideoElement) => {
+      (player.srcObject as MediaStream).getTracks().forEach(track => track.stop());
+    });
+  }
+});
+
+
+test("viewport fullscreen preserves timing, controls and gallery on rotation", async ({page}) => {
+  test.skip(process.env.PLAYWRIGHT_LOCAL_CARDS !== "1" || process.env.PLAYWRIGHT_AGENCY_MEDIA !== "1");
+  test.setTimeout(60000);
+  await page.addInitScript(() => Object.defineProperty(document, "fullscreenEnabled", {value:false}));
+  for (const agency of [false,true]) {
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(agency ? "/agencies/1#preview-maya" : "/");
+    if (!agency) await page.locator('a[href^="/preview/individuals/"]').first().click();
+    if (agency) await page.getByRole("dialog").getByLabel("Video 1", {exact:true}).tap();
+    const stage = page.locator(".player-stage");
+    const video = stage.locator("video");
+    await stage.locator(".clip-start").click();
+    await stage.getByLabel("Pause video").click();
+    await video.evaluate((v: HTMLVideoElement) => { v.currentTime = 2; });
+    await stage.getByLabel("Enter fullscreen").click();
+    for (const [width,height] of [[390,844],[844,390],[1366,768]]) {
+      await page.setViewportSize({width,height});
+      await expectPortraitPlayer(video);
+      await expect.poll(() => stage.boundingBox()).toEqual({x:0,y:0,width,height});
+      await expect(stage.getByLabel("Exit fullscreen")).toBeInViewport();
+    }
+    await stage.getByRole("button", {name:"Mute",exact:true}).click();
+    await expect(stage.getByLabel("Unmute")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(stage).toHaveAttribute("data-expanded","false");
+    await expect(video).toBeVisible();
+    expect(await video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2);
+    await stage.getByLabel("Play video").click();
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(2);
+  }
 });

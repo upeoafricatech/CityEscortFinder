@@ -180,8 +180,11 @@ urlpatterns = [
 ]
 if settings.DEBUG:
     from apps.locations.local_preview import local_agency, preview_file
+    from apps.profiles.local_cards import local_cards
 
     urlpatterns += [
+        path("internal/local-cards/", local_cards),
+        path("internal/local-cards/<slug:key>.<str:ext>", local_cards),
         path("internal/local-agency/", local_agency),
         path("api/v1/local-agency-media/<uuid:pk>/", preview_file),
         path("", include("config.owner_urls")),

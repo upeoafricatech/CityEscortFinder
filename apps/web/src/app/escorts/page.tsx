@@ -1,3 +1,4 @@
+import { previewPage } from "@/lib/individual-preview";
 import type { Metadata } from "next";
 import { DirectoryRetry } from "@/components/directory-retry";
 import Link from "next/link";
@@ -33,7 +34,8 @@ export default async function Discover({ searchParams }: {
     invalidAgeRange ? Promise.resolve({ profiles: null, unavailable: false }) : publicRead<ProfilePage>(`profiles/?${directoryParams(filters)}`).then((profiles) => ({ profiles, unavailable: false }))
       .catch(() => ({ profiles: null, unavailable: true })),
   ]);
-  const { profiles, unavailable } = result;
+  const { unavailable } = result;
+  const profiles = filters.page === 1 ? await previewPage(result.profiles, locations, filters) : result.profiles;
   const city = filters.city || locations?.areas.find(area => area.id === filters.area)?.city;
   const country = filters.country || locations?.cities.find(item => item.id === city)?.country
     || locations?.regions.find(region => String(region.id) === filters.region)?.country;

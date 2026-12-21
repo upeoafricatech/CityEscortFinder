@@ -4,6 +4,7 @@ import Image from "next/image";
 import { ArrowRight, ChevronLeft, ChevronRight, Images, MessageCircle, Play, Video, Phone, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AgencyImage, AgencyRosterPage } from "@/lib/api";
+import { PortraitVideo } from "./public-clip";
 import { Frame } from "./agency-gallery";
 
 export type Selection = {
@@ -113,7 +114,7 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
         : <p>No public listings yet.</p>}
     </section>
     <dialog ref={dialog} className="agency-viewer" aria-labelledby="selected-name"
-      onCancel={event => { event.preventDefault(); close(); }}
+      onCancel={event => { event.preventDefault(); if (!event.currentTarget.querySelector(".player-stage[data-expanded=true]")) close(); }}
       onKeyDown={event => {
         if (event.target instanceof HTMLVideoElement) return;
         if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -132,8 +133,7 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
         </header>
         <div className="viewer-canvas" onTouchStart={e => {
           const t = e.touches[0];
-          const controls = e.target instanceof HTMLVideoElement &&
-            t.clientY >= e.target.getBoundingClientRect().bottom - 72;
+          const controls = e.target instanceof Element && e.target.closest(".clip-controls, .player-stage[data-expanded=true]");
           touch.current = !controls && e.touches.length === 1 ? {x:t.clientX, y:t.clientY} : null;
         }} onTouchCancel={() => { touch.current = null; }} onTouchEnd={e => {
           if (!touch.current) return;
@@ -143,7 +143,7 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
           touch.current = null;
         }}>
           <div className="viewer-slide" key={person.key + ":" + media}>
-            {video ? <video src={video} controls playsInline preload="metadata" aria-label={person.name + " video " + (media - photos + 1)} /> :
+            {video ? <PortraitVideo agency src={video} title={person.name + " video " + (media - photos + 1)} /> :
               <Photo person={person} index={media} />}
           </div>
           {total > 1 && <>

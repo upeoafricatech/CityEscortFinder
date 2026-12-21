@@ -1,9 +1,9 @@
-import { Crown, Gem, UsersRound } from "lucide-react";
+import { Crown, Award, UsersRound } from "lucide-react";
 import type { DirectoryTier } from "@/lib/api";
 
 export const tierOptions = {
   vip: { label: "VIP", icon: Crown },
-  vvip: { label: "VVIP", icon: Gem },
+  vvip: { label: "VVIP", icon: Award },
 } satisfies Record<DirectoryTier, { label: string; icon: typeof Crown }>;
 
 export function TierBadge({ tier }: { tier: DirectoryTier }) {

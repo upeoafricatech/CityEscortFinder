@@ -1,5 +1,57 @@
 # Implementation status
 
+## Pre-push verification
+
+An isolated PostgreSQL onboarding run exposed a 64-character audit key limit when saving a listing service. Migration activity.0003 widens the limit to 128. The isolated database stored complete 73-character keys and the checkout journey passed. SQLite does not enforce varchar lengths and keeps its existing audit triggers.
+
+Verified 122 backend tests and 82 Chromium cases across the isolated stack and local previews, including targeted reruns. The initial isolated run had five failures. The reruns covered the audit fix, a private contact assertion, navigation timing and transient catalog loading. Also checked Django system and schema validation, migration consistency, Ruff, web lint, TypeScript and Docker builds. The tests used local data and simulated external providers. Physical devices and live provider transactions were outside this check.
+
+## Listing entry
+
+Guests at /onboarding see the shared account form with Create account selected and Sign in alongside it. Email or Google success refreshes the session and opens the listing wizard in place. Signed-in users skip the form. Standalone account routes keep their previous destinations.
+
+Seven Chromium tests passed with simulated authentication responses, including both email modes, Google sign-in, signup consent, remembered method and signed-in onboarding. Checked the local mobile List profile link at 375px. The web image build, targeted lint, type checking and migration consistency passed. No live credentials were used or accounts created.
+
+## Portrait video playback
+
+Individual profile clips, the Videos grid and agency gallery videos use a 2:3 inline frame with contained playback. The original media stays unchanged. Four Chromium tests passed against the rebuilt Docker web app, including six individual profiles, eleven agency galleries, swipe and keyboard controls, and a 16:9 test stream in both viewers at 390×844, 844×390 and 1366×768. Type checking, targeted lint and migration consistency passed. The shared player now requests fullscreen on the surrounding stage and uses a viewport overlay when element fullscreen is unavailable. The same video stays mounted in its 2:3 frame, independent of screen rotation. Five Chromium checks passed including landscape playback in browser fullscreen and simulated fallback rotation, Escape, mute, timing and resume for both viewers. One fallback run needed a rerun after a local API socket closed during page load. Docker build, targeted lint, type checking and migration consistency passed. Physical iOS and Android validation remains open.
+
+## Mobile tabs and card indicators
+
+Guest navigation now includes a centered List profile action. Signed-in mobile visitors see four destinations and initials from the private session. VVIP uses the award ribbon across directory and membership surfaces. Approved video cards show a centered outline play icon that yields to View on desktop hover. The mobile browse heading and subtitle are centered.
+
+The local Docker web build, targeted ESLint, TypeScript, Django checks, migration consistency, four account tests and five Chromium tests passed. The browser test simulated the session transition and the Django tests checked session responses independently. Visually inspected a 375px viewport. Physical device testing remains open.
+
+## Local tier comparison
+
+The six fictional local accounts now use PostgreSQL profiles, selected plans, active 30-day subscriptions, and reviewed photo and video records. No receipts, payment records or usable passwords were created. Verification and media decisions were simulated with Django admin actions under an inactive QA identity. These records count toward local admin totals. Open Escorts, choose a sample and submit a test name edit to exercise the existing review queue. Changes to a sample remain local.
+
+The web preview requires a loopback host and LOCAL_INDIVIDUAL_PREVIEW=cards on both web and development API services. The internal endpoint derives cards, city images and media access from current membership and approval. Ordinary publication queries exclude sample rows. The local web preview merges samples only into single-page home and directory results. Contact actions remain disabled. The original source images, clips and manifest remain outside Git.
+
+Verified Django checks, migration consistency, 120 backend tests, lint, type checking and the production web build. Both Chromium tests passed on rerun after transient catalog timeouts. Coverage includes 320, 390 and 1366 pixel layouts, the mobile heading and city covers, tier filters, name search, all six photo dialogs and video playback, and real card navigation. Local PostgreSQL checks covered all six admin records and countdowns, plus rollback-only checks of staged edits, approval, pausing, rejected video and expired membership. Physical devices remain untested.
+
+## Profile card tiers and staff review alerts
+
+The directory uses one link per card. The displayed number opens the profile, where the available contact actions live. CSS discourages accidental text selection but does not protect publicly displayed phone numbers from extraction. A seven-day NEW marker uses profile creation time. The Video indicator follows the approved video flag. VIP uses berry and VVIP uses plum and gold. Regular retains the neutral surface.
+
+The staff bell and overview track pending approved-listing edits and profiles returned from pending review to draft. Open consoles refresh every ten seconds and on visibility changes or opening the bell. The queues show one current row per listing. Resubmission or a review decision clears the corresponding item. Admin push uses separate opt-in subscriptions under /admin/, with generic lock-screen text. Dispatch checks the current version and staff eligibility. Deployment requires an active worker, Web Push VAPID private key and mailto contact. No credentials were created.
+
+Verified 120 backend tests, Ruff, web build, lint, type checking, migration consistency, Chromium phone-to-detail navigation and desktop hover. Checked the local manifest, worker and anonymous access restriction. Simulated bell updates, stale events, opt-in and dispatch. The local stack lacks WEB_PUSH_PRIVATE_KEY and WEB_PUSH_CONTACT. Physical-device installation and real push delivery remain unverified.
+
+## Approved listing edits and agency calls
+
+Approved profile edits are stored on the profile as a private proposal. The member sees proposed details and review status. Public reads continue to use approved fields and the normal eligibility rules. Staff can filter Escorts by Listing edits, then approve or decline on the detail page. Each decision checks the version. Pausing, withdrawing publication consent and disabling sharing take effect immediately. Membership dates are unchanged. Existing drafts are never bulk-approved.
+
+Agency cards show the agency call number only when calls are enabled. The visible playback toggle was removed. Manual navigation and reduced motion stop rotation.
+
+Verified 118 backend tests, four targeted Chromium carousel and responsive tests, Ruff, web lint and type checking, production web build, Django system checks and migration consistency. Applied profiles migration 0023 on local PostgreSQL. Checked individual listing visibility, matching city photo and call target at 320, 390, 1024 and 1366 CSS pixels. No calls were placed. Physical-device testing remains outstanding.
+
+## Homepage ranking and city covers
+
+The homepage always requests all publication-eligible tiers. Agencies lead the first page in a two-column desktop grid, followed by VVIP, VIP and Regular listings. Shuffle stays within tiers. The agency directory and detail pages include breadcrumbs. The location catalog accepts `?covers=1` for approved main photo IDs ranked within each city. The existing city artwork remains the fallback.
+
+Verified two targeted Django tests for eligibility, ordering, pagination and city fallback, four Chromium tests for responsive navigation and layout, Docker builds, lint, type checks, Ruff and Django migration consistency. Local individual listings were all drafts during testing. The populated ranking and photo fallback were verified in isolated backend fixtures. A live populated mobile view and physical devices remain unverified.
+
 ## Agency roster gallery navigation
 
 Roster cards show separate photo and video counts from the same media list used by the viewer. The scrollable thumbnail strip follows touch, arrow and keyboard navigation. Video controls keep their seek gestures and keyboard focus. Selecting another item unmounts the player. Reduced motion disables transitions. Local preview media stays in local storage volumes and requires the development preview configuration.

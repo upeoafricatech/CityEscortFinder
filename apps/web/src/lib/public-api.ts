@@ -49,7 +49,7 @@ export async function readPricingPreview<T>(): Promise<T | null> {
   return readApi<T>("/internal/pricing-preview/");
 }
 
-async function readApi<T>(path: string): Promise<T | null> {
+export async function readApi<T>(path: string): Promise<T | null> {
   const origin = process.env.API_INTERNAL_URL || "http://127.0.0.1:8000";
   const response = await fetch(`${origin}${path}`, {
     cache: "no-store",

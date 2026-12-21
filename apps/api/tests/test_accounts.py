@@ -106,3 +106,18 @@ def test_suspended_account_is_signed_out_and_cannot_log_in():
         write(client, "login", {"email": user.email, "password": PASSWORD}).status_code
         == 400
     )
+
+
+@pytest.mark.django_db
+def test_private_session_initials():
+    from apps.profiles.models import Profile
+
+    member = get_user_model().objects.create_user("test@example.invalid")
+    client = APIClient()
+    client.force_login(member)
+    url = "/api/v1/auth/session/"
+    assert client.get(url).json()["account"]["initials"] == "T"
+    Profile.objects.create(owner=member, display_name="Demo Sample")
+    assert client.get(url).json()["account"]["initials"] == "DS"
+    client.logout()
+    assert client.get(url).json()["account"] is None

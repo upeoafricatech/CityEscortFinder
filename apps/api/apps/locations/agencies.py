@@ -39,7 +39,7 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
         return [{"id": item.pk, "illustrated": item.illustrated} for item in agency.visible_gallery]
 
     def get_contact(self, agency) -> dict | None:
-        if self.context.get("preview") or not (agency.show_calls or agency.show_whatsapp):
+        if not (agency.show_calls or agency.show_whatsapp) or (self.context.get("preview") and not agency.show_calls):
             return None
         phone = agency_phone(agency)
         return {"phone": phone, "calls": agency.show_calls, "whatsapp": agency.show_whatsapp} if phone else None

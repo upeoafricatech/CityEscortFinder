@@ -9,6 +9,7 @@ from django.urls import include, path, reverse
 
 from apps.activity.models import ActivityEvent
 from apps.locations.models import Country
+from apps.profiles.models import ListingService, Profile
 from config.staff_access import STAFF_SESSION
 from config.urls import urlpatterns
 
@@ -93,3 +94,21 @@ def test_activity_console_search_boundaries_correlation_and_pagination(settings)
     assert len(first.context["events"]) == 50 and len(second.context["events"]) == 2
     assert {r.pk for r in first.context["events"]}.isdisjoint(r.pk for r in second.context["events"])
     assert client.get(log + second.context["newer"]).context["events"] == first.context["events"]
+
+
+@pytest.mark.django_db
+def test_profile_service_event_keeps_both_identifiers():
+    user = get_user_model().objects.create_user("audit-service@example.invalid")
+    profile = Profile.objects.create(owner=user)
+    service = ListingService.objects.create(name="Audit fixture", active=True)
+    profile.services.add(service)
+    profile.services.remove(service)
+
+    key = f"{profile.pk}:{service.pk}"
+    assert len(key) <= ActivityEvent._meta.get_field("record_key").max_length
+    if not connection.features.has_native_uuid_field:
+        key = key.replace("-", "")
+    events = ActivityEvent.objects.filter(resource="profiles.profile_services", record_key=key)
+    assert list(events.order_by("id").values_list("action", "record_key")) == [
+        ("create", key), ("delete", key),
+    ]

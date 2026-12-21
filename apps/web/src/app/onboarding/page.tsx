@@ -4,6 +4,7 @@ import type { LocationCatalog } from "@/lib/api";
 import { readMembershipCatalog } from "@/lib/membership-catalog";
 import { readMembershipSelection } from "@/lib/membership";
 import { publicRead, readSiteBrand } from "@/lib/public-api";
+import "../auth/[mode]/auth.css";
 import "./onboarding.css";
 
 export const metadata: Metadata = { title: "Set up your listing", robots: { index: false, follow: false } };

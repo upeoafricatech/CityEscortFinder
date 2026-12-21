@@ -27,6 +27,9 @@ export default async function Agencies({ searchParams }: {
   const list = await publicRead<AgencyPage>(`massage-agencies/?cards=1&${params(current)}`).catch(() => undefined);
 
   return <section className="wrap directory-page collection-page">
+    <nav className="agency-crumbs" aria-label="Breadcrumb">
+      <Link href="/">Home</Link><span aria-hidden>›</span><span aria-current="page">Agencies</span>
+    </nav>
     <header className="page-heading">
       <p className="eyebrow"><Building2 size={17} aria-hidden /> Business directory</p>
       <h1>Agencies</h1>

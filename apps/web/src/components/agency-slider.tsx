@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, Gem, MapPin, Pause, Play, Users } from "lucide-react";
+import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, Gem, MapPin, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CallIcon } from "./call-icon";
 import type { AgencyImage } from "@/lib/api";
 import { Frame } from "./agency-gallery";
 
@@ -16,9 +17,9 @@ function Portrait({ slide }: { slide: Slide }) {
     <Image src={slide.src} alt="" fill unoptimized />;
 }
 
-export function AgencySlider({ slides, label, href, cover, location, total, preview }: {
+export function AgencySlider({ slides, label, href, cover, location, total, preview, phone }: {
   slides: Slide[]; label: string; href: string; cover?: AgencyImage | null;
-  location: string; total: number; preview: boolean;
+  location: string; total: number; preview: boolean; phone?: string;
 }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -85,8 +86,6 @@ export function AgencySlider({ slides, label, href, cover, location, total, prev
       </Link>)}
     </div>
     {count > 1 && <>
-      <button className="reel-toggle" aria-label={paused ? "Play slideshow" : "Pause slideshow"}
-        onClick={() => setPaused(!paused)}>{paused ? <Play size={16}/> : <Pause size={16}/>}</button>
       <button className="reel-prev" aria-label="Previous profile" onClick={() => step(-1)}><ChevronLeft /></button>
       <button className="reel-next" aria-label="Next profile" onClick={() => step(1)}><ChevronRight /></button>
       <span className="sr-only" aria-live={paused ? "polite" : "off"}>{current + 1} / {count}</span>
@@ -109,6 +108,9 @@ export function AgencySlider({ slides, label, href, cover, location, total, prev
         {slides.map((slide,i) => <button key={slide.href} aria-label={"Show " + slide.name}
           aria-pressed={current === i} onClick={() => step(i - current)}><Portrait slide={slide}/></button>)}
       </div>}
+      {phone && <a className="public-directory-card-call diamond-call" href={`tel:${phone}`}>
+        <CallIcon size={16} />{phone}
+      </a>}
       <Link className="diamond-action" href={href}>View agency <ArrowUpRight size={16} aria-hidden /></Link>
     </div>
   </div>;

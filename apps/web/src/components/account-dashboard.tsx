@@ -537,6 +537,8 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
             <div><dt>{agency ? "Agency listing" : "Listing review"}</dt><dd>{agency ? agencyListing ? agencyStatus[agencyListing.status] : "Draft" : draft ? reviewLabels[draft.moderation_status] : "Draft"}</dd></div>
             <div><dt>Membership</dt><dd>{membershipStatus}</dd></div>
           </dl>}
+          {!agency && draft?.edit_status === "pending" && <p role="status">Edits awaiting review. Your approved details remain in use.</p>}
+          {!agency && draft?.edit_status === "rejected" && <p role="status">Edits declined. Your approved details are unchanged. Edit and save to try again.</p>}
           {!agency && draft?.moderation_status === "draft" && (
             <>
               {!canSubmit && <p>{unsavedChanges

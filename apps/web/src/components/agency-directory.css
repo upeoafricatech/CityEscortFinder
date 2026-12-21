@@ -120,7 +120,8 @@
 .agency-slider button { position:absolute; display:grid; place-items:center; width:44px; height:44px; border:0; background:#18081e73; border-radius:50%; color:white; cursor:pointer; }
 .agency-slider button:active { background:#1e0021; transform:scale(.94); }
 .agency-slider :focus-visible { outline:3px solid #f5b82e; outline-offset:-3px; }
-.reel-toggle { right:0; top:.65rem; }
+.diamond-info .diamond-call { color:var(--ice); align-self:stretch; border-color:#ffffff36; font-size:clamp(.68rem,3.55cqw,.92rem); }
+.diamond-call svg { flex:none; }
 .reel-next,.reel-prev { top:calc(50% - 22px); }
 .reel-next { right:.35rem; }
 .reel-prev { left:.35rem; }
@@ -134,7 +135,14 @@
   --ice:#89e2db;
   --diamond-panel: radial-gradient(ellipse at 100% 0%,#256169 0%,transparent 57%),linear-gradient(135deg,#260b39,#160e27 70%);
 }
-.diamond-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr)); gap:1rem; }
+.diamond-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; }
+@media(min-width: 62rem) {
+  .diamond-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.agency-crumbs { display:flex; align-items:center; flex-wrap:wrap; gap:0 .45rem; color:var(--muted); font-size:.875rem; min-width:0; }
+.agency-crumbs a { display:inline-flex; align-items:center; min-height:44px; color:var(--accent); font-weight:650; }
+.agency-crumbs a:active { opacity:.7; }
+.agency-crumbs [aria-current] { overflow-wrap:anywhere; }
 .featured-agency { container-type:inline-size; min-width:0; }
 .diamond-card, .agency-page .diamond-hero {
   background:var(--diamond-panel); color:white; border:1px solid #5bc8c0;
@@ -251,10 +259,19 @@ dialog.agency-viewer { position:fixed; inset:0; width:100%; height:100dvh; max-w
 .viewer-canvas { min-height:0; position:relative; display:grid; place-items:center; container-type:size; touch-action:pan-y pinch-zoom; }
 .viewer-canvas .gallery-frame { width:100cqmin; border-radius:10px; }
 .viewer-slide { position:absolute; inset:0; display:grid; place-items:center; }
-.viewer-slide > img,.viewer-canvas video { width:100%; height:100%; object-fit:contain; }
-.viewer-canvas video { position:absolute; inset:0; }
-.viewer-canvas button { position:absolute; top:calc(50% - 22px); left:0; background:#100919ad; }
-.viewer-canvas button:last-child { left:auto; right:0; }
+.viewer-slide > img { width:100%; height:100%; object-fit:contain; }
+.viewer-canvas .public-clip {
+  position:absolute;
+  inset:0;
+  margin:auto;
+  width:min(100cqw, calc(100cqh * 2 / 3));
+  height:min(150cqw, 100cqh);
+  object-fit:contain;
+  background:#1d1028;
+  border-radius:10px;
+}
+.viewer-canvas > button { position:absolute; top:calc(50% - 22px); left:0; background:#100919ad; }
+.viewer-canvas > button:last-child { left:auto; right:0; }
 .viewer-strip {
   display:flex; position:relative; justify-self:center; max-width:100%; gap:8px;
   padding:4px; overflow-x:auto; overscroll-behavior-x:contain;
@@ -280,7 +297,7 @@ dialog.agency-viewer { position:fixed; inset:0; width:100%; height:100dvh; max-w
 @media(max-height:480px) and (orientation:landscape) {
   dialog.agency-viewer[open] { gap:4px; padding: max(4px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
   .agency-viewer .viewer-strip button { width:44px; }
-  .viewer-canvas:has(video) button { top:0; }
+  .viewer-canvas:has(video) > button { top:0; }
 }
 .agency-viewer .agency-contact-only { justify-content:center; }
 .agency-viewer a[href^="tel"] { background:#ffffff20; border:1px solid #ffffff55; }
@@ -288,3 +305,7 @@ dialog.agency-viewer { position:fixed; inset:0; width:100%; height:100dvh; max-w
 @media(min-width:560px){.choice-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }}
 @media(min-width:960px){.choice-grid { grid-template-columns:repeat(6,minmax(0,1fr)); }}
 @media(max-width:480px){.agency-contact-only a { font-size:.8rem; padding:.5rem .65rem; flex:auto; }}
+
+/* Release the containing block for viewport fullscreen on mobile Safari. */
+.viewer-canvas:has(.player-stage[data-expanded=true]) { container-type:normal; }
+.viewer-slide:has(.player-stage[data-expanded=true]) { animation:none; }

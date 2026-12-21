@@ -1,18 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { AccountEntry } from "@/components/account-entry";
 import { notFound } from "next/navigation";
-import { DesktopAccountMap } from "@/components/desktop-account-map";
 import { AuthForm, type AuthMode } from "@/components/auth-form";
-import { MembershipTotal } from "@/components/membership-total";
-import { membershipHref, readMembershipSelection } from "@/lib/membership";
+import { readMembershipSelection } from "@/lib/membership";
 import { readMembershipQuote } from "@/lib/membership-catalog";
 import { readSiteBrand } from "@/lib/public-api";
 import "./auth.css";
 
-const modes: Record<AuthMode, { title: string; description: string }> = {
-  register: { title: "Create your account", description: "Start with a private draft and decide later whether to publish." },
-  login: { title: "Sign in", description: "Manage your profile and privacy settings." },
+const modes: Record<Exclude<AuthMode, "login" | "register">, { title: string; description: string }> = {
   "forgot-password": { title: "Forgot your password?", description: "Request a secure reset link by email." },
   "reset-password": { title: "Choose a new password", description: "Use a strong password unique to this account." },
   verify: { title: "Confirm your email", description: "Confirm the email address used for your account." },
@@ -32,7 +27,7 @@ export default async function AuthPage({ params, searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { mode } = await params;
-  if (!Object.hasOwn(modes, mode)) notFound();
+  if (mode !== "login" && mode !== "register" && !Object.hasOwn(modes, mode)) notFound();
   const kind = mode as AuthMode;
   const query = await searchParams;
   const selection = kind === "login" || kind === "register" ? readMembershipSelection(query) : null;
@@ -43,25 +38,8 @@ export default async function AuthPage({ params, searchParams }: {
       readSiteBrand(),
       selection ? readMembershipQuote(selection) : null,
     ]);
-    const membership = quote ? selection : null;
-    const href = (path: "/auth/login" | "/auth/register") => membership ? membershipHref(path, membership) : path;
-    return (
-      <section className="account-entry" data-mode={kind}>
-        <div className="account-entry-main">
-          <div className="account-entry-content">
-            <nav className="account-entry-tabs" aria-label="Account access">
-              <Link href={href("/auth/login")} aria-current={kind === "login" ? "page" : undefined}>Sign in</Link>
-              <Link href={href("/auth/register")} aria-current={kind === "register" ? "page" : undefined}>Create an account</Link>
-            </nav>
-            <header className="page-heading"><h1>{modes[kind].title}</h1><p>{modes[kind].description}</p></header>
-            {quote && <MembershipTotal quote={quote} />}
-            <AuthForm key={kind} mode={kind} membership={membership} googleError={googleError} />
-            <Link className="access-back" href="/"><ArrowLeft size={16} aria-hidden />Back to directory</Link>
-          </div>
-        </div>
-        <DesktopAccountMap brandName={brand.name} />
-      </section>
-    );
+    return <AccountEntry key={kind} initialMode={kind} brandName={brand.name} quote={quote}
+      membership={quote ? selection : null} googleError={googleError} />;
   }
   return (
     <section className="wrap page form-page auth-recovery">

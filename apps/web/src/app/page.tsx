@@ -1,5 +1,6 @@
+import { previewPage, sampleCovers } from "@/lib/individual-preview";
 import { randomInt } from "node:crypto";
-import { ArrowRight, Shuffle, MapPin, CirclePlus } from "lucide-react";
+import { ArrowRight, Shuffle, MapPin } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { DirectoryRetry } from "@/components/directory-retry";
@@ -8,8 +9,7 @@ import { Fragment } from "react";
 import { FeaturedAgencyCards } from "@/components/featured-agencies";
 import { ProfileCards } from "@/components/directory-results";
 import { LocationFilter } from "@/components/location-filter";
-import { tierOptions } from "@/components/tier-icons";
-import type { AgencyRosterPage, DirectoryTier, LocationCatalog, ProfilePage } from "@/lib/api";
+import type { AgencyRosterPage, LocationCatalog, ProfilePage } from "@/lib/api";
 import { defaultFilters, readDirectoryFilters, townLink } from "@/lib/directory";
 import { publicRead, readSiteBrand } from "@/lib/public-api";
 
@@ -32,10 +32,9 @@ const destinations = [
 const maxShuffleSeed = 2_147_483_647;
 const listingPageSize = 100;
 
-function listingLink(page: number, tier: DirectoryTier | "", shuffle: number) {
+function listingLink(page: number, shuffle: number) {
   const params = new URLSearchParams();
   if (page !== 1) params.set("page", String(page));
-  if (tier) params.set("tier", tier);
   if (shuffle) params.set("shuffle", String(shuffle));
   const query = params.toString();
   return `/${query ? `?${query}` : ""}#featured-listings`;
@@ -45,18 +44,19 @@ export default async function Home({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const { page, tier } = readDirectoryFilters(params);
+  const { page } = readDirectoryFilters(params);
   const seed = typeof params.shuffle === "string" && /^\d{1,10}$/.test(params.shuffle) ? Number(params.shuffle) : 0;
   const shuffle = seed <= maxShuffleSeed ? seed : 0;
   const nextShuffle = (shuffle + randomInt(1, maxShuffleSeed) - 1) % maxShuffleSeed + 1;
-  const query = new URLSearchParams({ page: String(page), tier: tier || "all" });
+  const query = new URLSearchParams({ page: String(page), tier: "all" });
   if (shuffle) query.set("shuffle", String(shuffle));
-  const [brand, catalog, listings, agencies] = await Promise.all([
+  const [brand, catalog, live, agencies] = await Promise.all([
     readSiteBrand(),
-    publicRead<LocationCatalog>("location-catalog/").catch(() => null),
+    publicRead<LocationCatalog>("location-catalog/?covers=1").catch(() => null),
     publicRead<ProfilePage>(`profiles/featured/?${query}`).catch(() => undefined),
-    page === 1 && !tier ? publicRead<AgencyRosterPage[]>("massage-agencies/featured/").catch(() => null) : null,
+    page === 1 ? publicRead<AgencyRosterPage[]>("massage-agencies/featured/").catch(() => null) : null,
   ]);
+  const listings = page === 1 && live ? await previewPage(live, catalog) : live;
   const shown = listings?.results.length ?? 0;
   const offset = (page - 1) * listingPageSize;
   const count = new Intl.NumberFormat("en-KE");
@@ -71,6 +71,7 @@ export default async function Home({ searchParams }: {
     return [{ country, cities }];
   });
 
+  const covers = await sampleCovers();
   const shortcuts = ["Nairobi", "Mombasa", "Kisumu"].flatMap(name =>
     catalog?.cities.find(city => city.name === name && city.country === "KE") ?? []);
   const kenyaOpen = catalog?.countries.some(country => country.code === "KE" && country.enabled);
@@ -98,7 +99,7 @@ export default async function Home({ searchParams }: {
       </section>
 
       <aside className="home-filters" aria-label="Location filters">
-        {catalog ? <LocationFilter catalog={catalog} filters={{ ...defaultFilters, tier }} sidebar /> :
+        {catalog ? <LocationFilter catalog={catalog} filters={defaultFilters} sidebar /> :
           <DirectoryRetry message={outage ? "We couldn’t load locations or listings." : "Location search is temporarily unavailable."} />}
       </aside>
 
@@ -108,8 +109,8 @@ export default async function Home({ searchParams }: {
         </div>
         {shortcuts.length > 0 && <>
           <div className="city-photos">
-            {shortcuts.map(city => <Link key={city.id} href={townLink(city) + (tier ? `&tier=${tier}` : "")} prefetch={false}>
-              <Image src={`/destinations/${city.name.toLowerCase()}.webp`} fill alt="" sizes="33vw" loading="eager" />
+            {shortcuts.map(city => <Link key={city.id} href={townLink(city)} prefetch={false}>
+              <Image unoptimized={covers.has(city.name) || !!city.cover_photo_id} src={covers.has(city.name) ? `/preview-media/${covers.get(city.name)}.webp` : city.cover_photo_id ? `/api/v1/photos/${city.cover_photo_id}/file/` : `/destinations/${city.name.toLowerCase()}.webp`} fill alt="" sizes="33vw" loading="eager" />
               <span><MapPin size={14} aria-hidden />{city.name}</span>
             </Link>)}
           </div>
@@ -119,41 +120,29 @@ export default async function Home({ searchParams }: {
 
       <section className="home-content" id="featured-listings" aria-label="Escort listings">
         <FeaturedAgencyCards agencies={agencies ?? []} />
+        {outage ? null : listings?.results.length ? <ProfileCards profiles={listings.results} /> :
+          listings === undefined ? <DirectoryRetry message="Listings are temporarily unavailable." /> :
+          listings === null ? <p>Page unavailable. <Link className="text-link" href={listingLink(1, shuffle)}>Back to the first page</Link></p> :
+          <div className="home-empty"><h3>No individual listings yet.</h3>
+            <p>Approved listings will appear here when available.</p></div>}
         {listings && <div className="home-listing-toolbar" data-single={listings.count < 2}>
-          <h2 className="mobile-heading">Directory</h2>
+          <h2 className="mobile-heading">Individual listings</h2>
           <p className="home-listing-count">
             {shown > 1 ? `${count.format(from)}–${count.format(through)}` : count.format(from)} of {count.format(listings.count)} {listings.count === 1 ? "listing" : "listings"}
           </p>
           <div className="home-listing-actions">
-            <Link className="home-shuffle" href={listingLink(1, tier, nextShuffle)} prefetch={false}>
+            <Link className="home-shuffle" href={listingLink(1, nextShuffle)} prefetch={false}>
               <Shuffle size={16} aria-hidden /> Shuffle
             </Link>
-            <nav className="home-tier-switch" aria-label="Listing tier">
-              <Link href={listingLink(1, "", shuffle)} aria-current={tier ? undefined : "true"}>All</Link>
-              {(["vvip", "vip"] as const).map((value) => {
-                const { label, icon: Icon } = tierOptions[value];
-                return (
-                  <Link key={value} href={listingLink(1, value, shuffle)} aria-current={tier === value ? "true" : undefined}>
-                    <Icon size={15} aria-hidden data-tier-icon={value} /> {label}
-                  </Link>
-                );
-              })}
-            </nav>
           </div>
         </div>}
-        {outage ? null : listings?.results.length ? <ProfileCards profiles={listings.results} /> :
-          listings === undefined ? <DirectoryRetry message="Listings are temporarily unavailable." /> :
-          listings === null ? <p>Page unavailable. <Link className="text-link" href={listingLink(1, tier, shuffle)}>Back to the first page</Link></p> :
-          <div className="home-empty"><h3>{tier ? `No ${tierOptions[tier].label} listings yet.` : "No public listings yet."}</h3>
-            <p>Approved listings will appear here when available.</p></div>}
         {(listings?.previous || listings?.next) && (
           <nav className="pagination" aria-label="Listing pages">
-            {listings.previous && <Link className="button button-secondary" href={listingLink(page - 1, tier, shuffle)}>Previous page</Link>}
+            {listings.previous && <Link className="button button-secondary" href={listingLink(page - 1, shuffle)}>Previous page</Link>}
             <span aria-current="page">Page {page}</span>
-            {listings.next && <Link className="button button-secondary" href={listingLink(page + 1, tier, shuffle)}>Next page</Link>}
+            {listings.next && <Link className="button button-secondary" href={listingLink(page + 1, shuffle)}>Next page</Link>}
           </nav>
         )}
-        <Link className="mobile-signup" href="/onboarding"><CirclePlus size={20} aria-hidden />List your profile<ArrowRight size={17} aria-hidden /></Link>
       </section>
     </div>
   );

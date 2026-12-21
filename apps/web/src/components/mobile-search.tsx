@@ -111,6 +111,10 @@ export function MobileSearch({ catalog, filters, children }: Props & { children:
   }, [mode]);
 
   return <div className="mobile-search">
+    <div className="browse-intro">
+      <h2>Browse Escorts &amp; Call Girls</h2>
+      <p>Filter by town or search for a name.</p>
+    </div>
     <div className="search-line">
       <button aria-haspopup="dialog" onClick={() => open("places")}><Search size={20} aria-hidden />City or neighbourhood</button>
       <button aria-haspopup="dialog" aria-label="More filters" onClick={() => open("filters")}><SlidersHorizontal size={21} aria-hidden /></button>

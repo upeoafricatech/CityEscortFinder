@@ -2341,3 +2341,34 @@ def test_local_bang_spot_replacements(owner_client, monkeypatch, settings):
             preview_file(request, second)
     row.refresh_from_db()
     assert not row.age_verified and not row.identity_verified and row.status == "review"
+
+
+@pytest.mark.django_db
+def test_console_review_alerts_are_private_and_opt_in(owner_client, monkeypatch):
+    from django.test import Client
+
+    from apps.announcements.models import ConsoleDevice
+    from apps.profiles.models import Profile
+    from config import review_alerts
+
+    client, staff = owner_client
+    profile = Profile.objects.create(owner=staff, display_name="Review fixture", moderation_status="approved",
+                                     listing_edit={"status": "pending", "version": "test", "changes": {"display_name": "Hidden"}})
+    assert Client().get("/admin/alerts/").status_code == 302
+    response = client.get("/admin/alerts/")
+    assert response.json()["count"] == 1 and "no-store" in response["Cache-Control"]
+    assert response.json()["items"][0]["url"] == reverse("admin:profiles_profile_change", args=[profile.pk])
+    assert b"Hidden" not in response.content
+    assert b"Review fixture" in client.get("/admin/").content
+    assert client.get("/admin/manifest.webmanifest").json()["scope"] == "/admin/"
+    assert b"showNotification" in client.get("/admin/sw.js").content
+    url = "/admin/alerts/device/"
+    data = {"endpoint": "https://web.push.apple.com/fixturetest", "enabled": True}
+    monkeypatch.setattr(review_alerts, "delivery_key", lambda: None)
+    assert client.post(url, data, content_type="application/json").status_code == 503
+    monkeypatch.setattr(review_alerts, "delivery_key", lambda: object())
+    assert client.post(url, data, content_type="application/json").status_code == 204
+    assert ConsoleDevice.objects.get().owner == staff
+    data["enabled"] = False
+    assert client.post(url, data, content_type="application/json").status_code == 204
+    assert not ConsoleDevice.objects.exists()

@@ -8,7 +8,7 @@ import { ChevronDown, Menu, Video, X } from "lucide-react";
 import { DirectoryIcon, tierOptions } from "@/components/tier-icons";
 
 const secondary = [
-  ["Locations", "/locations"], ["List your profile", "/onboarding"], ["Install app", "/install"],
+  ["Locations", "/locations"], ["Install app", "/install"],
   ["Guides", "/guides"], ["Safety", "/safety"], ["Privacy Policy", "/privacy"],
   ["Terms of Use", "/terms"], ["Disclaimer", "/disclaimer"],
 ];
