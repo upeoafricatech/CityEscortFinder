@@ -1322,8 +1322,12 @@ test("route audit checks shared centered titles and responsive widths", async ({
     for (const width of widths) {
       await page.setViewportSize({ width, height: 820 });
       const access = width < 840 && ["/auth/login", "/auth/register"].includes(route);
-      if (access && route === "/auth/login") {
-        await expect(title, route).toHaveCSS("font-size", "29.6px");
+      if (access) {
+        await expect(page.getByRole("heading", { level: 1, name: /sign in|create your account/i }), route).toHaveCount(1);
+        await expect(page.locator(".account-entry .page-heading"), route).toHaveCSS("clip-path", "inset(50%)");
+        const tabs = page.getByRole("navigation", { name: "Account access" });
+        await expect(tabs, route).toBeVisible();
+        await expect(tabs.locator('[aria-current="page"]'), route).toHaveAttribute("href", route);
       } else if (route === "/auth/register") {
         const size = await title.evaluate((heading) => getComputedStyle(heading).fontSize);
         expect(parseFloat(size), route).toBeLessThan(parseFloat(expected.get(width)!.size));
@@ -1331,7 +1335,12 @@ test("route audit checks shared centered titles and responsive widths", async ({
         await expect(title, route).toHaveCSS("font-size", expected.get(width)!.size);
       }
       await expect(title, route).toHaveCSS("font-family", expected.get(width)!.family);
-      await expect(title, route).toHaveCSS("text-align", access ? "left" : "center");
+      if (!access) {
+        await expect(title, route).toHaveCSS("text-align", "center");
+        if (route === "/auth/login" || route === "/auth/register") {
+          await expect(page.locator(".account-entry .page-heading"), route).toHaveCSS("clip-path", "none");
+        }
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(width);
     }
   }
