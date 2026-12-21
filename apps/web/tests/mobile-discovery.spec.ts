@@ -80,10 +80,33 @@ test("short viewport, dark mode, sheet actions and tab scroll restoration", asyn
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
+test("short mobile menu keeps tabs clear and closes on outside tap", async ({ page }) => {
+  await page.setViewportSize({width: 360, height: 520});
+  await page.goto("/pricing");
+  const nav = page.getByRole("navigation", {name: "Main navigation"});
+  const toggle = nav.getByRole("button", {name: "Menu"});
+  await toggle.tap();
+  const resources = nav.getByText("Safety & more", { exact: true });
+  await resources.tap();
+  await expect(nav.getByRole("link", {name: "Guides"})).toHaveAttribute("href", "/guides");
+  await expect(nav.getByRole("link", {name: "Our Blog"})).toHaveAttribute("href", "/blog");
+  const menu = await nav.locator(".nav-links").boundingBox();
+  const tabs = await page.getByRole("navigation", {name: "Main tabs"}).boundingBox();
+  expect(menu!.y + menu!.height).toBeLessThanOrEqual(tabs!.y);
+  await page.touchscreen.tap(5, 104);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.tap();
+  await expect(nav.getByRole("link", {name: "Guides"})).toHaveCount(0);
+  await nav.getByRole("link", {name: "Locations"}).tap();
+  await expect(page).toHaveURL("/locations");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
 test("device theme follows changes until a manual override", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.goto("/");
   await page.getByRole("button", { name: "Menu", exact: true }).tap();
+  await page.getByText("Safety & more", { exact: true }).tap();
   await page.getByRole("checkbox", { name: "Use device theme" }).check();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.emulateMedia({ colorScheme: "light" });

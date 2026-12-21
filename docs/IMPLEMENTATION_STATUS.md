@@ -1,5 +1,10 @@
 # Implementation status
 
+## Compact mobile menu · local only
+
+- On phones with bottom tabs, the header menu opens with Escorts, Locations, Pricing, Contact Us, Safety & more and Install app. The additional links, device theme and age notice live under Safety & more. The standalone display rule hides the install action. Desktop navigation and the guest and signed-in bottom tabs retain their destinations.
+- Five Chromium checks passed for mobile navigation, legal links, desktop links, short screens, dismissal and theme preferences. Inspected both themes at 390 px and checked widths from 320 to 1024 px. The local Docker web build, TypeScript, targeted ESLint and Django migration consistency check passed. Simulated the installed display rule in CSS. Physical PWA verification remains outstanding.
+
 ## Selected identity and agency discovery · local only
 
 - Videos uses the shared centered page title above the search field. The local production build and four Chromium checks passed for the responsive route audit, mobile search, feed playback and stalled connection recovery. Populated and empty results fit at 320, 390 and 1440 px without horizontal scrolling.

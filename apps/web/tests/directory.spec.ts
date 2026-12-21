@@ -31,7 +31,11 @@ test("mobile navigation works at 320px without overflow", async ({ page }) => {
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(top.getByRole("link")).toHaveText(["Locations", "Pricing", "Contact Us", "Install app"]);
+  await expect(top.locator("summary:visible")).toHaveCount(2);
+  await expect(top.locator(".nav-links")).toBeInViewport({ ratio: 1 });
   await menu.click();
+  await expect(top.getByRole("link", { name: "Videos" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
@@ -53,15 +57,13 @@ test("mobile navigation works at 320px without overflow", async ({ page }) => {
   await top.getByRole("link", { name: "VVIP", exact: true }).click();
   await expect(page.getByRole("heading", { name: "VVIP escorts" })).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
-  await menu.click();
-  await top.getByRole("link", { name: "Videos" }).click();
+  const tabs = page.getByRole("navigation", { name: "Main tabs" });
+  await tabs.getByRole("link", { name: "Videos" }).click();
   await expect(page.getByRole("heading", { name: "Escort videos" })).toBeVisible();
 
   await page.setViewportSize({ width: 736, height: 760 });
   await expect(top).toBeVisible();
-  await toggle.click();
-  await top.getByRole("link", { name: "Home" }).click();
+  await page.getByRole("banner").locator(".brand").click();
   await expect(page.getByRole("button", { name: "City or neighbourhood" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(736);
   await page.setViewportSize({ width: 1131, height: 760 });
@@ -731,6 +733,7 @@ test("mobile menu links to pricing and legal pages, desktop retains footer links
     ["Disclaimer", "Disclaimer"],
   ]) {
     await nav.getByRole("button", { name: "Menu", exact: true }).click();
+    await nav.getByText("Safety & more", { exact: true }).click();
     await nav.getByRole("link", { name: label, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
   }
@@ -746,7 +749,7 @@ test("browse stays concise and the header links reach the renamed Agencies page 
   await expect(page.getByRole("link", { name: "Kiembeni", exact: true })).toHaveCount(0);
 
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(nav.locator(".nav-links > a svg")).toHaveCount(0);
+  await expect(nav.locator(".nav-links > a svg:visible")).toHaveCount(0);
   await nav.getByText("Escorts", { exact: true }).click();
   const vip = nav.getByRole("link", { name: "VIP", exact: true });
   const vvip = nav.getByRole("link", { name: "VVIP", exact: true });
