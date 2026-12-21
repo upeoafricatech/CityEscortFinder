@@ -1,5 +1,41 @@
 # Implementation status
 
+## Selected identity and agency discovery · local only
+
+- The selected design pairs the pink and gold C portrait with the two-tone CityEscortFinder wordmark. Public pages, onboarding, the dashboard and agency workspace, staff access, console sidebar, favicons, notification artwork and both install manifests share the new defaults. Appearance settings retain uploaded overrides and offer default PNG downloads. Installed apps have separate standard and maskable artwork.
+- The unfiltered homepage shows every eligible agency, including those without cover photos. Card previews batch the public roster, approved media and current capacity. The API test covers 13 eligible agencies out of 16 with a six-query budget. Shuffle replaces All agencies and the individual results heading is gone. Agency portrait cards keep the play overlay and accessible counts, with gender symbols next to their labels.
+- Ten Chromium scenarios passed for the brand, manifests, galleries, filtering and dashboards with simulated signed-in sessions. Checked layouts from 320 to 1366 px, both themes, the admin login and a local shuffle with one agency and seven individual cards. Next.js build, TypeScript, ESLint, Ruff, migration consistency, schema validation and local Nginx syntax passed. Check icon refresh on installed Android and iOS devices before launch.
+- A full test run exposed missing SQLite onboarding audit triggers after the preferred name column was added. Activity migration 0005 refreshes them and includes that field in PostgreSQL change tracking. The regression test checks that only the field name is logged. SQLite passed 156 tests with the FFmpeg check skipped.
+- All 157 Django tests passed with isolated PostgreSQL, Redis and FFmpeg. Django 6 URLField transition warnings remain. Applied activity 0005 locally and verified all three onboarding triggers, unchanged user, profile, media scan and subscription counts, no pending migrations and a healthy readiness endpoint. Removed the disposable test containers and image. No external deployment.
+
+## Agency portrait cards · local only
+
+- Roster grid and preview portraits use 5 px corners and share the directory play overlay and gender icon. Missing gender values leave the icon off. Linked profiles now pass public, approved video IDs to the agency viewer through the detail response. Compact listing responses omit those IDs. Contact controls remain agency-only.
+- Four focused Django tests and four Chromium scenarios passed, including all 11 local agency galleries on mobile and desktop. Checked portrait indicators at 320, 390 and 1366 px, plus the 768 px agency listing layout. API and web images rebuilt locally. Ruff, targeted ESLint, migration consistency and schema checks passed.
+
+## Brand options and homepage filters · local only
+
+- Appearance settings include PNG downloads alongside replacement and removal of the uploaded logo, favicon and installed icon. The console sign-in page and admin app manifest use the configured branding. No live brand change was made.
+- Home filters, city shortcuts, filtered pagination, shuffle and clearing stay on the homepage. Featured profiles use the directory eligibility and filter rules. Agency matches use name and city, region or country. Individual-only criteria hide agencies. Both public card types have 5 px corners. Agency slides keep swipe and keyboard controls without side arrows.
+- Local API and web builds, migration check, OpenAPI validation, Ruff, targeted ESLint, six Django tests and seven targeted Chromium scenarios passed, including card dimensions at 320, 390, 768 and 1366 px.
+
+## Phase 8 · Video feed, performance and hardening · local only
+
+- Local web build, TypeScript, ESLint and six Chromium checks passed. Coverage included an interrupted initial connection, automatic pagination, contact opt-in, search, active playback, slow loading, reduced motion and portrait fullscreen for individual and agency players. At 320, 390 and 1280 CSS pixels the final smoke check showed six previews, one playing video and no horizontal overflow.
+- The public videos page snaps between portrait clips, preloads adjacent metadata, fetches more results automatically and links to the listing. Only profiles sharing a valid public phone get the WhatsApp action. The six local sample profiles keep contact sharing off. Playback respects reduced motion and includes stalled connection feedback, retry and fullscreen controls.
+- Directory lists page over narrow IDs, then apply eligibility again while fetching cards. Public queries select fewer columns and avoid redundant photo and empty-review lookups. Upload attempts use shared per-account and per-network budgets with separate photo and video counters. Admin and public responses have framing, base URI and object restrictions. Production access logging was narrowed to limit sensitive request data.
+- Verified 155 Django tests on disposable PostgreSQL and Redis, Django checks, migration consistency, schema validation and Ruff. Django 6 URLField transition warnings remain. Local media integrity, scanner and payment configuration checks passed. No live payment or deployment.
+- Isolated load drill used 10,000 synthetic accounts and 2,000 clip metadata rows, with 12 concurrent clients, two Gunicorn workers and two threads each. All 10,000 public GET responses passed status and payload checks in 1,037.9 seconds (9.6 requests/s). Other builds and tests shared this Docker host during part of the run.
+
+| Route | Requests | Median ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| Profile detail | 8,400 | 1,012 | 2,897 |
+| Directory | 1,000 | 1,116 | 3,153 |
+| Video metadata | 500 | 1,020 | 2,996 |
+| Featured listings | 100 | 1,452 | 3,983 |
+
+Before release, repeat on isolated production-sized infrastructure with latency targets. Profile the featured sort and database plans there. Concurrent signed-in traffic, uploads, media throughput, agency and finance routes, production TLS and proxy behavior, independent security review and physical phone playback remain unverified. This drill does not establish support for 10,000 simultaneous sessions.
+
 ## Phase 7 · Media safety and recovery · local only
 
 Applied profiles.0026_media_quarantine locally with audit triggers. Profile photos and videos, agency gallery and roster uploads pass through source screening and a separate digest-bound check of the stored bytes. Quarantined items cannot be previewed or approved. The review desk supports retry and Celery retries transient failures. The monitoring probe checks the scanner, queue and quarantine. No changes to public design, membership or publication rules.

@@ -1,19 +1,17 @@
-import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
 import type { AgencyRosterPage } from "@/lib/api";
 import { AgencySlider } from "./agency-slider";
 import { localProfiles } from "@/lib/agency-preview";
 import "./agency-directory.css";
 
-export async function FeaturedAgencyCards({ agencies, directory = false }: {
-  agencies: AgencyRosterPage[]; directory?: boolean;
+export async function FeaturedAgencyCards({ agencies, directory = false, action }: {
+  agencies: AgencyRosterPage[]; directory?: boolean; action?: React.ReactNode;
 }) {
-  if (!agencies.length) return null;
+  if (!agencies.length) return action ? <div className="home-listing-actions">{action}</div> : null;
   const previews = await Promise.all(agencies.map(localProfiles));
   return <section className="featured-agencies" aria-label="Agency listings">
     {!directory && <div className="featured-agencies-heading">
       <h2>Agencies</h2>
-      <Link href="/agencies" className="text-link">All agencies <ArrowUpRight size={15} aria-hidden /></Link>
+      {action}
     </div>}
     <div className="diamond-grid">
       {agencies.map((agency, index) => {

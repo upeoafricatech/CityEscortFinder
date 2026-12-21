@@ -9,6 +9,8 @@ export const brand = {
   directoryDescription: "Browse verified escorts by city, town, or neighbourhood.",
   url: process.env.APP_BASE_URL || "http://localhost:3000",
   contact: process.env.SUPPORT_EMAIL || "",
+  logo: "/brand-mark.png",
+  favicon: "/favicon.png",
   icon: process.env.APP_ICON_URL || "/icon-192.png",
   largeIcon: process.env.APP_LARGE_ICON_URL || "/icon-512.png",
   maskableIcon: process.env.APP_MASKABLE_ICON_URL || "/maskable-512.png",

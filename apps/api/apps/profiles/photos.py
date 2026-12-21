@@ -13,6 +13,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from apps.accounts.models import PlatformSettings, User
+from config.throttling import MediaUploadThrottle
 
 from .models import Profile, ProfilePhoto, ProfileVideo
 from .private_media import create_upload, read_media
@@ -127,7 +128,8 @@ def can_save_draft_photo(owner, profile):
 class OwnerPhotoList(generics.ListCreateAPIView):
     serializer_class = PhotoSerializer
     parser_classes = [MultiPartParser]
-    throttle_scope = "video_upload"
+    throttle_classes = [MediaUploadThrottle]
+    upload_kind = "photo"
 
     def get_queryset(self):
         return ProfilePhoto.objects.filter(profile__owner=self.request.user, profile__trashed_at__isnull=True).defer(

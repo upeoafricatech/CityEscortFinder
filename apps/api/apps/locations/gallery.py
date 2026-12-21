@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import PlatformSettings
 from apps.profiles.photos import MAX_BYTES, clean_photo, serve_photo
 from apps.profiles.private_media import create_upload
+from config.throttling import MediaUploadThrottle
 
 from .models import AgencyPhoto, MassageAgency
 
@@ -31,7 +32,8 @@ class GalleryUpload(serializers.Serializer):
 class GalleryUploads(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser]
-    throttle_scope = "video_upload"
+    throttle_classes = [MediaUploadThrottle]
+    upload_kind = "photo"
 
     @extend_schema(request=GalleryUpload, responses={201: None})
     def post(self, request):

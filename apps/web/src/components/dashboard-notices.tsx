@@ -1,5 +1,6 @@
 "use client";
 
+import { WhatsAppIcon } from "./whatsapp-icon";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Bell, Check, Clock3, Megaphone, Receipt } from "lucide-react";
@@ -106,7 +107,7 @@ function NoticeRow({ notice, accountEmail }: { notice: Notice; accountEmail: str
       <div className="dashboard-notice-actions">
         {notice.link && <Link href={notice.link} className="text-link">{notice.link_label || "Open"} <ArrowUpRight size={14} aria-hidden /></Link>}
         {notice.support && <Link className="text-link" href="/contact">Contact support</Link>}
-        {notice.whatsapp && <a className="text-link" href={notice.whatsapp} rel="noreferrer">WhatsApp</a>}
+        {notice.whatsapp && <a className="text-link" href={notice.whatsapp} rel="noreferrer"><WhatsAppIcon /> WhatsApp</a>}
         {!notice.read && <button className="dashboard-notice-read" type="button" onClick={() => void markRead()} disabled={pending}>
           <Check size={15} aria-hidden /> {pending ? "Saving…" : "Mark as read"}
         </button>}

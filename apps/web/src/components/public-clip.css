@@ -106,3 +106,20 @@ html:has(.player-stage[data-expanded=true]) { overflow:hidden; }
 @container (width < 255px) {
   .clip-controls span { display:none; }
 }
+
+.clip-loading {
+  position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content;
+  max-width: 80%; padding: .8rem 1rem; border-radius: 1rem; color: white; text-align: center;
+  font-size: .86rem; background: #10091bd9; pointer-events: none;
+}
+.clip-loading i { display: block; width: 2rem; height: 1rem; margin: 0 auto .55rem; position: relative; }
+.clip-loading i::before, .clip-loading i::after {
+  content: ""; position: absolute; left: 0; width: 1rem; height: 1rem; border-radius: 50%;
+  background: #ff468e; animation: clip-shift .7s ease-in-out infinite alternate;
+}
+.clip-loading i::after { background: #7de6dc; animation-direction: alternate-reverse; mix-blend-mode: screen; }
+@keyframes clip-shift { to { transform: translateX(1rem); } }
+@media (prefers-reduced-motion: reduce) {
+  .clip-loading i::before, .clip-loading i::after { animation: none; }
+  .clip-loading i::after { left: 1rem; }
+}

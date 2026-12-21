@@ -1,10 +1,11 @@
 "use client";
 
 import { Maximize, Minimize, Pause, Play, RefreshCw, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import "./public-clip.css";
 
 type Clip = { preview?: boolean; id: string; title: string; poster?: string | null };
+const subscribe = () => () => {};
 
 export function PublicClip({ id, title, poster, preview }: Clip) {
   return <PortraitVideo title={title}
@@ -16,18 +17,41 @@ function clock(value: number) {
   return Math.floor(value / 60) + ":" + String(Math.floor(value % 60)).padStart(2, "0");
 }
 
-export function PortraitVideo({src, title, poster, agency = false}: {
-  src: string; title: string; poster?: string; agency?: boolean;
+export function PortraitVideo({src, title, poster, agency = false, feedActive, feedMuted, onMute}: {
+  src: string; title: string; poster?: string; agency?: boolean; feedActive?: boolean; feedMuted?: boolean; onMute?: (muted: boolean) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const interactive = useSyncExternalStore(subscribe, () => true, () => false);
   const stage = useRef<HTMLDivElement>(null);
   const expand = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [paused, setPaused] = useState(true);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(feedActive !== undefined);
   const [duration, setDuration] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [status, setStatus] = useState<"idle" | "playing" | "failed" | "loading">("idle");
+
+  useEffect(() => {
+    if (!feedActive) return;
+    const player = ref.current!;
+    let active = true;
+    function resume() {
+      if (!document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        player.loop = true;
+        player.play().catch(error => {
+          if (active && error.name === "NotAllowedError" && !player.muted && player.isConnected && !document.hidden) {
+            player.muted = true;
+            player.play().catch(() => { /* Keep manual playback available. */ });
+          }
+        });
+      }
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio >= .55) resume();
+    }, { threshold: .55 });
+    observer.observe(player);
+    return () => { active = false; observer.disconnect(); player.pause(); };
+  }, [feedActive]);
 
   useEffect(() => {
     const player = ref.current!;
@@ -123,19 +147,30 @@ export function PortraitVideo({src, title, poster, agency = false}: {
       onKeyDown={event => {
         if (event.key === "ArrowRight" || event.key === "ArrowLeft") event.stopPropagation();
       }}>
-      <video ref={ref} playsInline preload={agency ? "metadata" : "none"} aria-label={title}
+      <video ref={ref} playsInline preload={agency || feedActive !== undefined ? "metadata" : "none"}
+        muted={feedMuted}
+        onWaiting={() => { if (feedActive && !ref.current?.paused) setStatus("loading"); }}
+        onLoadedMetadata={event => setMuted(event.currentTarget.muted)} aria-label={title}
+        onEnded={() => { if (feedActive) setStatus("idle"); }}
         poster={poster} src={src} onClick={togglePlay}
         onPlaying={() => { setStatus("playing"); setPaused(false); }}
         onError={() => { setStatus("failed"); setPaused(true); }}
         onPause={() => { setPaused(true); setStatus(previous => previous === "loading" ? "idle" : previous); }}
-        onVolumeChange={e => setMuted(e.currentTarget.muted)}
+        onVolumeChange={e => {
+          setMuted(e.currentTarget.muted);
+          if (feedActive) onMute?.(e.currentTarget.muted);
+        }}
         onDurationChange={e => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         onTimeUpdate={e => setElapsed(e.currentTarget.currentTime)} />
-      {status !== "playing" && !expanded && <button className="clip-start" type="button" onClick={play} disabled={status === "loading"}
-        aria-label={status === "failed" ? `Retry ${title}` : `Play ${title}`}>
+      {status !== "playing" && !expanded && <button className="clip-start" type="button" onClick={() => {
+        if (status === "loading") ref.current?.load();
+        play();
+      }} disabled={!interactive || (status === "loading" && !feedActive)}
+        aria-label={status === "failed" || status === "loading" ? `Retry ${title}` : `Play ${title}`}>
         {status === "failed" ? <><RefreshCw aria-hidden />Video unavailable · Retry</> :
-          status === "loading" ? "Loading video…" : <Play aria-hidden fill="currentColor" />}
+          status === "loading" ? <ClipLoading /> : <Play aria-hidden fill="currentColor" />}
       </button>}
+      {expanded && status === "loading" && <ClipLoading />}
       {(status === "playing" || expanded || agency) && <div className="clip-controls">
         <button type="button" aria-label={paused ? "Play video" : "Pause video"} onClick={togglePlay}>
           {paused ? <Play /> : <Pause />}
@@ -153,4 +188,15 @@ export function PortraitVideo({src, title, poster, agency = false}: {
       </div>}
     </div>
   </div>;
+}
+
+function ClipLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4500);
+    return () => clearTimeout(timer);
+  }, []);
+  return <span className="clip-loading" role="status">
+    <i aria-hidden />{slow ? "Still loading. Your connection may be unstable." : "Loading video…"}
+  </span>;
 }

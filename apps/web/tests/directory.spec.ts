@@ -682,7 +682,7 @@ test("searchable location fields reveal progressively and reset dependent select
   await expect(filter.getByRole("alert")).toHaveText("Maximum age must be at least the minimum age.");
   await filter.getByRole("spinbutton", { name: "Maximum age" }).fill("40");
   await filter.getByRole("button", { name: "Apply filters" }).click();
-  await expect(page).toHaveURL(/\/escorts\?country=KE&city=[^&]+&area=/);
+  await expect(page).toHaveURL(/\/\?country=KE&city=[^&]+&area=/);
   await expect(page.getByRole("heading", { name: "Search results" })).toBeVisible();
   await page.getByRole("button", { name: "More filters" }).click();
   await expect(area).toHaveAccessibleName("Neighbourhood Bamburi");
@@ -863,10 +863,26 @@ test("desktop keeps sidebar while mobile starts with location search", async ({ 
 });
 
 
+test("homepage desktop filters preserve the home route and support clearing", async ({page}) => {
+  await page.goto("/");
+  const form = page.locator(".home-filters .full-filter");
+  await form.getByRole("button", {name: "More filters"}).click();
+  await form.getByLabel("Profile name").fill("NoMatch39401");
+  await form.getByRole("button", {name: "Search profiles"}).click();
+  await expect(page).toHaveURL(/\/\?[^#]*q=NoMatch39401.*#featured-listings$/);
+  expect(new URL(page.url()).pathname).toBe("/");
+  await expect(page.getByRole("heading", {name: "No matching profiles"})).toBeVisible();
+  await expect(form.getByLabel("Profile name")).toHaveValue("NoMatch39401");
+  await page.getByRole("region", {name: "Escort listings"}).getByRole("link", {name: "Clear filters"}).click();
+  await expect(form.getByLabel("Profile name")).toHaveValue("");
+});
+
 test("homepage country and city links select real directory filters", async ({ page, request }) => {
   await page.goto("/");
   const listings = page.getByRole("region", { name: "Escort listings" });
-  await expect(listings.locator(".home-listing-count")).toHaveText(/\d[\d,]*(?:–[\d,]+)? of [\d,]+ listings?/);
+  await expect(listings.locator(".home-listing-count")).toHaveCount(0);
+  await expect(listings.getByText("Individual listings", {exact:true})).toHaveCount(0);
+  await expect(listings.getByRole("link", {name:"All agencies"})).toHaveCount(0);
   await expect(listings.getByRole("navigation", { name: "Listing tier" })).toHaveCount(0);
   await listings.getByRole("link", { name: "Shuffle" }).click();
   await expect(page).toHaveURL(/shuffle=\d+#featured-listings$/);
@@ -883,11 +899,11 @@ test("homepage country and city links select real directory filters", async ({ p
     { name: "South Africa", code: "ZA", towns: ["Johannesburg", "Cape Town", "Durban"] },
   ];
   for (const { name, code, towns } of destinations) {
-    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/escorts?country=${code}`);
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/?country=${code}#featured-listings`);
     for (const town of towns) {
       const city = cities.find((item) => item.country === code && item.name === town);
       expect(city).toBeDefined();
-      await expect(page.getByRole("link", { name: town, exact: true })).toHaveAttribute("href", `/escorts?country=${code}&city=${city!.id}`);
+      await expect(page.getByRole("link", { name: town, exact: true })).toHaveAttribute("href", `/?country=${code}&city=${city!.id}#featured-listings`);
     }
   }
   await page.getByRole("link", { name: "Jinja", exact: true }).click();

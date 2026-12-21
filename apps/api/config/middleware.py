@@ -147,5 +147,8 @@ def console_host(get_response):
         if owner_console_request(request):
             response["Cache-Control"] = "private, no-store"
             response["X-Robots-Tag"] = "noindex, nofollow"
+            response["Referrer-Policy"] = "no-referrer"
+            response.setdefault("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
+            response["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         return response
     return middleware

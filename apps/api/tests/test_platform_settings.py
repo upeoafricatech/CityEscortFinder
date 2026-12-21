@@ -42,6 +42,9 @@ def test_settings_edits_and_public_projection(settings):
     User.objects.create_superuser("owner@example.test", "Fixture-temp-387", console_access_granted=True)
     assert client.post("/admin/login/", {"username":"owner@example.test","password":"Fixture-temp-387"}).status_code == 302
     assert b"Settings sections" in client.get(url).content
+    html = client.get(url).content
+    for asset_path in (b"/brand-mark.png", b"/favicon.png", b"/icon-512.png"):
+        assert b'href="' + asset_path + b'"' in html and b'src="' + asset_path + b'"' in html
     img = BytesIO()
     Image.new("RGB", (4, 4)).save(img, "PNG")
     assert client.post(url, {"brand_name":"Example Directory","short_name":"Example","primary_color":"#133452","logo":SimpleUploadedFile("test.png",img.getvalue())}).status_code == 302
@@ -52,8 +55,27 @@ def test_settings_edits_and_public_projection(settings):
                       "primary":"#133452", "logo":"/api/v1/brand/logo/", "favicon":"", "verification":"test-token",
                       "darkAccent":"", "supportEmail":"", "measurement":False}
     assert Client().get(public["logo"]).content.startswith(b"\x89PNG")
+    assert b'download="logo.png"' in client.get(url).content
+    assert client.get("/admin/settings/assets/logo/").content == Client().get(public["logo"]).content
     assert client.post(url, {"remove_logo":"on"}).status_code == 302
+    assert b'download="logo.png"' not in client.get(url).content
     assert Client().get(public["logo"]).status_code == 404
+
+    icon = BytesIO()
+    Image.new("RGB", (512, 512)).save(icon, "PNG")
+    assert client.post(url, {
+        "favicon": SimpleUploadedFile("favicon.png", img.getvalue()),
+        "app_icon": SimpleUploadedFile("app.png", icon.getvalue()),
+    }).status_code == 302
+    html = client.get(url).content
+    assert b'download="app_icon.png"' in html and b'download="favicon.png"' in html
+    manifest = "/admin/manifest.webmanifest"
+    icons = client.get(manifest).json()["icons"]
+    for spec, size in zip(icons, (192, 512), strict=True):
+        assert spec["src"].startswith("/admin/brand/")
+        assert Image.open(BytesIO(Client().get(spec["src"]).content)).size == (size, size)
+    assert client.post(url, {"remove_app_icon": "on", "remove_favicon": "on"}).status_code == 302
+    assert client.get(manifest).json()["icons"][0]["src"] == "/icon-192.png"
 
     settings.ADMIN_EMAIL_DOMAINS = {"company.test", "gmail.com"}
     access = "/admin/settings/access/"

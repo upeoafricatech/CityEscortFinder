@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -64,12 +65,24 @@ def device(request):
 
 @require_safe
 def manifest(request):
+    from config.platform_settings import brand_settings
+
+    brand = brand_settings()
+    custom = brand.get("app_icon_size")
+    icons = [
+        {
+            "src": reverse("owner-brand-asset", args=[kind]) if custom else f"/icon-{size}.png",
+            "sizes": f"{size}x{size}", "type": "image/png",
+        }
+        for size, kind in ((192, "app-icon-192"), (512, "app_icon"))
+    ]
+    if not custom:
+        icons.append({"src": "/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"})
     return JsonResponse({
         "id": "/admin/", "start_url": "/admin/", "scope": "/admin/",
-        "name": "Directory Admin", "short_name": "Admin", "display": "standalone",
+        "name": f"{brand.get('brand_name') or settings.APP_NAME} Admin", "short_name": "Admin", "display": "standalone",
         "theme_color": "#74328B", "background_color": "#ffffff",
-        "icons": [{"src": f"/icon-{size}.png", "sizes": f"{size}x{size}", "type": "image/png"}
-                  for size in (192, 512)],
+        "icons": icons,
     }, content_type="application/manifest+json")
 
 

@@ -20,6 +20,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.accounts.models import PlatformSettings, User
+from config.throttling import MediaUploadThrottle
 
 from .models import Profile, ProfileVideo
 from .private_media import create_upload, read_media
@@ -157,6 +158,12 @@ class PrivateVideoSerializer(serializers.ModelSerializer):
 
 
 class PublicVideoSerializer(serializers.ModelSerializer):
+    whatsapp = serializers.SerializerMethodField()
+
+    def get_whatsapp(self, obj) -> str | None:
+        phone = obj.profile.public_phone
+        return "https://wa.me/" + phone[1:] if phone else None
+
     poster_id = serializers.UUIDField(read_only=True, allow_null=True)
     profile_id = serializers.UUIDField()
     profile_slug = serializers.CharField(source="profile.slug", read_only=True)
@@ -165,7 +172,7 @@ class PublicVideoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProfileVideo
-        fields = ["id", "title", "profile_id", "profile_slug", "display_name", "city", "poster_id"]
+        fields = ["id", "title", "profile_id", "profile_slug", "display_name", "city", "poster_id", "whatsapp"]
 
 
 class PublicVideoList(generics.ListAPIView):
@@ -181,7 +188,8 @@ class PublicVideoList(generics.ListAPIView):
         return (
             ProfileVideo.published()
             .annotate(poster_id=Subquery(poster.values("card_photo_id")[:1]))
-            .defer("data")
+            .only("id", "title", "profile__slug", "profile__display_name", "profile__share_contact",
+                  "profile__contact_phone", "profile__city__name")
             .select_related("profile__city")
         )
 
@@ -206,7 +214,8 @@ def can_upload(owner, profile):
 class OwnerVideoList(generics.ListCreateAPIView):
     serializer_class = PrivateVideoSerializer
     parser_classes = [MultiPartParser]
-    throttle_scope = "video_upload"
+    throttle_classes = [MediaUploadThrottle]
+    upload_kind = "video"
 
     def get_queryset(self):
         return ProfileVideo.objects.filter(profile__owner=self.request.user, profile__trashed_at__isnull=True).defer(

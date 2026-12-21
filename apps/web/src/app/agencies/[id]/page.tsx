@@ -7,7 +7,7 @@ import { PublicProfileShare } from "@/components/public-profile-share";
 import { ExternalLink, Gem, Images, Info, MapPin, Users, Video } from "lucide-react";
 import { AgencyGallery } from "@/components/agency-gallery";
 import { AgencyContact, AgencySelection, type Selection } from "@/components/agency-selection";
-import { genders, type AgencyRosterPage } from "@/lib/api";
+import type { AgencyRosterPage } from "@/lib/api";
 import { publicRead } from "@/lib/public-api";
 import "@/components/agency-directory.css";
 
@@ -36,15 +36,16 @@ export default async function AgencyDetail({ params }: { params: Promise<{ id: s
   const managed = agency.managed_roster ?? [];
   const people: Selection[] = [
     ...preview.map(p => ({
-      key: p.href.split("#")[1], name: p.name, gender: p.gender ? genders[p.gender] : "",
+      key: p.href.split("#")[1], name: p.name, gender: p.gender,
       portrait: p.main ? undefined : p.photo, photos: p.photos, videos: p.videos, preview: true,
     })),
     ...agency.roster.map(p => ({
-      key: "profile-" + p.id, name: p.display_name, gender: p.gender ? genders[p.gender] : "",
-      photos: p.card_photo_id ? ["/api/v1/photos/" + p.card_photo_id + "/file/"] : [], videos: [],
+      key: "profile-" + p.id, name: p.display_name, gender: p.gender,
+      photos: p.card_photo_id ? ["/api/v1/photos/" + p.card_photo_id + "/file/"] : [],
+      videos: (p.videos ?? []).map(id => `/api/v1/videos/${id}/file/`),
     })),
     ...managed.map(p => ({
-      key: "person-" + p.id, name: p.display_name, gender: p.details?.gender ? genders[p.details.gender] : "",
+      key: "person-" + p.id, name: p.display_name, gender: p.details?.gender ?? "",
       photos: [p.main_photo, ...(p.photos ?? [])].filter(Boolean).map(file => "/api/v1/agency-media/" + file + "/"),
       videos: (p.videos ?? []).map(file => "/api/v1/agency-media/" + file + "/"),
     })),

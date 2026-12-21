@@ -41,16 +41,16 @@
             <div class="preview-browser">
               <div class="preview-tab">
                 <span class="preview-mark" data-asset="favicon">
-                  <img {% if record.favicon %}src="{% url 'admin:settings-asset' 'favicon' %}"{% else %}hidden{% endif %} alt="">
-                  <span {% if record.favicon %}hidden{% endif %}>{% include "admin/settings_icon.html" with icon="globe" only %}</span>
+                  <img data-default="/favicon.png" src="{% if record.favicon %}{% url 'admin:settings-asset' 'favicon' %}{% else %}/favicon.png{% endif %}" alt="">
+                  <span hidden>{% include "admin/settings_icon.html" with icon="globe" only %}</span>
                 </span>
                 <span data-preview="brand_name">{{ brand_name }}</span>
               </div>
               <div class="preview-page">
                 <div class="preview-brand">
                   <span class="preview-mark" data-asset="logo">
-                    <img {% if record.logo %}src="{% url 'admin:settings-asset' 'logo' %}"{% else %}hidden{% endif %} alt="">
-                    <span {% if record.logo %}hidden{% endif %}>{% include "admin/settings_icon.html" with icon="location" only %}</span>
+                    <img data-default="/brand-mark.png" src="{% if record.logo %}{% url 'admin:settings-asset' 'logo' %}{% else %}/brand-mark.png{% endif %}" alt="">
+                    <span hidden>{% include "admin/settings_icon.html" with icon="location" only %}</span>
                   </span>
                   <span data-preview="brand_name">{{ brand_name }}</span>
                 </div>
@@ -60,8 +60,8 @@
             </div>
             <div class="preview-app">
               <span class="preview-mark" data-asset="app_icon">
-                <img {% if record.app_icon %}src="{% url 'admin:settings-asset' 'app_icon' %}"{% else %}hidden{% endif %} alt="">
-                <span {% if record.app_icon %}hidden{% endif %}>{% include "admin/settings_icon.html" with icon="location" only %}</span>
+                <img data-default="/icon-512.png" src="{% if record.app_icon %}{% url 'admin:settings-asset' 'app_icon' %}{% else %}/icon-512.png{% endif %}" alt="">
+                <span hidden>{% include "admin/settings_icon.html" with icon="location" only %}</span>
               </span>
               <div><small>Installed app</small><span data-preview="short_name">{% if record.short_name %}{{ record.short_name }}{% elif record.brand_name %}{{ record.brand_name|slice:":16" }}{% else %}{{ form.short_name.field.widget.attrs.placeholder }}{% endif %}</span></div>
             </div>
@@ -85,19 +85,19 @@
 
           <fieldset class="settings-group" aria-describedby="asset-help">
             <legend>Logos and icons</legend>
-            <p class="settings-hint" id="asset-help">PNG, JPEG or WebP, up to 2 MB each.</p>
+            <p class="settings-hint" id="asset-help">PNG, JPEG or WebP, up to 2 MB each. Removing an upload restores the default artwork.</p>
             <div class="asset-field">
               {{ form.logo.label_tag }}{{ form.logo.errors }}{{ form.logo }}
-              {% if record.logo %}<div class="check-line">{{ form.remove_logo }}{{ form.remove_logo.label_tag }}</div>{% endif %}
+              {% if record.logo %}<a href="{% url 'admin:settings-asset' 'logo' %}" download="logo.png">Download logo (PNG)</a><div class="check-line">{{ form.remove_logo }}{{ form.remove_logo.label_tag }}</div>{% else %}<a href="/brand-mark.png" download="default-logo.png">Download default logo (PNG)</a>{% endif %}
             </div>
             <div class="asset-field">
               {{ form.favicon.label_tag }}{{ form.favicon.errors }}{{ form.favicon }}
-              {% if record.favicon %}<div class="check-line">{{ form.remove_favicon }}{{ form.remove_favicon.label_tag }}</div>{% endif %}
+              {% if record.favicon %}<a href="{% url 'admin:settings-asset' 'favicon' %}" download="favicon.png">Download favicon (PNG)</a><div class="check-line">{{ form.remove_favicon }}{{ form.remove_favicon.label_tag }}</div>{% else %}<a href="/favicon.png" download="default-favicon.png">Download default favicon (PNG)</a>{% endif %}
             </div>
             <div class="asset-field">
               {{ form.app_icon.label_tag }}{{ form.app_icon.errors }}{{ form.app_icon }}
               <p class="settings-hint" id="{{ form.app_icon.auto_id }}_helptext">Square image, at least 512 × 512 pixels.</p>
-              {% if record.app_icon %}<div class="check-line">{{ form.remove_app_icon }}{{ form.remove_app_icon.label_tag }}</div>{% endif %}
+              {% if record.app_icon %}<a href="{% url 'admin:settings-asset' 'app_icon' %}" download="app_icon.png">Download app icon (PNG)</a><div class="check-line">{{ form.remove_app_icon }}{{ form.remove_app_icon.label_tag }}</div>{% else %}<a href="/icon-512.png" download="default-app_icon.png">Download default app icon (PNG)</a>{% endif %}
             </div>
           </fieldset>
           <fieldset class="settings-group">

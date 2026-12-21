@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { BrandIdentity } from "./brand-identity";
 import { AccountEntry } from "./account-entry";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Building2, Check, Images, MapPin, Pencil, Phone, Plus, ShieldCheck, UserRound, X } from "lucide-react";
@@ -77,7 +77,7 @@ export function Onboarding(props: Props) {
 
   if (state === "guest") {
     const offer = props.initialSelection && findMembershipOffer(props.plans, props.initialSelection);
-    return <AccountEntry initialMode="register" brandName={props.brandName} onAuthenticated={reload}
+    return <AccountEntry initialMode="register" brandName={props.brandName} brandLogo={props.brandLogo} onAuthenticated={reload}
       membership={offer ? props.initialSelection : null}
       quote={offer ? { name: offer.plan.name, audience: offer.plan.audience, rate: offer.rate, preview: props.preview } : null} />;
   }
@@ -87,7 +87,7 @@ export function Onboarding(props: Props) {
       {state && typeof state === "object" ? <Wizard {...props} {...state} /> : (
         <>
           <header className="onboarding-top">
-            <Link className="onboarding-brand" href="/">{props.brandLogo ? <Image unoptimized src={props.brandLogo} width={24} height={24} alt="" style={{objectFit:"contain"}} /> : <MapPin size={20} aria-hidden />} {props.brandName}</Link>
+            <Link className="onboarding-brand" href="/"><BrandIdentity name={props.brandName} logo={props.brandLogo} size={32} /></Link>
             <Link className="button button-secondary" href="/">Back to directory</Link>
           </header>
           <section className="wrap onboarding-empty">
@@ -554,7 +554,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
   return (
     <>
       <header className="onboarding-top">
-        <Link className="onboarding-brand" href="/">{brandLogo ? <Image unoptimized src={brandLogo} width={24} height={24} alt="" style={{objectFit:"contain"}} /> : <MapPin size={20} aria-hidden />} {brandName}</Link>
+        <Link className="onboarding-brand" href="/"><BrandIdentity name={brandName} logo={brandLogo} size={32} /></Link>
         <button form="listing-onboarding" type="button" className="button button-secondary" disabled={blocked} onClick={() => void save(draft.step, true, false, draft.step === 4)}>Save and exit</button>
       </header>
       <div className="onboarding-layout" data-plan-step={(!agency && draft.step === 5) || undefined}>

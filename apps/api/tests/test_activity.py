@@ -7,6 +7,7 @@ from django.db import connection, transaction
 from django.test import Client
 from django.urls import include, path, reverse
 
+from apps.accounts.models import ListingOnboarding
 from apps.activity.models import ActivityEvent
 from apps.locations.models import Country
 from apps.profiles.models import ListingService, Profile
@@ -30,6 +31,16 @@ def test_all_business_tables_have_change_triggers():
         else:
             cursor.execute("SELECT name FROM sqlite_master WHERE type='trigger'")
         assert expected <= {row[0] for row in cursor.fetchall()}
+
+
+@pytest.mark.django_db
+def test_preferred_name_change_audits_field_only():
+    user = get_user_model().objects.create_user("onboarding-audit@example.test")
+    draft, _ = ListingOnboarding.objects.get_or_create(owner=user)
+    ListingOnboarding.objects.filter(pk=draft.pk).update(preferred_name="Private example")
+    event = ActivityEvent.objects.get(resource="accounts.listingonboarding", action="update")
+    assert event.fields == "preferred_name"
+    assert "Private example" not in str(vars(event))
 
 
 @pytest.mark.django_db

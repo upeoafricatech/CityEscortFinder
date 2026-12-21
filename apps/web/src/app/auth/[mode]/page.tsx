@@ -38,7 +38,7 @@ export default async function AuthPage({ params, searchParams }: {
       readSiteBrand(),
       selection ? readMembershipQuote(selection) : null,
     ]);
-    return <AccountEntry key={kind} initialMode={kind} brandName={brand.name} quote={quote}
+    return <AccountEntry key={kind} initialMode={kind} brandName={brand.name} brandLogo={brand.logo} quote={quote}
       membership={quote ? selection : null} googleError={googleError} />;
   }
   return (

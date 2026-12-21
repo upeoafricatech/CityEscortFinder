@@ -39,7 +39,7 @@ def local_cards(request, key=None, ext=None):
         covers.setdefault(city, sample)
     return JsonResponse([{
         "id": p.local_sample, "display_name": p.display_name, "town": p.city.name,
-        "areaName": p.area.name if p.area else "", "age": p.public_age,
+        "areaName": p.area.name if p.area else "", "age": p.public_age, "gender": p.gender,
         "has_video": p.has_video, "directory_tier": p.directory_tier,
         "city_cover": covers.get(p.city_id) == p.local_sample,
         "contact_phone": p.contact_phone if p.contact_phone.startswith("+254000") else "",

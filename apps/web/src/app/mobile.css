@@ -158,7 +158,7 @@ html:has(.search-sheet[open]) { overflow: hidden; }
   .directory-section-heading h2 { font-size: 1.3rem; }
   .directory-empty { border-radius: 1rem; }
   .directory-cards { gap: .75rem; }
-  .public-directory-card { border-radius: .9rem; background: var(--surface); }
+  .public-directory-card { border-radius: 5px; background: var(--surface); }
   .public-directory-card-media { aspect-ratio: 3 / 4; background: linear-gradient(110deg, var(--secondary), var(--border), var(--secondary)); }
   .public-directory-card-info p { font-size: .85rem; }
   .full-place { display: none; }

@@ -4,8 +4,9 @@
 {% block bodyclass %}{{ block.super }} owner-console{% endblock %}
 {% block responsive %}
   {{ block.super }}
-  {% if console_brand.favicon_size %}<link rel="icon" href="{% url 'admin:settings-asset' 'favicon' %}">{% endif %}
+  <link rel="icon" href="{% if console_brand.favicon_size %}{% url 'owner-brand-asset' 'favicon' %}{% else %}/favicon.png{% endif %}">
   <link rel="manifest" href="/admin/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="{% if console_brand.app_icon_size %}{% url 'owner-brand-asset' 'app-icon-192' %}{% else %}/icon-192.png{% endif %}">
   <link rel="stylesheet" href="{% static 'owner/console.css' %}?v=4">
   <script src="{% static 'owner/review-alerts.js' %}?v=6" defer{% if user.is_authenticated %} data-staff="{{ user.pk }}"{% endif %}></script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">

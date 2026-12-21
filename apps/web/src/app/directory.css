@@ -8,10 +8,7 @@
   white-space: normal;
 }
 
-.site-header .brand-mark {
-  flex-basis: 2.45rem;
-  border-radius: .8rem;
-}
+.site-header .brand-emblem { width: 42px; }
 
 .site-header .header-actions {
   gap: .8rem;
@@ -58,11 +55,6 @@
   flex-wrap: wrap;
   gap: .35rem .75rem;
   margin-top: .75rem;
-}
-.home-listing-count {
-  color: var(--muted);
-  font-size: .9rem;
-  font-variant-numeric: tabular-nums;
 }
 .home-listing-actions { flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
 .home-shuffle {
@@ -381,13 +373,27 @@
 .public-directory-card-initial { color: var(--accent); font-size: 3rem; font-weight: 800; }
 a.public-directory-card {
   text-decoration:none; cursor:pointer; color:inherit; user-select:none; -webkit-user-select:none;
-  border-radius:1rem; background:var(--surface);
+  border-radius:5px; background:var(--surface);
 }
 .public-directory-card:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
 .public-directory-card:is(:hover,:focus-visible) { box-shadow:0 6px 20px #260b3924; }
 .card-view, .card-new {
   display:inline-flex; align-items:center; gap:.3rem; padding:.25rem .45rem;
   font-size:.72rem; font-weight:800; border-radius:.35rem; line-height:1.2;
+}
+.card-gender {
+  position: absolute;
+  top: .55rem;
+  left: .55rem;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #ffffff50;
+  border-radius: 50%;
+  color: #fff;
+  background: #180923c9;
+  pointer-events: none;
 }
 .public-directory-card-play {
   position: absolute;
@@ -627,7 +633,7 @@ a.public-directory-card {
   .site-header .header-actions { gap: .35rem; }
   .site-header .brand { font-size: 1.04rem; gap: .4rem; }
   .site-header .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .site-header .brand-mark { flex-basis: 2rem; border-radius: .4rem; }
+  .site-header .brand-emblem { width: 2rem; }
   .nav-toggle {
     display: grid;
     place-items: center;
@@ -676,5 +682,5 @@ a.public-directory-card {
 }
 @media (max-width: 360px) {
   .site-header .brand { font-size: .95rem; }
-  .site-header .brand-mark { flex-basis: 1.8rem; }
+  .site-header .brand-emblem { width: 1.8rem; }
 }

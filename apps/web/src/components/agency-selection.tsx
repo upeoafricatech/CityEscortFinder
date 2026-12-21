@@ -1,14 +1,16 @@
 "use client";
 
+import { WhatsAppIcon } from "./whatsapp-icon";
 import Image from "next/image";
-import { ArrowRight, ChevronLeft, ChevronRight, Images, MessageCircle, Play, Video, Phone, UserRound, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Play, Phone, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { AgencyImage, AgencyRosterPage } from "@/lib/api";
+import { genders, type AgencyImage, type AgencyRosterPage, type Gender } from "@/lib/api";
+import { GenderIcon, ProfileIndicators } from "./profile-indicators";
 import { PortraitVideo } from "./public-clip";
 import { Frame } from "./agency-gallery";
 
 export type Selection = {
-  key: string; name: string; gender: string; photos: string[]; videos: string[];
+  key: string; name: string; gender: Gender | ""; photos: string[]; videos: string[];
   preview?: boolean; portrait?: AgencyImage & { position: number };
 };
 type Contact = { name: string; contact: AgencyRosterPage["contact"] };
@@ -19,7 +21,7 @@ export function AgencyContact({ name, contact, viewer = false }: Contact & { vie
     {contact.calls && <a href={"tel:" + contact.phone}><Phone size={17} aria-hidden />
       {viewer ? "Call " + name : contact.phone}</a>}
     {contact.whatsapp && <a href={"https://wa.me/" + contact.phone.slice(1)} rel="noreferrer">
-      <MessageCircle size={18} aria-hidden />WhatsApp</a>}
+      <WhatsAppIcon size={20} />WhatsApp</a>}
   </div>;
 }
 
@@ -90,15 +92,16 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
     return <button key={item.key} className="agency-choice" onClick={() => open(index)} aria-label={"View " + item.name}
       aria-describedby={"media-count-" + item.key}>
       {!mini && <span hidden id={"media-count-" + item.key}>
+        {item.gender && genders[item.gender] + " · "}
         {count + (count === 1 ? " photo" : " photos") + ", " +
           item.videos.length + (item.videos.length === 1 ? " video" : " videos")}
       </span>}
       <Photo person={item} />
-      {!mini && <span className="choice-count" aria-hidden>
-        <span><Images size={14} />{count}</span>
-        <span><Video size={15} />{item.videos.length}</span>
-      </span>}
-      <span className="choice-name">{item.name}{!mini && item.gender && <small>{item.gender}</small>}</span>
+      <ProfileIndicators hasVideo={item.videos.length > 0} />
+      <span className="choice-name">
+        {mini && <GenderIcon gender={item.gender} />}{item.name}
+        {!mini && item.gender && <small><GenderIcon gender={item.gender} />{genders[item.gender]}</small>}
+      </span>
     </button>;
   }
   return <>
@@ -125,7 +128,7 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
       {person && <>
         <header>
           <div aria-live="polite"><h2 id="selected-name">{person.name}</h2>
-            <p>{[person.gender, total ? (media+1) + " of " + total : "", person.preview && "Preview"].filter(Boolean).join(" · ")}</p>
+            <p>{[person.gender && genders[person.gender], total ? (media+1) + " of " + total : "", person.preview && "Preview"].filter(Boolean).join(" · ")}</p>
           </div>
           {people.length > 1 && <button className="viewer-next" onClick={() => open((selected+1)%people.length)}>
             <span>Next: {next.name}</span><ArrowRight size={17} aria-hidden /></button>}

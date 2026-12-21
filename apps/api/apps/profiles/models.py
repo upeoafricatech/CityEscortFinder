@@ -43,6 +43,14 @@ class ProfileQuerySet(models.QuerySet):
             ),
         )
 
+    def for_directory_cards(self):
+        return self.select_related("city__region__country", "area__parent").only(
+            "id", "slug", "city__region__country", "city__name", "city__listed_in_directory",
+            "city__region__name", "area", "area__parent", "display_name", "introduction",
+            "introduction_template", "gender", "show_age", "age_verified_at", "verified_birth_date",
+            "created_at", "contact_phone", "share_contact",
+        ).with_public_services()
+
     def active_memberships(self, at):
         return Subscription.objects.filter(
             owner_id=models.OuterRef("owner_id"),
@@ -146,18 +154,16 @@ class ProfileQuerySet(models.QuerySet):
                 models.Q(publication_override_ends_at__isnull=True)
                 | models.Q(publication_override_ends_at__gt=at)
             )
-        profiles = (
-            self.ready_for_publication(at=at)
-            .with_active_membership(at, tier)
-            .with_main_photo_review()
-            .filter(
-                membership,
-                models.Q(main_photo_status__isnull=True)
-                | models.Q(main_photo_status=ProfileVideo.Status.APPROVED),
-            )
+        # A single anti-join allows the database to discard unapproved main photos
+        # without selecting and comparing the same scalar subquery twice per row.
+        unapproved = ProfilePhoto.objects.filter(
+            profile_id=models.OuterRef("pk"), kind=ProfilePhoto.Kind.MAIN,
+        ).exclude(status=ProfileVideo.Status.APPROVED)
+        profiles = self.ready_for_publication(at=at).with_active_membership(at, tier).filter(
+            membership, ~models.Exists(unapproved),
         )
         if include_samples and local_cards_enabled():
-            profiles = profiles.filter(
+            profiles = profiles.with_main_photo_review().filter(
                 models.Q(local_sample__isnull=True)
                 | models.Q(age_verified_at__isnull=False, identity_verified_at__isnull=False,
                            active_membership=True, main_photo_status="approved")
@@ -304,6 +310,13 @@ class Profile(models.Model):
     suspended_from_paused = models.BooleanField(default=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def public_phone(self):
+        digits = self.contact_phone[1:]
+        if self.share_contact and self.contact_phone.startswith("+") and digits.isascii() and digits.isdigit():
+            return self.contact_phone
+        return None
 
     def __str__(self):
         return self.display_name or f"Profile {self.pk}"

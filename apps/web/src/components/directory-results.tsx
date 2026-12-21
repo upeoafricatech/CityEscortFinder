@@ -1,9 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BadgeCheck, MapPin, CirclePlay, Search } from "lucide-react";
+import { BadgeCheck, MapPin, Search } from "lucide-react";
+import { ProfileIndicators } from "./profile-indicators";
 import { CallIcon } from "@/components/call-icon";
 import { TierBadge } from "@/components/tier-icons";
-import type { ProfilePage, PublicProfile } from "@/lib/api";
+import { genders, type ProfilePage, type PublicProfile } from "@/lib/api";
 import { publicProfileHref } from "@/lib/profile-links";
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -21,13 +22,13 @@ export function ProfileCards({ profiles }: { profiles: PublicProfile[] }) {
 
         return <Link key={profile.id} href={href} prefetch={false} draggable={false}
           className="public-directory-card" data-tier={badgeTier || "regular"}
-          aria-label={[`View ${name}’s profile`, profile.is_new && "New", badgeTier?.toUpperCase(), profile.has_video && "Video available"].filter(Boolean).join(", ")}>
+          aria-label={[`View ${name}’s profile`, profile.gender && genders[profile.gender], profile.is_new && "New", badgeTier?.toUpperCase(), profile.has_video && "Video available"].filter(Boolean).join(", ")}>
           <div className="public-directory-card-media">
             {profile.card_photo_id ? <Image src={profile.local_preview ? `/preview-media/${profile.id}.webp` : `/api/v1/photos/${profile.card_photo_id}/file/`} alt="" fill unoptimized
               sizes="(max-width: 640px) 50vw, (max-width: 960px) 33vw, 260px" /> :
               <span className="public-directory-card-initial" aria-hidden>{Array.from(name.trim())[0]?.toUpperCase()}</span>}
             <span className="card-view" aria-hidden>View</span>
-            {profile.has_video && <CirclePlay className="public-directory-card-play" strokeWidth={1.15} aria-hidden />}
+            <ProfileIndicators gender={profile.gender} hasVideo={profile.has_video} />
             <span className="public-directory-card-badges">
               {profile.is_new && <span className="card-new">NEW</span>}
               {badgeTier && <TierBadge tier={badgeTier} />}

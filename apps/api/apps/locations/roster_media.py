@@ -23,6 +23,7 @@ from apps.profiles.videos import (
     VideoUploadSerializer,
     serve_video,
 )
+from config.throttling import MediaUploadThrottle
 
 from .agencies import PublicAgencyRosterSerializer, current_checks
 from .local_preview import local_entry
@@ -108,11 +109,8 @@ def media_schema(many=False):
 class MemberUploads(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser]
-    throttle_scope = "video_upload"
-
-    def get_throttles(self):
-        # Opening a gallery should not consume the transcoding quota.
-        return super().get_throttles() if self.request.method == "POST" else []
+    throttle_classes = [MediaUploadThrottle]
+    upload_kind = "roster"
 
     @extend_schema(operation_id="agency_member_media_list", responses=media_schema(many=True))
     def get(self, request, entry_id, collection):

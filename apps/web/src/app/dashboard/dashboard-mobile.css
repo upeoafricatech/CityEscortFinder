@@ -120,7 +120,8 @@
     border-bottom: 0;
   }
   .dashboard-brand { font-size: .94rem; min-height: 44px; overflow-wrap: anywhere; line-height: 1.18; }
-  .dashboard-brand span, .dashboard-brand img { flex: none; width: 2rem; }
+  .dashboard-brand .brand-name b { color: #ff559b; }
+  .dashboard-brand img { flex: none; width: 2rem; }
   .dashboard-bar-actions { flex: none; gap: 0; }
   .dashboard-bar :is(.dashboard-directory, .theme-switch) {
     color: inherit;
@@ -350,7 +351,7 @@
 }
 @media (max-width: 359px) {
   .dashboard-brand { font-size: .79rem; gap: .3rem; }
-  .dashboard-brand span, .dashboard-brand img { width: 1.65rem; }
+  .dashboard-brand img { width: 1.65rem; }
   .dashboard-section-bar h1 { font-size: 1.04rem; }
   .dashboard-back { font-size: .74rem; gap: .05rem; }
   .workspace .panel { padding: .82rem; }

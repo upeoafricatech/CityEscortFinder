@@ -1,9 +1,8 @@
-import Image from "next/image";
+import { BrandIdentity } from "@/components/brand-identity";
 import { readSiteBrand } from "@/lib/public-api";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { MapPin } from "lucide-react";
 import { AccountDashboard } from "@/components/account-dashboard";
 import { ThemeSwitch } from "@/components/theme-switch";
 import { readMembershipCatalog } from "@/lib/membership-catalog";
@@ -18,7 +17,7 @@ export default async function Dashboard() {
   return (
     <section className="account-dashboard">
       <AccountDashboard plans={plans ?? []} hasSessionCookie={preferences.has("sessionid")}
-        brand={<Link className="dashboard-brand" href="/dashboard">{brand.logo ? <Image unoptimized src={brand.logo} width={32} height={32} alt="" style={{objectFit:"contain"}} /> : <span><MapPin size={21} aria-hidden /></span>}{brand.name}</Link>}
+        brand={<Link className="dashboard-brand" href="/dashboard"><BrandIdentity name={brand.name} logo={brand.logo} size={34} /></Link>}
         theme={<ThemeSwitch defaultLight={theme === "light"} />} />
     </section>
   );

@@ -1,19 +1,28 @@
 from datetime import timedelta
 
 from django.conf import settings
-from django.db.models import Prefetch, Q, prefetch_related_objects
+from django.db.models import OuterRef, Prefetch, Subquery, prefetch_related_objects
 from django.utils import timezone
 from rest_framework import filters, generics, serializers
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.profiles.models import Profile
+from apps.accounts.models import ListingOnboarding
+from apps.profiles.models import Profile, ProfileVideo
 from apps.profiles.scanning import cleared
 from apps.profiles.views import PublicProfileSerializer
+from apps.subscriptions.models import MembershipPlan, Subscription
 
 from .agency_workflows import agency_phone, roster_limit
-from .models import AgencyPhoto, AgencyRosterMedia, MassageAgency
+from .contact import normalize_whatsapp_number
+from .models import (
+    AgencyCapacityRequest,
+    AgencyPhoto,
+    AgencyRosterEntry,
+    AgencyRosterMedia,
+    MassageAgency,
+)
 from .views import CitySerializer
 
 
@@ -46,8 +55,12 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
     def get_contact(self, agency) -> dict | None:
         if not (agency.show_calls or agency.show_whatsapp) or (self.context.get("preview") and not agency.show_calls):
             return None
-        phone = agency_phone(agency)
+        phone = self.phone(agency)
         return {"phone": phone, "calls": agency.show_calls, "whatsapp": agency.show_whatsapp} if phone else None
+
+    @staticmethod
+    def phone(agency):
+        return agency_phone(agency)
 
     roster = serializers.SerializerMethodField()
     roster_count = serializers.SerializerMethodField()
@@ -69,7 +82,7 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
             self._places = list(
                 agency.roster.filter(status="active").select_related("verification").order_by("pk")[:roster_limit(agency)]
             )
-            self._phone = agency_phone(agency) if any(
+            self._phone = self.phone(agency) if any(
                 entry.contact_source == "agency" for entry in self._places
             ) else None
         return self._places
@@ -130,9 +143,18 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
     def get_roster(self, agency) -> list[dict]:
         queryset = self.public_roster(agency)
         preview = self.context.get("preview")
-        rows = PublicProfileSerializer(queryset[:4] if preview else queryset, many=True).data
+        if not preview:
+            queryset = queryset.prefetch_related(Prefetch(
+                "videos", queryset=ProfileVideo.published().only("id", "profile_id"), to_attr="public_clips",
+            ))
+        profiles = list(queryset[:4] if preview else queryset)
+        rows = PublicProfileSerializer(profiles, many=True).data
         fields = ("id", "display_name", "gender", "card_photo_id")
-        return [{key: row[key] for key in fields if key in row} for row in rows]
+        result = [{key: row[key] for key in fields if key in row} for row in rows]
+        if not preview:
+            for row, profile in zip(result, profiles, strict=True):
+                row["videos"] = [clip.pk for clip in profile.public_clips]
+        return result
 
     def get_roster_count(self, agency) -> int:
         return self.public_roster(agency).count() + len(self.managed(agency))
@@ -181,25 +203,67 @@ class MassageAgencyDetail(generics.RetrieveAPIView):
         return public_agencies().select_related("city__region", "area__parent")
 
 
+class FeaturedAgencySerializer(PublicAgencyRosterSerializer):
+    """Use only the batched public card data, never fetch a full profile per slide."""
+
+    @staticmethod
+    def phone(agency):
+        return normalize_whatsapp_number(agency.card_phone, agency.city.region.country_id) if agency.card_phone else None
+
+    def places(self, agency):
+        self._phone = self.phone(agency)
+        return agency.active_entries[:agency.paid_limit or agency.BASE_ROSTER_LIMIT]
+
+    def public_roster(self, agency):
+        return [
+            entry.public_member for entry in self.places(agency)
+            if entry.public_member and entry.public_member.city.region.country_id == agency.city.region.country_id
+        ]
+
+    def get_roster(self, agency) -> list[dict]:
+        profiles = sorted(self.public_roster(agency), key=lambda p: (p.display_name, p.pk))
+        return [
+            {"id": p.pk, "display_name": p.display_name, "gender": p.gender, "card_photo_id": p.card_photo_id}
+            for p in profiles[:4]
+        ]
+
+    def get_roster_count(self, agency) -> int:
+        return len(self.public_roster(agency)) + len(self.managed(agency))
+
+
 class FeaturedAgencies(generics.GenericAPIView):
     permission_classes = [AllowAny]
-    serializer_class = PublicAgencyRosterSerializer
+    serializer_class = FeaturedAgencySerializer
 
     def get(self, request):
-        agencies = (
-            public_agencies()
-            .filter(Q(roster__status="active") | Q(gallery__cover=True, gallery__status="approved"))
-            .distinct()
-            .select_related("city__region", "area__parent")
+        now = timezone.now()
+        phone = ListingOnboarding.objects.filter(
+            owner_id=OuterRef("owner_id"), kind=ListingOnboarding.Kind.ORGANISATION,
+            agency_city__region__country_id=OuterRef("city__region__country_id"),
         )
-        featured = []
-        for agency in agencies[:12]:
-            data = self.get_serializer(agency, context={"preview": True}).data
-            if data["roster_count"] or data["cover"]:
-                featured.append(data)
-            if len(featured) == 3:
-                break
-        return Response(featured)
+        limits = AgencyCapacityRequest.objects.filter(
+            agency_id=OuterRef("pk"), status=AgencyCapacityRequest.Status.PAID,
+            term__owner_id=OuterRef("owner_id"), term__country_id=OuterRef("city__region__country_id"),
+            term__plan__audience=MembershipPlan.Audience.ORGANISATION,
+            term__status=Subscription.Status.ACTIVE, term__starts_at__lte=now, term__ends_at__gt=now,
+        ).order_by("-requested_limit")
+        members = Profile.objects.published().with_card_photo().select_related("city__region").only(
+            "id", "display_name", "gender", "city__region__country_id",
+        )
+        portraits = cleared(AgencyRosterMedia.objects.all()).filter(
+            kind="main", status="approved",
+        ).only("id", "kind", "entry_id")
+        entries = AgencyRosterEntry.objects.filter(status="active").select_related(
+            "verification",
+        ).order_by("pk").prefetch_related(
+            Prefetch("profile", queryset=members, to_attr="public_member"),
+            Prefetch("media", queryset=portraits, to_attr="visible_files"),
+        )
+        agencies = public_agencies().select_related("city__region", "area__parent").annotate(
+            card_phone=Subquery(phone.values("agency_contact_phone")[:1]),
+            paid_limit=Subquery(limits.values("requested_limit")[:1]),
+        ).prefetch_related(Prefetch("roster", queryset=entries, to_attr="active_entries"))
+        return Response(self.get_serializer(agencies, many=True, context={"preview": True}).data)
 
 
 def current_checks(entry):

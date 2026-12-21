@@ -1661,6 +1661,9 @@ def test_agency_member_profile_and_media(owner_client, monkeypatch, settings, tm
     with override_settings(ROOT_URLCONF="config.urls"):
         row = Client().get(public).json()["managed_roster"][0]
         assert row["main_photo"] == main["id"] and row["videos"] == [clip["id"]]
+        card = Client().get("/api/v1/massage-agencies/featured/").json()[0]
+        assert card["managed_roster"][0]["main_photo"] == main["id"]
+        assert "videos" not in card["managed_roster"][0]
         assert "Private clip" not in str(row) and "declared_age" not in str(row) and row["age"] is None
         assert row["services"] == [service.name]
         service.active = False

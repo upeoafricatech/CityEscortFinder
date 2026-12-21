@@ -1,13 +1,17 @@
+# Omit query parameters, referers and user-controlled paths from production access logs.
+log_format directory_minimal '$time_iso8601 $request_method $status $body_bytes_sent $request_time';
 map $http_upgrade $directory_connection {
     default upgrade;
     '' close;
 }
 server {
+    access_log /var/log/nginx/access.log directory_minimal;
     listen 80;
     server_name ${APP_DOMAIN};
     return 308 https://${APP_DOMAIN}$request_uri;
 }
 server {
+    access_log /var/log/nginx/access.log directory_minimal;
     listen 443 ssl;
     server_name ${APP_DOMAIN};
     ssl_certificate /etc/nginx/tls/fullchain.pem;
@@ -23,11 +27,13 @@ server {
 }
 
 server {
+    access_log /var/log/nginx/access.log directory_minimal;
     listen 80;
     server_name ${CONSOLE_HOST};
     return 308 https://${CONSOLE_HOST}$request_uri;
 }
 server {
+    access_log /var/log/nginx/access.log directory_minimal;
     listen 443 ssl;
     server_name ${CONSOLE_HOST};
     ssl_certificate /etc/nginx/tls/fullchain.pem;
@@ -42,7 +48,7 @@ server {
     set $directory_api api:8000;
     location = / { return 302 /admin/; }
     location = /admin { return 302 /admin/; }
-    location ~ ^/icon-(192|512)\.png$ {
+    location ~ ^/(icon-(192|512)|maskable-512|brand-mark|favicon)\.png$ {
         set $directory_web web:3000;
         proxy_pass http://$directory_web;
     }

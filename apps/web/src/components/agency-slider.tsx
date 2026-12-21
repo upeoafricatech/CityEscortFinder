@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Building2, ChevronLeft, ChevronRight, Gem, MapPin, Users } from "lucide-react";
+import { ArrowUpRight, Building2, Gem, MapPin, Users } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { CallIcon } from "./call-icon";
 import type { AgencyImage } from "@/lib/api";
@@ -54,10 +54,10 @@ export function AgencySlider({ slides, label, href, cover, location, total, prev
   }
 
   return <div className="diamond-card">
-    <div className="agency-slider" ref={root} tabIndex={-1} role="group" aria-label={label + " profiles"}
+    <div className="agency-slider" ref={root} tabIndex={count > 1 ? 0 : -1} role="group" aria-label={label + " profiles"}
     aria-roledescription="carousel"
     onKeyDown={e => {
-      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (count > 1 && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
         step(e.key === "ArrowRight" ? 1 : -1);
         if (e.target instanceof HTMLAnchorElement) root.current?.focus();
@@ -86,8 +86,6 @@ export function AgencySlider({ slides, label, href, cover, location, total, prev
       </Link>)}
     </div>
     {count > 1 && <>
-      <button className="reel-prev" aria-label="Previous profile" onClick={() => step(-1)}><ChevronLeft /></button>
-      <button className="reel-next" aria-label="Next profile" onClick={() => step(1)}><ChevronRight /></button>
       <span className="sr-only" aria-live={paused ? "polite" : "off"}>{current + 1} / {count}</span>
       <div className="reel-meter" aria-hidden>{slides.map((s,i) => <i key={s.href} data-on={i === current}/>)}</div>
     </>}

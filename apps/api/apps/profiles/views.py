@@ -457,10 +457,7 @@ class PublicProfileSerializer(serializers.ModelSerializer):
     contact_phone = serializers.SerializerMethodField()
 
     def get_contact_phone(self, obj) -> str | None:
-        digits = obj.contact_phone[1:]
-        if obj.share_contact and obj.contact_phone.startswith("+") and digits.isascii() and digits.isdigit():
-            return obj.contact_phone
-        return None
+        return obj.public_phone
 
     def get_area(self, profile) -> dict | None:
         if profile.area and profile.area.publicly_visible:
@@ -561,7 +558,7 @@ class PublicProfileDetailSerializer(PublicProfileSerializer):
         totals = reviews.aggregate(count=models.Count("id"), average=models.Avg("rating"))
         return {
             **totals,
-            "recent": list(reviews.values("id", "rating", "comment", "created_at")[:10]),
+            "recent": list(reviews.values("id", "rating", "comment", "created_at")[:10]) if totals["count"] else [],
         }
 
     def get_viber_phone(self, obj) -> str | None:
@@ -934,10 +931,84 @@ class DirectoryDemographics(serializers.Serializer):
         return attrs
 
 
+class CardPagination(DirectoryPagination):
+    def paginate_queryset(self, queryset, request, view=None):
+        # Sort narrow rows first. Never fetch media annotations and service lists
+        # for thousands of discarded cards. Repeat eligibility on the final read.
+        ids = super().paginate_queryset(queryset.values_list("pk", flat=True), request, view)
+        if not ids:
+            return ids
+        cards = queryset.filter(pk__in=ids).order_by().in_bulk()
+        return [cards[pk] for pk in ids if pk in cards]
+
+
+def filter_directory(queryset, params):
+    country = params.get("country")
+    city = params.get("city")
+    region = params.get("region")
+    area = params.get("area")
+    search = params.get("q")
+    if country:
+        queryset = queryset.filter(city__region__country_id=country.upper())
+    if city:
+        city_id = serializers.UUIDField().run_validation(city)
+        alternate_city = Profile.additional_cities.through.objects.filter(
+            profile_id=models.OuterRef("pk"),
+            city_id=city_id,
+            city__listed_in_directory=True,
+            city__region__country_id=models.OuterRef("city__region__country_id"),
+        )
+        queryset = queryset.filter(
+            models.Q(city_id=city_id) | models.Exists(alternate_city)
+        )
+    if region:
+        region_id = serializers.IntegerField(
+            min_value=1, max_value=2**63 - 1
+        ).run_validation(region)
+        queryset = queryset.filter(city__region_id=region_id)
+    if area:
+        area_id = serializers.UUIDField().run_validation(area)
+        matching_areas = Area.objects.visible().filter(
+            models.Q(pk=area_id) | models.Q(parent_id=area_id)
+        )
+        nearby_area = Profile.nearby_areas.through.objects.filter(
+            area_id__in=matching_areas,
+            profile_id=models.OuterRef("pk"),
+            area__city_id=models.OuterRef("city_id"),
+        )
+        queryset = queryset.filter(
+            models.Q(area_id__in=matching_areas) | models.Exists(nearby_area)
+        )
+    filters = DirectoryDemographics(data=params)
+    filters.is_valid(raise_exception=True)
+    gender = filters.validated_data.get("gender")
+    if gender:
+        queryset = queryset.filter(gender=gender)
+    minimum = filters.validated_data.get("age_min")
+    maximum = filters.validated_data.get("age_max")
+    if minimum is not None or maximum is not None:
+        today = timezone.localdate()
+        queryset = queryset.filter(
+            show_age=True,
+            verified_birth_date__lte=birthday_cutoff(
+                today, minimum if minimum is not None else 18
+            ),
+            verified_birth_date__gt=birthday_cutoff(
+                today, (maximum if maximum is not None else 120) + 1
+            ),
+        )
+    if search:
+        term = serializers.CharField(
+            max_length=60, allow_blank=True
+        ).run_validation(search)
+        queryset = queryset.filter(display_name__icontains=term)
+    return queryset
+
+
 class ProfileList(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = PublicProfileSerializer
-    pagination_class = DirectoryPagination
+    pagination_class = CardPagination
 
     @extend_schema(
         parameters=[
@@ -970,70 +1041,11 @@ class ProfileList(generics.ListAPIView):
             Profile.objects.published(tier=tier)
             .with_directory_tier()
             .with_public_card()
-            .select_related("city__region__country", "area__parent")
-            .with_public_services()
+            .for_directory_cards()
             .order_by("id")
         )
-        country = self.request.query_params.get("country")
-        city = self.request.query_params.get("city")
-        region = self.request.query_params.get("region")
-        area = self.request.query_params.get("area")
-        search = self.request.query_params.get("q")
+        queryset = filter_directory(queryset, self.request.query_params)
         sort = self.request.query_params.get("sort")
-        if country:
-            queryset = queryset.filter(city__region__country_id=country.upper())
-        if city:
-            city_id = serializers.UUIDField().run_validation(city)
-            alternate_city = Profile.additional_cities.through.objects.filter(
-                profile_id=models.OuterRef("pk"),
-                city_id=city_id,
-                city__listed_in_directory=True,
-                city__region__country_id=models.OuterRef("city__region__country_id"),
-            )
-            queryset = queryset.filter(
-                models.Q(city_id=city_id) | models.Exists(alternate_city)
-            )
-        if region:
-            region_id = serializers.IntegerField(
-                min_value=1, max_value=2**63 - 1
-            ).run_validation(region)
-            queryset = queryset.filter(city__region_id=region_id)
-        if area:
-            area_id = serializers.UUIDField().run_validation(area)
-            matching_areas = Area.objects.visible().filter(
-                models.Q(pk=area_id) | models.Q(parent_id=area_id)
-            )
-            nearby_area = Profile.nearby_areas.through.objects.filter(
-                area_id__in=matching_areas,
-                profile_id=models.OuterRef("pk"),
-                area__city_id=models.OuterRef("city_id"),
-            )
-            queryset = queryset.filter(
-                models.Q(area_id__in=matching_areas) | models.Exists(nearby_area)
-            )
-        filters = DirectoryDemographics(data=self.request.query_params)
-        filters.is_valid(raise_exception=True)
-        gender = filters.validated_data.get("gender")
-        if gender:
-            queryset = queryset.filter(gender=gender)
-        minimum = filters.validated_data.get("age_min")
-        maximum = filters.validated_data.get("age_max")
-        if minimum is not None or maximum is not None:
-            today = timezone.localdate()
-            queryset = queryset.filter(
-                show_age=True,
-                verified_birth_date__lte=birthday_cutoff(
-                    today, minimum if minimum is not None else 18
-                ),
-                verified_birth_date__gt=birthday_cutoff(
-                    today, (maximum if maximum is not None else 120) + 1
-                ),
-            )
-        if search:
-            term = serializers.CharField(
-                max_length=60, allow_blank=True
-            ).run_validation(search)
-            queryset = queryset.filter(display_name__icontains=term)
         if sort == "recent":
             queryset = queryset.order_by("-created_at", "id")
         elif sort == "name":
@@ -1041,7 +1053,7 @@ class ProfileList(generics.ListAPIView):
         return queryset
 
 
-class FeaturedProfilePagination(PageNumberPagination):
+class FeaturedProfilePagination(CardPagination):
     page_size = 100
 
 
@@ -1055,6 +1067,19 @@ class FeaturedProfileList(generics.ListAPIView):
             OpenApiParameter(
                 "tier", str, enum=["all", *MembershipPlan.DirectoryTier.values]
             ),
+            OpenApiParameter("country", str, description="Two-letter country code"),
+            OpenApiParameter("region", int, description="County or region identifier"),
+            OpenApiParameter("city", str, description="City UUID"),
+            OpenApiParameter("area", str, description="Neighbourhood UUID"),
+            OpenApiParameter("gender", str, enum=Profile.Gender.values),
+            OpenApiParameter(
+                "age_min", int, description="Minimum displayed age (18 to 120)"
+            ),
+            OpenApiParameter(
+                "age_max", int, description="Maximum displayed age (18 to 120)"
+            ),
+            OpenApiParameter("q", str, description="Profile name"),
+            OpenApiParameter("sort", str, enum=["recent", "name"]),
             OpenApiParameter(
                 "shuffle", int, description="Shuffle seed (1 to 2147483647)"
             ),
@@ -1072,8 +1097,7 @@ class FeaturedProfileList(generics.ListAPIView):
             Profile.objects.published(at=now)
             .with_directory_tier(at=now)
             .with_public_card()
-            .select_related("city__region__country", "area__parent")
-            .with_public_services()
+            .for_directory_cards()
         )
         if tier is None:
             queryset = queryset.exclude(directory_tier="")
@@ -1082,6 +1106,9 @@ class FeaturedProfileList(generics.ListAPIView):
                 choices=MembershipPlan.DirectoryTier
             ).run_validation(tier)
             queryset = queryset.filter(directory_tier=tier)
+        queryset = filter_directory(queryset, params)
+        if params.get("sort") == "name":
+            return queryset.order_by("display_name", "id")
         if seed is not None:
             seed = serializers.IntegerField(
                 min_value=1, max_value=2**31 - 1

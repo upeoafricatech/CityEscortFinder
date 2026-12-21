@@ -60,7 +60,7 @@
       if (!remove?.checked && file && file.size <= 2_000_000 && ["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
         fileUrl = URL.createObjectURL(file);
       }
-      show(remove?.checked ? null : fileUrl || saved);
+      show(remove?.checked ? image.dataset.default : fileUrl || saved);
     };
     image.addEventListener("error", () => {
       image.hidden = true;

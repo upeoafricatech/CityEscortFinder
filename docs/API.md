@@ -1,5 +1,11 @@
 # API
 
+## Videos and upload limits
+
+Public `GET /api/v1/videos/` returns paged, eligible video metadata. Each result includes a nullable `whatsapp` URL derived from the profile's public phone opt-in. The web feed keeps search terms and fetches later pages from the same origin. File endpoints still check eligibility on every request.
+
+Photo and video upload attempts share hourly counters across individual, agency and roster endpoints. Defaults per account are 150 photo and 40 video attempts. Defaults per network address are 600 and 160 respectively. Counters reset at the next UTC hour. Reads consume no upload attempts. Storage, moderation and per-gallery limits still apply. HTTP 429 includes `Retry-After` in seconds. A quota cache failure returns 503. Production requires shared Redis and a trusted proxy that supplies the client IP.
+
 ## Pending membership payments
 
 For authenticated members, `GET /api/v1/billing/me/mpesa-till/` can return `method: null` with `payment_hold` set to `pending` (verification outstanding) or `activation` (confirmed debit awaiting membership). Do not initiate another payment while either hold applies, even after a plan change.

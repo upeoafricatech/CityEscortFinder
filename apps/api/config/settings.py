@@ -244,6 +244,9 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 128 * 1024
 
+# Per account and shared network, per UTC hour. File count and size caps remain separate.
+UPLOAD_LIMITS = {"photo": (150, 600), "video": (40, 160)}
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication"
@@ -254,7 +257,6 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": ["config.throttling.IpScopedRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
-        "video_upload": "20/hour",
         "auth": "15/minute",
         "mail": "5/minute",
         "report": "10/hour",

@@ -3,9 +3,8 @@
 <nav class="sticky" id="nav-sidebar" aria-label="Console">
   <div class="owner-brand-box">
     <a class="owner-brand" href="{% url 'admin:index' %}">
-      {% if console_brand.logo_size %}<img width="34" height="34" style="object-fit:contain" src="{% url 'admin:settings-asset' 'logo' %}" alt="">
-      {% else %}<span class="owner-mark" aria-hidden="true">{{ site_header|first }}</span>{% endif %}
-      <strong class="owner-brand-name">{{ site_header }}</strong>
+      <img width="38" height="38" style="object-fit:contain;flex:none" src="{% if console_brand.logo_size %}{% url 'admin:settings-asset' 'logo' %}{% else %}/brand-mark.png{% endif %}" alt="">
+      <strong class="owner-brand-name">{% if site_header == "CityEscortFinder" %}City<b style="color:#ffb1d5">Escort</b>Finder{% else %}{{ site_header }}{% endif %}</strong>
     </a>
     <button type="button" id="sidebar-pin" class="owner-pin" aria-label="Collapse sidebar">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg>

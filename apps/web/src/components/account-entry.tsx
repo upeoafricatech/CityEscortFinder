@@ -17,13 +17,14 @@ const modes = {
 type Props = {
   initialMode: keyof typeof modes;
   brandName: string;
+  brandLogo: string;
   membership: MembershipSelection | null;
   quote: MembershipQuote | null;
   googleError?: string;
   onAuthenticated?: () => void;
 };
 
-export function AccountEntry({ initialMode, brandName, membership, quote, googleError, onAuthenticated }: Props) {
+export function AccountEntry({ initialMode, brandName, brandLogo, membership, quote, googleError, onAuthenticated }: Props) {
   const [mode, setMode] = useState(initialMode);
   const href = (path: "/auth/login" | "/auth/register") => membership ? membershipHref(path, membership) : path;
   return (
@@ -45,7 +46,7 @@ export function AccountEntry({ initialMode, brandName, membership, quote, google
           <Link className="access-back" href="/"><ArrowLeft size={16} aria-hidden />Back to directory</Link>
         </div>
       </div>
-      <DesktopAccountMap brandName={brandName} />
+      <DesktopAccountMap brandName={brandName} brandLogo={brandLogo} />
     </section>
   );
 }

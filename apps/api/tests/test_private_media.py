@@ -211,3 +211,46 @@ def test_legacy_inline_scan(settings, monkeypatch):
     legacy.data = b"changed"
     with pytest.raises(Http404):
         read_media(legacy)
+
+
+@pytest.mark.django_db
+def test_upload_budgets(settings, monkeypatch):
+    from django.core.cache import cache
+    from rest_framework.test import APIClient
+
+    settings.UPLOAD_LIMITS = {"photo": (2, 3), "video": (1, 2)}
+    client = APIClient()
+    photos = "/api/v1/profile/me/photos/"
+    videos = "/api/v1/profile/me/videos/"
+    gallery = "/api/v1/agency-workspace/gallery/"
+    roster = "/api/v1/agency-workspace/999/"
+    client.force_authenticate(User.objects.create_user("test@example.test"))
+    for _ in range(5):
+        assert client.get(photos).status_code != 429
+        assert client.get(videos).status_code != 429
+    assert client.post(photos).status_code in (400, 403, 404)
+    assert client.post(gallery).status_code in (400, 403, 404)
+    blocked = client.post(roster + "photos/", REMOTE_ADDR="192.0.2.3")
+    assert blocked.status_code == 429 and "account" in blocked.json()["detail"]
+    assert 1 <= int(blocked["Retry-After"]) <= 3600
+    assert client.post(videos).status_code in (400, 403, 404)
+    assert client.post(roster + "videos/").status_code == 429
+    assert client.get(photos).status_code != 429
+    client.force_authenticate(User.objects.create_user("other@example.test"))
+    assert client.post(roster + "photos/").status_code in (400, 403, 404)
+    blocked = client.post(photos, HTTP_X_FORWARDED_FOR="192.0.2.2")
+    assert blocked.status_code == 429 and "network" in blocked.json()["detail"]
+
+    def outage(*args, **kwargs):
+        raise ConnectionError
+    monkeypatch.setattr(cache, "incr", outage)
+    assert client.post(videos).status_code == 503
+
+
+@pytest.mark.django_db
+def test_private_console_headers(client):
+    response = client.get("/admin/login/")
+    assert response["Referrer-Policy"] == "no-referrer"
+    assert "no-store" in response["Cache-Control"]
+    assert "frame-ancestors 'none'" in response["Content-Security-Policy"]
+    assert "camera=()" in response["Permissions-Policy"]

@@ -1395,6 +1395,10 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch, tm
     hit = public.get(public_url, {"search": "Intro"}).json()["results"][0]
     assert hit["poster_id"] == str(poster.pk)
     assert "data" not in hit and "contact_phone" not in hit
+    Profile.objects.filter(pk=profile.pk).update(share_contact=True, contact_phone="+254700000000")
+    assert public.get(public_url).json()["results"][0]["whatsapp"] == "https://wa.me/254700000000"
+    Profile.objects.filter(pk=profile.pk).update(share_contact=False)
+    assert public.get(public_url).json()["results"][0]["whatsapp"] is None
     response = public.get(file_url, HTTP_RANGE="bytes=0-3")
     assert response.status_code == 206
     assert response.content == data[:4]
@@ -1410,6 +1414,32 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch, tm
     assert public.get(file_url).status_code == 404
     assert owner.delete(f"{url}{video_id}/", **headers).status_code == 204
     assert owner.get(url).json() == []
+
+
+@pytest.mark.django_db
+def test_homepage_lists_every_published_agency_without_per_agency_queries(eligible, django_assert_max_num_queries):
+    city = eligible["profile"].city
+    country = eligible["country"]
+    country.listed_in_directory = city.listed_in_directory = True
+    country.save(update_fields=["listed_in_directory"])
+    city.save(update_fields=["listed_in_directory"])
+    now = timezone.now()
+    plan = MembershipPlan.objects.create(slug="diamond-feed", name="Diamond", audience="organisation")
+    for i in range(16):
+        owner = get_user_model().objects.create_user(
+            email=f"feed-{i}@example.test", email_verified_at=now, adult_policy_acknowledged_at=now,
+        )
+        MassageAgency.objects.create(
+            city=city, owner=owner, name=f"Agency {i}", publication_consent=i != 14, approved=i != 15,
+        )
+        Subscription.objects.create(
+            owner=owner, country=country, plan=plan, status="active",
+            starts_at=now - timedelta(days=2), ends_at=now + timedelta(days=1 if i != 13 else -1),
+        )
+    with django_assert_max_num_queries(6):
+        cards = APIClient().get("/api/v1/massage-agencies/featured/").json()
+    assert {row["name"] for row in cards} == {f"Agency {i}" for i in range(13)}
+    assert all(not row["contact"] and not row["roster_count"] for row in cards)
 
 
 @pytest.mark.django_db
@@ -1457,6 +1487,7 @@ def test_agencies_need_approval_consent_and_an_open_catalog_location(eligible):
 def test_featured_profiles_paginate_and_use_public_eligibility(eligible):
     client = APIClient()
     endpoint = "/api/v1/profiles/featured/"
+    assert client.get(endpoint, {"tier": "all", "q": "no-such-listing-796"}).json()["count"] == 0
     assert client.get(endpoint).json()["count"] == 0
 
     premium = MembershipPlan.objects.create(
@@ -1687,6 +1718,15 @@ def test_agency_onboarding_roster_and_paid_capacity(eligible):
         == 200
     )
     assert [row["id"] for row in public.get(path).json()["roster"]] == [str(escort.pk)]
+    clip = ProfileVideo.objects.create(profile=escort, title="Example", consented_at=now, data=b"fixture")
+    assert public.get(path).json()["roster"][0]["videos"] == []
+    clip.status = ProfileVideo.Status.APPROVED
+    clip.save(update_fields=["status"])
+    assert public.get(path).json()["roster"][0]["videos"] == [str(clip.pk)]
+    assert "videos" not in public.get("/api/v1/massage-agencies/featured/").json()[0]["roster"][0]
+    clip.status = ProfileVideo.Status.REJECTED
+    clip.save(update_fields=["status"])
+    assert public.get(path).json()["roster"][0]["videos"] == []
     assert (
         public.get("/api/v1/massage-agencies/featured/").json()[0]["roster_count"] == 1
     )

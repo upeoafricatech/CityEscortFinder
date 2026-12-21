@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandIdentity } from "./brand-identity";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { useState } from "react";
 import africa from "@/data/auth-africa.geo.json";
@@ -77,7 +78,7 @@ const africaDrawing = draw(continent);
 const marketDrawings = new Map(polygons.filter(({ code }) => marketCodes.has(code))
   .map(({ code, rings }) => [code, draw(fit(rings.flat(2), .1, .25), code)]));
 
-export function AccountLocationMap({ catalog, brandName }: { catalog: LocationCatalog | null; brandName: string }) {
+export function AccountLocationMap({ catalog, brandName, brandLogo }: { catalog: LocationCatalog | null; brandName: string; brandLogo: string }) {
   const towns = catalog?.cities ?? locations.features.flatMap(({ properties }) => properties.area === null
     ? [{ id: properties.country + "/" + properties.city, country: properties.country, name: properties.city }]
     : []);
@@ -117,7 +118,7 @@ export function AccountLocationMap({ catalog, brandName }: { catalog: LocationCa
   return (
     <section className="account-map" aria-label="Explore locations">
       <div className="account-map-header">
-        <div><p className="account-map-kicker"><MapPin size={15} aria-hidden /> {brandName}</p><h2>Explore the map</h2></div>
+        <div><p className="account-map-kicker"><BrandIdentity name={brandName} logo={brandLogo} size={22} /></p><h2>Explore the map</h2></div>
         {(country || town) && <button type="button" className="account-map-back" onClick={() => goToCountry(town ? town.country : "")}>
           <ArrowLeft size={15} aria-hidden /> {town ? "Towns" : "Africa"}
         </button>}

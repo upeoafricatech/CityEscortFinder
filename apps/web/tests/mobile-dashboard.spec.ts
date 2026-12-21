@@ -227,6 +227,8 @@ test("paid countdown fits four units at 320px and follows the server deadline wh
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto("/dashboard");
   const timer = page.getByRole("timer");
+  await expect(page.locator(".dashboard-brand .brand-emblem")).toBeVisible();
+  await expect.poll(() => page.locator(".dashboard-brand .brand-emblem").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(timer.locator("dt")).toHaveText(["Days", "Hours", "Minutes", "Seconds"]);
   await expect(timer.locator(".countdown-current").first()).toHaveText("18");
   await expect(page.getByText("Time left live")).toBeVisible();
@@ -275,6 +277,8 @@ test("agency workspace refreshes the timer after confirmation and opens member e
   } }));
   await page.goto("/dashboard/agency");
   await expect(page.getByRole("heading", { name: "Studio" })).toBeVisible();
+  await expect(page.locator(".dashboard-brand .brand-emblem")).toBeVisible();
+  await expect.poll(() => page.locator(".dashboard-brand .brand-emblem").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByRole("timer")).toHaveCount(0);
   membershipEnd = new Date(Date.now() + 29 * 86400000).toISOString();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));

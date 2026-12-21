@@ -6,7 +6,7 @@ import { Building2, Globe2, MapPin, RotateCcw, Search, SlidersHorizontal } from 
 import { useEffect, useId, useRef, useState } from "react";
 import { LocationPicker } from "@/components/location-picker";
 import { genders, listingGenderChoices, request, type LocationCatalog } from "@/lib/api";
-import { type DirectoryFilters, initialSelection } from "@/lib/directory";
+import { type DirectoryFilters, initialSelection, searchHref } from "@/lib/directory";
 
 const countryOrder = new Map(["KE", "UG", "TZ", "ZA"].map((code, index) => [code, index]));
 
@@ -21,8 +21,8 @@ type FilterProps = {
 
 export function LocationFilter(props: FilterProps) {
   return <>
-    <MobileSearch catalog={props.catalog} filters={props.filters}>
-      {navigate => <FilterForm catalog={props.catalog} filters={props.filters} compact sheet={navigate} />}
+    <MobileSearch home={!!props.sidebar} catalog={props.catalog} filters={props.filters}>
+      {navigate => <FilterForm catalog={props.catalog} filters={props.filters} compact sidebar={props.sidebar} sheet={navigate} />}
     </MobileSearch>
     <FilterForm {...props} />
   </>;
@@ -75,7 +75,7 @@ function FilterForm({ catalog, filters, compact = false, sidebar = false, sheet 
   );
 
   return (
-    <form action="/escorts" className={sheet ? "location-filter sheet-form" : "location-filter full-filter"} id={compact ? undefined : "location-search"} aria-labelledby={`${id}-title`} onSubmit={(event) => {
+    <form action={sidebar ? "/#featured-listings" : "/escorts"} className={sheet ? "location-filter sheet-form" : "location-filter full-filter"} id={compact ? undefined : "location-search"} aria-labelledby={`${id}-title`} onSubmit={(event) => {
       if (ageMin && ageMax && Number(ageMin) > Number(ageMax)) {
         event.preventDefault();
         setAdvanced(true);
@@ -89,7 +89,7 @@ function FilterForm({ catalog, filters, compact = false, sidebar = false, sheet 
         new FormData(event.currentTarget).forEach((value, key) => {
           if (typeof value === "string" && value.trim()) query.set(key, value.trim());
         });
-        sheet(`/escorts?${query}`);
+        sheet(searchHref(query, sidebar));
       }
     }}>
       {sheet ? <h2 className="sr-only" id={`${id}-title`}>Search the directory</h2> : sidebar ? <h2 id={`${id}-title`}>Search the directory</h2> : (
@@ -147,7 +147,7 @@ function FilterForm({ catalog, filters, compact = false, sidebar = false, sheet 
           </select>
         </label>
       </div>
-      {sidebar && moreFilters}
+      {sidebar && !sheet && moreFilters}
       <div className="extra-filters" id={`${id}-more`} hidden={!advanced} onInvalid={() => setAdvanced(true)}>
         <label>Minimum age<input type="number" name="age_min" min={18} max={120} placeholder="18" value={ageMin} onChange={(event) => setAgeMin(event.target.value)} /></label>
         <label>Maximum age<input type="number" name="age_max" min={18} max={120} placeholder="Any age" value={ageMax} onChange={(event) => setAgeMax(event.target.value)}
@@ -176,7 +176,7 @@ function FilterForm({ catalog, filters, compact = false, sidebar = false, sheet 
         {(selection.country || gender || advanced || ageMin || ageMax) && (
           <div className="filter-status">
             {country && !country.enabled && <p>Public profiles in {country.name} are currently closed.</p>}
-            <Link className="filter-reset" href={filters.tier ? `/escorts?tier=${filters.tier}` : compact ? "/escorts" : "/"} onClick={() => {
+            <Link className="filter-reset" href={sidebar ? "/#featured-listings" : filters.tier ? `/escorts?tier=${filters.tier}` : compact ? "/escorts" : "/"} onClick={() => {
               setName("");
               setSort("recent");
               setSelection(emptySelection);

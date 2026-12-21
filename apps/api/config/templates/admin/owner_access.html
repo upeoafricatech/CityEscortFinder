@@ -7,17 +7,17 @@
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="referrer" content="same-origin">
   <link rel="manifest" href="/admin/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="{% if console_brand.app_icon_size %}{% url 'owner-brand-asset' 'app-icon-192' %}{% else %}/icon-192.png{% endif %}">
   <script src="{% static 'owner/review-alerts.js' %}?v=6" defer></script>
   <title>{% block title %}{% endblock %} | {{ site_header }}</title>
-  {% if console_brand.favicon_size %}<link rel="icon" href="{% url 'owner-brand-asset' 'favicon' %}">{% endif %}
+  <link rel="icon" href="{% if console_brand.favicon_size %}{% url 'owner-brand-asset' 'favicon' %}{% else %}/favicon.png{% endif %}">
   <link rel="stylesheet" href="{% static 'owner/access.css' %}">
   <script src="{% static 'owner/access.js' %}" defer></script>
 </head>
 <body>
   <div class="access-shell">
     <div class="access-form-side">
-      <a class="access-brand" href="{% url 'admin:login' %}"><span aria-hidden="true">◆</span>{{ site_header }}</a>
+      <a class="access-brand" href="{% url 'admin:login' %}"><img width="38" height="38" style="object-fit:contain" src="{% if console_brand.logo_size %}{% url 'owner-brand-asset' 'logo' %}{% else %}/brand-mark.png{% endif %}" alt=""><strong>{% if site_header == "CityEscortFinder" %}City<b style="color:#ff83bc">Escort</b>Finder{% else %}{{ site_header }}{% endif %}</strong></a>
       <main class="access-form">
         {% block content %}{% endblock %}
       </main>

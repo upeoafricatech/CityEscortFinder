@@ -36,6 +36,11 @@ export function directoryParams(filters: DirectoryFilters) {
   return query;
 }
 
+export function searchHref(query: URLSearchParams, home: boolean) {
+  const suffix = query.size ? `?${query}` : "";
+  return home ? `/${suffix}#featured-listings` : `/escorts${suffix}`;
+}
+
 export function townLink(city: City) {
   return `/escorts?country=${city.country}&city=${city.id}`;
 }

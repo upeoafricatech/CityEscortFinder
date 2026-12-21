@@ -10,7 +10,7 @@ import { FeaturedAgencyCards } from "@/components/featured-agencies";
 import { ProfileCards } from "@/components/directory-results";
 import { LocationFilter } from "@/components/location-filter";
 import type { AgencyRosterPage, LocationCatalog, ProfilePage } from "@/lib/api";
-import { defaultFilters, readDirectoryFilters, townLink } from "@/lib/directory";
+import { directoryParams, readDirectoryFilters, searchHref, type DirectoryFilters } from "@/lib/directory";
 import { publicRead, readSiteBrand } from "@/lib/public-api";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -30,38 +30,39 @@ const destinations = [
 ];
 
 const maxShuffleSeed = 2_147_483_647;
-const listingPageSize = 100;
 
-function listingLink(page: number, shuffle: number) {
-  const params = new URLSearchParams();
-  if (page !== 1) params.set("page", String(page));
+function listingLink(filters: DirectoryFilters, page: number, shuffle: number) {
+  const params = directoryParams({...filters, page});
+  if (page === 1) params.delete("page");
+  if (filters.sort === "recent") params.delete("sort");
   if (shuffle) params.set("shuffle", String(shuffle));
-  const query = params.toString();
-  return `/${query ? `?${query}` : ""}#featured-listings`;
+  return searchHref(params, true);
 }
 
 export default async function Home({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const { page } = readDirectoryFilters(params);
+  const filters = readDirectoryFilters(params);
+  const { page, city, region, country, q, age_min, age_max, gender, tier, area } = filters;
+  const filtered = Boolean(city || country || region || area || tier || gender || q || age_min || age_max || filters.sort === "name");
   const seed = typeof params.shuffle === "string" && /^\d{1,10}$/.test(params.shuffle) ? Number(params.shuffle) : 0;
   const shuffle = seed <= maxShuffleSeed ? seed : 0;
   const nextShuffle = (shuffle + randomInt(1, maxShuffleSeed) - 1) % maxShuffleSeed + 1;
-  const query = new URLSearchParams({ page: String(page), tier: "all" });
+  const query = directoryParams(filters);
+  query.set("tier", tier || "all");
   if (shuffle) query.set("shuffle", String(shuffle));
   const [brand, catalog, live, agencies] = await Promise.all([
     readSiteBrand(),
     publicRead<LocationCatalog>("location-catalog/?covers=1").catch(() => null),
     publicRead<ProfilePage>(`profiles/featured/?${query}`).catch(() => undefined),
-    page === 1 ? publicRead<AgencyRosterPage[]>("massage-agencies/featured/").catch(() => null) : null,
+    page === 1 && !(area || gender || age_min || age_max || tier) ? publicRead<AgencyRosterPage[]>("massage-agencies/featured/").catch(() => null) : null,
   ]);
-  const listings = page === 1 && live ? await previewPage(live, catalog) : live;
-  const shown = listings?.results.length ?? 0;
-  const offset = (page - 1) * listingPageSize;
-  const count = new Intl.NumberFormat("en-KE");
-  const from = shown ? offset + 1 : 0;
-  const through = shown ? offset + shown : 0;
+  const listings = page === 1 && live ? await previewPage(live, catalog, filters) : live;
+  const matchingAgencies = (agencies ?? []).filter(a =>
+    (!city || a.city.id === city) && (!region || String(a.city.region_id) === region) &&
+    (!country || a.city.country === country) && (!q || a.name.toLowerCase().includes(q.toLowerCase())));
+  const closed = catalog?.countries.find(item => item.code === country && !item.enabled);
   const markets = destinations.flatMap((destination) => {
     const country = catalog?.countries.find((item) => item.code === destination.country);
     if (!country) return [];
@@ -84,10 +85,10 @@ export default async function Home({ searchParams }: {
           {brand.name} helps you find verified escorts near you. Browse {markets.length ? markets.map(({ country, cities }, index) => (
             <Fragment key={country.code}>
               {index > 0 && (index === markets.length - 1 ? ", and " : ", ")}
-              <Link href={`/escorts?country=${country.code}`}>{country.name}</Link>
+              <Link href={`/?country=${country.code}#featured-listings`}>{country.name}</Link>
               {cities.length > 0 && <>, including {cities.map((city, cityIndex) => (
                 <Fragment key={city.id}>
-                  {cityIndex > 0 && (cityIndex === cities.length - 1 ? " and " : ", ")}<Link href={townLink(city)}>{city.name}</Link>
+                  {cityIndex > 0 && (cityIndex === cities.length - 1 ? " and " : ", ")}<Link href={`/?country=${city.country}&city=${city.id}#featured-listings`}>{city.name}</Link>
                 </Fragment>
               ))}</>}
             </Fragment>
@@ -99,7 +100,7 @@ export default async function Home({ searchParams }: {
       </section>
 
       <aside className="home-filters" aria-label="Location filters">
-        {catalog ? <LocationFilter catalog={catalog} filters={defaultFilters} sidebar /> :
+        {catalog ? <LocationFilter catalog={catalog} key={query.toString()} filters={filters} sidebar /> :
           <DirectoryRetry message={outage ? "We couldn’t load locations or listings." : "Location search is temporarily unavailable."} />}
       </aside>
 
@@ -109,7 +110,7 @@ export default async function Home({ searchParams }: {
         </div>
         {shortcuts.length > 0 && <>
           <div className="city-photos">
-            {shortcuts.map(city => <Link key={city.id} href={townLink(city)} prefetch={false}>
+            {shortcuts.map(city => <Link key={city.id} href={`/?country=${city.country}&city=${city.id}#featured-listings`} prefetch={false}>
               <Image unoptimized={covers.has(city.name) || !!city.cover_photo_id} src={covers.has(city.name) ? `/preview-media/${covers.get(city.name)}.webp` : city.cover_photo_id ? `/api/v1/photos/${city.cover_photo_id}/file/` : `/destinations/${city.name.toLowerCase()}.webp`} fill alt="" sizes="33vw" loading="eager" />
               <span><MapPin size={14} aria-hidden />{city.name}</span>
             </Link>)}
@@ -119,28 +120,26 @@ export default async function Home({ searchParams }: {
       </section>}
 
       <section className="home-content" id="featured-listings" aria-label="Escort listings">
-        <FeaturedAgencyCards agencies={agencies ?? []} />
+        {filtered && <div className="home-listing-toolbar">
+          <h2>Search results</h2>
+          <Link className="text-link" href="/#featured-listings">Clear filters</Link>
+        </div>}
+        {closed && <p>Public listings in {closed.name} are currently closed.</p>}
+        <FeaturedAgencyCards agencies={matchingAgencies} action={listings && listings.count > 1 && filters.sort !== "name" &&
+          <Link className="home-shuffle" href={listingLink(filters, 1, nextShuffle)} prefetch={false}>
+            <Shuffle size={16} aria-hidden /> Shuffle
+          </Link>
+        } />
         {outage ? null : listings?.results.length ? <ProfileCards profiles={listings.results} /> :
           listings === undefined ? <DirectoryRetry message="Listings are temporarily unavailable." /> :
-          listings === null ? <p>Page unavailable. <Link className="text-link" href={listingLink(1, shuffle)}>Back to the first page</Link></p> :
-          <div className="home-empty"><h3>No individual listings yet.</h3>
-            <p>Approved listings will appear here when available.</p></div>}
-        {listings && <div className="home-listing-toolbar" data-single={listings.count < 2}>
-          <h2 className="mobile-heading">Individual listings</h2>
-          <p className="home-listing-count">
-            {shown > 1 ? `${count.format(from)}–${count.format(through)}` : count.format(from)} of {count.format(listings.count)} {listings.count === 1 ? "listing" : "listings"}
-          </p>
-          <div className="home-listing-actions">
-            <Link className="home-shuffle" href={listingLink(1, nextShuffle)} prefetch={false}>
-              <Shuffle size={16} aria-hidden /> Shuffle
-            </Link>
-          </div>
-        </div>}
+          listings === null ? <p>Page unavailable. <Link className="text-link" href={listingLink(filters, 1, shuffle)}>Back to the first page</Link></p> :
+          <div className="home-empty"><h3>{filtered ? "No matching profiles" : "No individual listings yet."}</h3>
+            <p>{filtered ? "Try a different name or location." : "Approved listings will appear here when available."}</p></div>}
         {(listings?.previous || listings?.next) && (
           <nav className="pagination" aria-label="Listing pages">
-            {listings.previous && <Link className="button button-secondary" href={listingLink(page - 1, shuffle)}>Previous page</Link>}
+            {listings.previous && <Link className="button button-secondary" href={listingLink(filters, page - 1, shuffle)}>Previous page</Link>}
             <span aria-current="page">Page {page}</span>
-            {listings.next && <Link className="button button-secondary" href={listingLink(page + 1, shuffle)}>Next page</Link>}
+            {listings.next && <Link className="button button-secondary" href={listingLink(filters, page + 1, shuffle)}>Next page</Link>}
           </nav>
         )}
       </section>

@@ -244,6 +244,7 @@ html[data-theme="dark"] .settings-menu a[aria-current] { color: #f9a8d4; }
 .preview-page strong { display: block; font-size: 16px; line-height: 1.35; }
 .brand-preview .preview-page p { margin: .35rem 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .preview-mark { display: grid; place-items: center; flex: none; }
+.preview-mark [hidden] { display: none !important; }
 .preview-mark img { width: 100%; height: 100%; object-fit: contain; }
 .preview-mark[data-asset="favicon"] { width: 14px; height: 14px; }
 .preview-mark[data-asset="favicon"] svg { width: 14px; height: 14px; }

@@ -10,7 +10,8 @@ test("slides through individual profiles and links to matching portraits", async
   await slider.scrollIntoViewIfNeeded();
   await expect(slider).toContainText("2 / 11", {timeout:12000});
   await expect(slider.getByLabel("Pause slideshow")).toHaveCount(0);
-  await slider.getByLabel("Previous profile").click();
+  await expect(slider.getByLabel("Previous profile")).toHaveCount(0);
+  await slider.press("ArrowLeft");
   await expect(slider).toContainText("1 / 11");
   await page.waitForTimeout(500);
   const box = (await slider.boundingBox())!;
@@ -70,9 +71,10 @@ test("reduced motion starts paused and wraps between first and last", async ({pa
   await expect(page.locator(".diamond-current")).toHaveText("Zuri");
   await page.waitForTimeout(4500);
   await expect(page.locator(".diamond-current")).toHaveText("Zuri");
-  await slider.getByLabel("Previous profile").click();
+  await expect(slider.getByLabel("Previous profile")).toHaveCount(0);
+  await slider.press("ArrowLeft");
   await expect(page.locator(".diamond-current")).toHaveText("Kito");
-  await slider.getByLabel("Next profile").click();
+  await slider.press("ArrowRight");
   await expect(page.locator(".diamond-current")).toHaveText("Zuri");
 });
 
@@ -82,9 +84,15 @@ test("Diamond agency card stays split on home and directory and opens the agency
   for (const path of ["/", "/agencies?search=Bang"]) {
     await page.goto(path);
     const card = page.locator(".diamond-card").filter({hasText:"Bang Spot"});
+    if (path === "/") await expect(page.locator(".featured-agencies-heading .home-shuffle")).toBeVisible();
     for (const width of [320,390,768,1366]) {
       await page.setViewportSize({width, height:850});
       await expect(card).toBeVisible();
+      await expect(card).toHaveCSS("border-radius", "5px");
+      await expect(card.locator(".reel-prev, .reel-next")).toHaveCount(0);
+      if (path === "/" && process.env.PLAYWRIGHT_LOCAL_CARDS === "1") {
+        await expect(page.locator(".public-directory-card").first()).toHaveCSS("border-radius", "5px");
+      }
       await expect(card.locator(".diamond-call")).toHaveAttribute("href", /^tel:\+\d+$/);
       const photo = (await card.locator(".agency-slider").boundingBox())!;
       const info = (await card.locator(".diamond-info").boundingBox())!;
@@ -93,11 +101,33 @@ test("Diamond agency card stays split on home and directory and opens the agency
     }
     const pick = card.getByRole("button",{name:"Show Maya"});
     if (await pick.isVisible()) await pick.click();
-    else await card.getByRole("button",{name:"Next profile"}).click();
+    else await card.locator(".agency-slider").press("ArrowRight");
     await expect(card.locator(".diamond-current")).toHaveText("Maya");
     await card.getByRole("link",{name:"View agency"}).click();
     await expect(page.locator(".diamond-hero h1")).toHaveText("Bang Spot");
     await expect(page.locator(".diamond-strip button")).toHaveCount(11);
+  }
+});
+
+test("agency portraits share the directory play overlay, gender and corners", async ({page}) => {
+  test.skip(process.env.PLAYWRIGHT_AGENCY_MEDIA !== "1", "Requires the complete 11-person sample galleries");
+  await page.goto("/agencies/1");
+  for (const width of [320,390,1366]) {
+    await page.setViewportSize({width,height:844});
+    for (const parent of [".diamond-strip", ".choice-grid"]) {
+      const tiles = page.locator(parent + " .agency-choice");
+      await expect(tiles).toHaveCount(11);
+      await expect(tiles.locator(".public-directory-card-play")).toHaveCount(11);
+      await expect(tiles.locator('.choice-name .card-gender[title="Female"]')).toHaveCount(10);
+      await expect(tiles.locator('.choice-name .card-gender[title="Male"]')).toHaveCount(1);
+      await expect(tiles.first()).toHaveCSS("border-radius", "5px");
+      const tile = (await tiles.first().boundingBox())!;
+      const icon = (await tiles.first().locator(".public-directory-card-play").boundingBox())!;
+      expect(icon.width / tile.width).toBeCloseTo(.48, 1);
+      expect(Math.abs(icon.x + icon.width/2 - tile.x - tile.width/2)).toBeLessThan(1);
+      expect(Math.abs(icon.y + icon.height/2 - tile.y - tile.height/2)).toBeLessThan(1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
 });
 
@@ -114,8 +144,8 @@ test("seeded galleries decode two distinct additional photos and play each local
       const name = (await tile.getAttribute("aria-label"))!.slice(5);
       await tile.click();
       const modal = page.getByRole("dialog",{name,exact:true});
-      await expect(tile.locator(".choice-count span")).toHaveText(["3","1"]);
-      await expect(tile).toHaveAccessibleDescription("3 photos, 1 video");
+      await expect(tile.locator(".choice-count")).toHaveCount(0);
+      await expect(tile).toHaveAccessibleDescription(/^(Female|Male) · 3 photos, 1 video$/);
       await expect(modal).toContainText("1 of 4");
       await expect(modal.locator(".viewer-strip button")).toHaveCount(4);
       await expect(modal.getByLabel("Photo 1",{exact:true})).toHaveAttribute("aria-pressed","true");

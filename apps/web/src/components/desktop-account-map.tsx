@@ -13,7 +13,7 @@ function subscribe(listener: () => void) {
   return () => query.removeEventListener("change", listener);
 }
 
-export function DesktopAccountMap({ brandName }: { brandName: string }) {
+export function DesktopAccountMap({ brandName, brandLogo }: { brandName: string; brandLogo: string }) {
   const visible = useSyncExternalStore(subscribe, () => window.matchMedia(desktop).matches, () => false);
   const [catalog, setCatalog] = useState<LocationCatalog | null>();
   useEffect(() => {
@@ -26,5 +26,5 @@ export function DesktopAccountMap({ brandName }: { brandName: string }) {
   }, [visible, catalog]);
 
   if (!visible || catalog === undefined) return null;
-  return <MapPanel catalog={catalog} brandName={brandName} />;
+  return <MapPanel catalog={catalog} brandName={brandName} brandLogo={brandLogo} />;
 }

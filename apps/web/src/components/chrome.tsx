@@ -1,17 +1,16 @@
-import Image from "next/image";
+import { BrandIdentity } from "./brand-identity";
 import Link from "next/link";
 import { Suspense } from "react";
-import { MapPin, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 import { PrimaryNavigation } from "./primary-navigation";
 import { ThemeSwitch } from "./theme-switch";
 
-type Identity = { name: string; logo?: string };
+type Identity = { name: string; logo: string };
 
 function BrandLink({ name, logo }: Identity) {
   return (
     <Link className="brand" href="/">
-      {logo ? <Image unoptimized src={logo} alt="" width={36} height={36} style={{objectFit:"contain"}} /> : <span className="brand-mark"><MapPin size={23} aria-hidden /></span>}
-      <span className="brand-name">{name}</span>
+      <BrandIdentity name={name} logo={logo} />
     </Link>
   );
 }

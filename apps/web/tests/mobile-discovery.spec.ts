@@ -9,14 +9,14 @@ test("city shortcuts, neighbourhood search and tab history use catalogue IDs", a
   await page.goto("/");
   const tabs = page.getByRole("navigation", { name: "Main tabs" });
   await expect(tabs.getByRole("link")).toHaveText(["Explore", "Videos", "List profile", "Agencies", "Account"]);
-  await expect(page.getByRole("link", { name: "Mombasa", exact: true })).toHaveAttribute("href", `/escorts?country=KE&city=${mombasa.id}`);
+  await expect(page.getByRole("link", { name: "Mombasa", exact: true })).toHaveAttribute("href", `/?country=KE&city=${mombasa.id}#featured-listings`);
   await page.getByRole("button", { name: "City or neighbourhood" }).tap();
   const search = page.getByRole("searchbox", { name: "City or neighbourhood" });
   await search.fill("NoSuchPlace999");
   await expect(page.getByText(/No matches/)).toBeVisible();
   await search.fill("Kiembeni");
   await page.getByRole("dialog").getByRole("button", { name: /Kiembeni.*Mombasa/ }).first().tap();
-  await expect(page).toHaveURL(`/escorts?country=KE&city=${mombasa.id}&area=${area.id}`);
+  await expect(page).toHaveURL(`/?country=KE&city=${mombasa.id}&area=${area.id}#featured-listings`);
   await expect(page.getByRole("link", { name: "Remove Kiembeni" })).toBeVisible();
   if (!catalog.countries.find((item: { code: string }) => item.code === "KE").enabled) {
     await expect(page.getByText("Public listings in Kenya are currently closed.")).toBeVisible();
@@ -26,7 +26,7 @@ test("city shortcuts, neighbourhood search and tab history use catalogue IDs", a
   await tabs.getByText("Explore").tap();
   await expect(page.getByRole("link", { name: "Remove Kiembeni" })).toBeVisible();
   await page.getByRole("link", { name: "Remove Mombasa" }).tap();
-  await expect(page).toHaveURL("/escorts?country=KE");
+  await expect(page).toHaveURL("/?country=KE#featured-listings");
   await tabs.getByText("Agencies").tap();
   await expect(page).toHaveURL("/agencies");
   await expect(tabs.getByText("Account")).toHaveAttribute("href", "/dashboard");

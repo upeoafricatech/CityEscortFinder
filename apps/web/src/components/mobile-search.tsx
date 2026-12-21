@@ -6,19 +6,19 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { genders, type LocationCatalog } from "@/lib/api";
-import { directoryParams, type DirectoryFilters } from "@/lib/directory";
+import { directoryParams, searchHref, type DirectoryFilters } from "@/lib/directory";
 
-type Props = { catalog: LocationCatalog; filters: DirectoryFilters };
+type Props = { home: boolean; catalog: LocationCatalog; filters: DirectoryFilters };
 type Mode = "places" | "filters";
 
-function results(filters: DirectoryFilters, patch: Partial<DirectoryFilters>) {
+function results(home: boolean, filters: DirectoryFilters, patch: Partial<DirectoryFilters>) {
   const query = directoryParams({ ...filters, ...patch, page: 1 });
   query.delete("page");
   if (query.get("sort") === "recent") query.delete("sort");
-  return query.size ? `/escorts?${query}` : "/escorts";
+  return searchHref(query, home);
 }
 
-function Chips({ catalog, filters: f }: Props) {
+function Chips({ home, catalog, filters: f }: Props) {
   const chips: [string, Partial<DirectoryFilters>][] = [];
   if (f.country) chips.push([catalog.countries.find(c => c.code === f.country)?.name ?? f.country,
     { country: "", region: "", city: "", area: "" }]);
@@ -30,12 +30,12 @@ function Chips({ catalog, filters: f }: Props) {
   if (f.q) chips.push([f.q, { q: "" }]);
   if (f.sort === "name") chips.push(["Name A–Z", { sort: "recent" }]);
   return chips.length ? <nav className="search-chips" aria-label="Applied filters">
-    {chips.map(([label, patch]) => <Link key={Object.keys(patch)[0]} href={results(f, patch)}
+    {chips.map(([label, patch]) => <Link key={Object.keys(patch)[0]} href={results(home, f, patch)}
       aria-label={`Remove ${label}`} prefetch={false}>{label}<X size={15} aria-hidden /></Link>)}
   </nav> : null;
 }
 
-function Places({ catalog, filters, navigate }: Props & { navigate: (url: string) => void }) {
+function Places({ home, catalog, filters, navigate }: Props & { navigate: (url: string) => void }) {
   const [query, setQuery] = useState("");
   const term = query.trim().toLowerCase();
   const towns = new Map(catalog.cities.map(city => [city.id, city]));
@@ -52,7 +52,7 @@ function Places({ catalog, filters, navigate }: Props & { navigate: (url: string
     <div className="place-results">
       {!matches.length && <p role="status">No matches. Try a different city or neighbourhood.</p>}
       {matches.slice(0, 40).map(({ city, name, area, detail }) => city && (
-        <button key={area || city.id} onClick={() => navigate(results(filters,
+        <button key={area || city.id} onClick={() => navigate(results(home, filters,
           { country: city.country, region: "", city: city.id, area }))}>
           <MapPin size={18} aria-hidden /><span>{name}
             <small>{[detail, area && city.name, countries.get(city.country)?.name].filter(Boolean).join(", ")}</small>
@@ -65,7 +65,7 @@ function Places({ catalog, filters, navigate }: Props & { navigate: (url: string
   </div>;
 }
 
-export function MobileSearch({ catalog, filters, children }: Props & { children: (navigate: (url: string) => void) => ReactNode }) {
+export function MobileSearch({ home, catalog, filters, children }: Props & { children: (navigate: (url: string) => void) => ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<Mode | null>(null);
   const router = useRouter();
@@ -119,7 +119,7 @@ export function MobileSearch({ catalog, filters, children }: Props & { children:
       <button aria-haspopup="dialog" onClick={() => open("places")}><Search size={20} aria-hidden />City or neighbourhood</button>
       <button aria-haspopup="dialog" aria-label="More filters" onClick={() => open("filters")}><SlidersHorizontal size={21} aria-hidden /></button>
     </div>
-    <Chips catalog={catalog} filters={filters} />
+    <Chips home={home} catalog={catalog} filters={filters} />
     {mode && createPortal(<dialog ref={dialog} className="search-sheet" aria-labelledby="sheet-heading"
       aria-busy={pending} onCancel={event => { event.preventDefault(); history.back(); }}
       onClick={event => { if (event.target === event.currentTarget) history.back(); }}>
@@ -128,7 +128,7 @@ export function MobileSearch({ catalog, filters, children }: Props & { children:
           <h2 id="sheet-heading">{pending ? "Searching…" : mode === "places" ? "Find a location" : "Filters"}</h2>
           <button aria-label="Close" onClick={() => history.back()}><X size={21} aria-hidden /></button>
         </div>
-        {mode === "places" ? <Places catalog={catalog} filters={filters} navigate={navigate} /> : children(navigate)}
+        {mode === "places" ? <Places home={home} catalog={catalog} filters={filters} navigate={navigate} /> : children(navigate)}
       </div>
     </dialog>, document.body)}
   </div>;

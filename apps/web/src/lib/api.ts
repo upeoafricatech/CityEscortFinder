@@ -57,7 +57,9 @@ export type AgencyWorkspaceData = {
 };
 export type AgencyRosterPage = PublicAgency & {
   opening_hours: string; amenities: string[]; contact: { phone: string; calls: boolean; whatsapp: boolean } | null;
-  gallery: AgencyImage[]; managed_roster?: ManagedMember[]; location: string; roster: Pick<PublicProfile, "id" | "display_name" | "gender" | "card_photo_id">[]; roster_count: number };
+  gallery: AgencyImage[]; managed_roster?: ManagedMember[]; location: string;
+  roster: (Pick<PublicProfile, "id" | "display_name" | "gender" | "card_photo_id"> & { videos?: string[] })[];
+  roster_count: number };
 export type ListingService = { id: string; name: string; active: boolean };
 export const meetingOptions = { incall: "Incall", outcall: "Outcall" } as const;
 export type MeetingPreference = keyof typeof meetingOptions;
