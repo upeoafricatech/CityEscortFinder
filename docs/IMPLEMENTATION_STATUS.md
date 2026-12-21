@@ -1,5 +1,61 @@
 # Implementation status
 
+## Phase 7 · Media safety and recovery · local only
+
+Applied profiles.0026_media_quarantine locally with audit triggers. Profile photos and videos, agency gallery and roster uploads pass through source screening and a separate digest-bound check of the stored bytes. Quarantined items cannot be previewed or approved. The review desk supports retry and Celery retries transient failures. The monitoring probe checks the scanner, queue and quarantine. No changes to public design, membership or publication rules.
+
+Verified on 21 December 2026 with ClamAV 1.5.5 revision 28218. The real isolated engine accepted generated PNG and WebP files and blocked the harmless EICAR fixture. All 49 existing inline items passed. Storage reported zero missing, damaged or unreferenced files. The temporary encrypted drill verified 54 tables in 67 seconds with no reported issues and retained no snapshot. A separate disposable container restored a missing generated WebP from an authenticated archive with a fresh scan and unchanged pending status.
+
+All 153 PostgreSQL backend tests and nine recovery tests passed. Django checks, migration consistency, schema validation and Ruff passed. Tests include outages, blocked approval, retries, roster replacement protection and recovery across four models. Local readiness, homepage, video list and sampled public images returned 200. Anonymous personal and agency upload lists returned 403. Verified scheduled scan task execution. Existing listing, media and billing hashes matched. Account count stayed at 49 and the only account change recorded during the comparison was last_login.
+
+Before release follow [media operations](MEDIA_SAFETY.md). Always select the scanning overlay when rebuilding locally. Schedule daily definition refresh, rehearse peak load and verify private retained offsite recovery and alert delivery. No production rollout or persistent backup scheduling performed.
+
+## Phase 6 · Mobile PWA reliability and notifications · local only
+
+The member install screen uses the browser install prompt when available and retains platform instructions. The member worker checks for upgrades on reconnect and visibility changes. Reload remains explicit. The console has its own manifest, worker and static navigation retry on network failure. Only the public offline HTML was present in Cache Storage. Billing, inbox, session and checkout status refresh on reconnection. Checkout rechecks the account before writes and does not replay interrupted payments.
+
+Applied announcements.0005_device_session and subscriptions.0022_device_session locally. Both device tables were empty before migration. Registrations require an active matching session and fresh opt-in after logout. Expired and unbound devices are excluded from delivery. Payment outcomes and reminders use the member inbox and eligible device queue. Staff review notifications check eligibility and suppress repeat tasks for the same edit and device for 24 hours.
+
+Verified 149 backend tests on disposable PostgreSQL 17 with 16 Django URLField deprecation warnings, 31 Chromium tests on the production web build, migration consistency, API schema validation, TypeScript, ESLint and Ruff. Existing fingerprints matched across 14 tables. All seven original services remain up. The Redis volume mapping was preserved.
+
+Browser tests used real local service workers with simulated install, push and account interactions. No VAPID key was configured locally. No external delivery, production hostname or physical Android and iOS installation was tested. Follow the [device rehearsal](PWA_REHEARSAL.md) before release. No deployment.
+
+## Phase 5 · Backups, monitoring and recovery · local drill only
+
+The [recovery runbook](RECOVERY.md) covers the host tools under `infrastructure/recovery`. The final isolated PostgreSQL 17 restore took 38 seconds on this local dataset. All 53 public tables matched the exported snapshot by row count and hash. Receipt links, migration state, private media integrity, Redis RDB and beat SQLite validation passed. Existing media was inline, with zero files on the private volume. A separate Docker fixture exercised encrypted file extraction and rejection of path traversal. The restore never started outbound jobs.
+
+Eight recovery tests passed locally including injected failed jobs, stale backups, mocked HTTPS alerts, retention, integrity failures and Docker cleanup retries. The CI backend job includes the host tests. The Docker file fixture requires explicit local opt-in. Ruff, Django checks, migration consistency, local health and live Compose probes passed. Source fingerprints matched the prior baseline across 14 account, listing, media and billing tables. The drill left no recovery volumes or backup generations. All seven existing Compose services remained up.
+
+Scheduling remains disabled by request. No persistent backup, production alert receiver, production TLS or full cutover was exercised. The proposed six-hour interval, 14-day retention and two-hour recovery target require operator review, private offsite storage, separately protected keys, a supervisor, an external heartbeat receiver and a production-scale rehearsal. No deployment.
+
+## Phase 4 · Payment readiness and reconciliation · local only
+
+Individual and agency checkout now preserve account-level payment holds across plan changes and archived rates. Billing refreshes outstanding manual and Express payments while visible. A matched debit can wait for membership activation without triggering a second charge. Finance can retry activation or record a verified no-debit decision on eligible unresolved attempts. The console keeps live and sandbox records separate when Express is disabled. Listing publication still requires its own checks.
+
+Applied additive migration `subscriptions.0021_payment_resolution` locally. Before and after counts and existing column hashes matched across 14 tables including 49 accounts, 11 profiles, one agency, 11 roster entries, media records, seven subscriptions and one receipt. Both Redis volumes were retained. No test data was imported into the local application database.
+
+The local production build, ESLint, Ruff, Django checks, migration consistency, schema validation and eight mobile Chromium tests with mocked APIs passed. The homepage, Billing shell and both health endpoints returned 200 on port 8080. Anonymous requests redirected at Finance and received 403 at the receipts API.
+
+All 148 backend tests passed on isolated PostgreSQL 17 with 16 Django URLField deprecation warnings. Manual payment configuration passed `check_payments`. The Express requirement remains unmet locally. Provider responses were simulated. See the [M-Pesa handoff](MPESA.md) for the merchant and sandbox rehearsal requirements and the [production roadmap](PRODUCTION_ROADMAP.md) for the remaining phases. No deployment.
+
+## Phase 3 · Private media and public usernames · local only
+
+New Compose uploads use a private persistent volume for profile photos, videos, agency galleries and managed-person files. Public delivery still rechecks eligibility. Existing database media remains in place. Uploads are sanitized and reviewed, file hashes are checked on read, and retired files are removed after commit. Staff can approve replacements in the Review desk. The gallery proxy now accepts valid photo uploads above 128 KB. Email signup requires a public alias and prepopulates the editable individual listing name. Existing names, agency names and login identifiers remain separate.
+
+Applied accounts.0014, locations.0017 and profiles.0025 locally. Checksums of pre-existing columns matched across eleven tables. The local private volume started empty. Tested new files in isolated storage. The full isolated PostgreSQL run passed 146 tests, then 10 focused PostgreSQL cases passed against the final changes including replacement moderation, storage integrity and signup. SQLite focused suites passed. Django checks, schema validation, migration consistency, Ruff, web build, changed-file ESLint and nine Chromium checks passed. Browser checks used intercepted account and media APIs. Local readiness and Nginx syntax passed and the worker recovered after a startup probe timeout. A 180 KB anonymous gallery request reached authorization and a 3.2 MB request was rejected by the proxy.
+
+Production rollout still requires durable storage provisioning, encrypted backups and a paired restore rehearsal. See [private media operations](DEPLOYMENT.md#private-listing-media). No external deployment or live-user uploads were performed.
+
+## Staff access and publication checks · local only
+
+Production settings separate the staff host and require authenticator MFA. Session revocation and role changes take effect on subsequent requests. The existing admin shell now includes the Review desk. Individual age and identity decisions, managed-person checks, publication consent, listing review, media approval and membership are separately enforced. Check validity defaults to 365 days. Agency approvals require current evidence for the correct roster revision. Existing local previews stay local.
+
+The isolated PostgreSQL suite passed 138 tests with 16 Django URLField deprecation warnings. Seven targeted SQLite tests passed after tightening the agency media check in the existing editor. Ruff passed.
+
+Applied accounts.0013, locations.0016 and activity.0004 to local PostgreSQL. All ten before/after table checksums matched, including accounts, profiles, agency rosters, media, subscriptions and receipts. Visibility remained one ordinary profile, seven including local samples, and one agency. Django checks and migration consistency passed. The local homepage, onboarding, readiness, console login, manifest and review stylesheet returned 200. Anonymous console and review requests redirected to login.
+
+Validated production Compose configuration and Nginx routing syntax with placeholder hosts and TLS directives omitted from the syntax test. Django deployment checks warn about the proxy-owned HTTPS redirect and disabled HSTS subdomains and preload. Rehearse HTTPS on both real hostnames, SMTP enrollment, staff recovery, physical-device use, case handling and backup restoration in an isolated environment before release. Verification requires an approved external process. The application records staff decisions against case UUIDs without importing documents or querying a provider. No production services or credentials were provisioned.
+
 ## Local rebuild and mobile account tabs
 
 Rebuilt the application images from main a5c9a71 with the local mobile tab update. The API, worker and scheduler report Django 5.2.20. Existing PostgreSQL and Redis services stayed in place. Checksums matched across eight account, profile, agency and media tables.

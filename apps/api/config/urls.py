@@ -63,7 +63,10 @@ def live(request):
 
 @require_safe
 def ready(request):
+    from apps.profiles.private_media import check_storage
+
     try:
+        check_storage()
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
         key = f"readiness:{uuid4()}"
@@ -178,6 +181,8 @@ urlpatterns = [
         name="schema",
     ),
 ]
+if settings.CONSOLE_ENABLED:
+    urlpatterns.append(path("", include("config.owner_urls")))
 if settings.DEBUG:
     from apps.locations.local_preview import local_agency, preview_file
     from apps.profiles.local_cards import local_cards
@@ -187,7 +192,6 @@ if settings.DEBUG:
         path("internal/local-cards/<slug:key>.<str:ext>", local_cards),
         path("internal/local-agency/", local_agency),
         path("api/v1/local-agency-media/<uuid:pk>/", preview_file),
-        path("", include("config.owner_urls")),
         *staticfiles_urlpatterns(),
     ]
     if settings.PRICING_PREVIEW:

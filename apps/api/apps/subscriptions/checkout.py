@@ -103,6 +103,15 @@ class MyTillCheckout(generics.GenericAPIView):
         selection = TillCheckoutSelection(data=request.query_params)
         selection.is_valid(raise_exception=True)
         rate = self.rate_for(request.user, selection.validated_data)
+        unresolved = DarajaSandboxPayment.unresolved(request.user).first()
+        waiting = OfflinePaymentSubmission.with_receipt_status().filter(
+            owner=request.user, confirmed=False, rejected_at__isnull=True,
+        ).first()
+        if (unresolved and (not rate or unresolved.plan_id != rate.plan_id or unresolved.term_days != rate.duration_days
+                            or not (sandbox_enabled() or live_enabled()) or unresolved.provider_confirmed_at
+                            or request.user.email.endswith("@example.test") != unresolved.is_sandbox)
+                or waiting and (not rate or waiting.rate_id != rate.pk)):
+            return Response({"method": None, "payment_hold": "activation" if unresolved and unresolved.provider_confirmed_at else "pending"})
         config = BillingConfiguration.objects.filter(pk=1).first()
         if not rate:
             return Response({"method": None})
@@ -171,14 +180,15 @@ class MyTillCheckout(generics.GenericAPIView):
                 or offline and data["offline"] != config.offline_instructions or data["amount"] != price
                 or bank and data["account"] != config.paybill_account):
             return Response({"detail": "Payment details have changed. If you already paid, contact support with the transaction code."}, status=409)
-        if (OfflinePaymentSubmission.with_receipt_status().filter(
-            owner=request.user, rate=rate, confirmed=False, rejected_at__isnull=True,
-        ).exists() or OfflinePaymentSubmission.objects.filter(reference=reference, rejected_at__isnull=True).exists()
+        if OfflinePaymentSubmission.with_receipt_status().filter(
+            owner=request.user, confirmed=False, rejected_at__isnull=True,
+        ).exists():
+            return Response({"detail": "Another payment is awaiting verification. Check Billing before paying again."}, status=409)
+        if (OfflinePaymentSubmission.objects.filter(reference=reference, rejected_at__isnull=True).exists()
                 or AgencyCapacityRequest.objects.filter(payment_reference__iexact=reference).exists()
                 or MembershipReceipt.objects.filter(reference__iexact=reference).exists()):
             return Response({"detail": "This transaction code has already been recorded."}, status=409)
-        if DarajaSandboxPayment.objects.filter(owner=request.user, plan=rate.plan, term_days=rate.duration_days,
-                status__in=["starting", "pending", "review"], is_sandbox=sandbox_enabled()).exists():
+        if DarajaSandboxPayment.unresolved(request.user).exists():
             return Response({"detail": "An STK Push is still pending."}, status=409)
         submission, _ = OfflinePaymentSubmission.objects.get_or_create(
             owner=request.user, reference=reference,

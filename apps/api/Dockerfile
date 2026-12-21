@@ -8,7 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && apt-g
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 RUN groupadd --system directory && useradd --system --gid directory directory \
-    && mkdir -p /var/lib/celery && chown directory:directory /var/lib/celery
+    && mkdir -p /var/lib/celery /app/staticfiles /var/lib/directory-media \
+    && chown directory:directory /var/lib/celery /app/staticfiles /var/lib/directory-media \
+    && chmod 700 /var/lib/directory-media
 COPY --from=wheels /wheels /wheels
 COPY requirements.txt .
 RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt && rm -r /wheels

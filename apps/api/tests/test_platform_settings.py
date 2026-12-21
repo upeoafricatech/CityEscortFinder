@@ -118,7 +118,7 @@ def test_invited_recipient_session_after_approval_change(settings, withdraw):
     owner.post("/admin/login/", {"username": "owner@company.test", "password": password})
     access = "/admin/settings/access/"
     assert owner.post(access, {"approve": "1", "email": email}).status_code == 302
-    invitation = owner.post("/admin/invite/", {"email": email}).context["invitation_code"]
+    invitation = owner.post("/admin/invite/", {"email": email, "role": "admin"}).context["invitation_code"]
     if withdraw:
         assert owner.post(access, {"remove": email}).status_code == 302
 

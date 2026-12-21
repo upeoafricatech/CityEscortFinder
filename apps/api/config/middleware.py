@@ -132,3 +132,20 @@ def csrf_failure(request, reason=""):
             },
         )
     return django_csrf_failure(request, reason)
+
+
+def console_host(get_response):
+    def middleware(request):
+        if settings.PRODUCTION:
+            from django.http import HttpResponseNotFound
+
+            console = owner_console_request(request)
+            on_console = request.get_host().partition(":")[0].lower() == settings.CONSOLE_HOST
+            if console != on_console or (console and not settings.CONSOLE_ENABLED):
+                return HttpResponseNotFound()
+        response = get_response(request)
+        if owner_console_request(request):
+            response["Cache-Control"] = "private, no-store"
+            response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+    return middleware

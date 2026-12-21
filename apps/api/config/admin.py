@@ -22,6 +22,10 @@ class OwnerAdminSite(AdminSite):
     def login(self, request, extra_context=None):
         from .staff_access import STAFF_SESSION, bootstrap_open, eligible_owner
 
+        if settings.CONSOLE_MFA:
+            from .console_auth import sign_in
+            return sign_in(request, self)
+
         signed_out = request.method == "GET" and request.session.pop(
             "owner_console_notice", None
         ) == "signed_out"
@@ -59,9 +63,13 @@ class OwnerAdminSite(AdminSite):
         from apps.subscriptions.finance import finance
 
         from .platform_settings import asset, workspace
+        from .review_desk import assistance, desk, media
         from .staff_directory import staff_action, staff_directory
 
         return [
+            path("reviews/", self.admin_view(lambda request: desk(request, self)), name="review-desk"),
+            path("reviews/<slug:kind>/<uuid:pk>/", self.admin_view(media), name="desk-media"),
+            path("assistance/", self.admin_view(lambda request: assistance(request, self)), name="member-assistance"),
             path("settings/", self.admin_view(lambda request: workspace(request, self)), name="platform-settings"),
             path("settings/assets/<slug:kind>/", self.admin_view(asset), name="settings-asset"),
             path("settings/<slug:section>/", self.admin_view(lambda request, section: workspace(request, self, section)), name="settings-section"),
@@ -77,7 +85,15 @@ class OwnerAdminSite(AdminSite):
         ]
 
     def index(self, request, extra_context=None):
+        from django.shortcuts import redirect
+
         from apps.subscriptions.owner_metrics import owner_overview
+
+        from .console_roles import HOME
+        from .staff_access import console_role
+
+        if not request.user.is_superuser:
+            return redirect(HOME[console_role(request.user)])
 
         return super().index(
             request, {"metrics": owner_overview(request.GET), **(extra_context or {})}
@@ -104,9 +120,10 @@ class OwnerAdminSite(AdminSite):
         return owner_invite(request, self)
 
     def has_permission(self, request):
+        from .console_auth import valid_proof
         from .staff_access import STAFF_SESSION, eligible_owner
 
-        return eligible_owner(request.user) and getattr(request, "session", {}).get(
+        return eligible_owner(request.user) and valid_proof(request) and getattr(request, "session", {}).get(
             STAFF_SESSION
         ) == str(request.user.pk)
 

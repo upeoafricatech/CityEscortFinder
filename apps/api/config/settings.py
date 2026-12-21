@@ -12,6 +12,11 @@ if APP_ENV not in {"development", "test", "production"}:
 
 PRODUCTION = APP_ENV == "production"
 DEBUG = APP_ENV == "development"
+MEDIA_SCANNER_HOST = os.environ.get("MEDIA_SCANNER_HOST", "").strip()
+MEDIA_SCAN_REQUIRED = PRODUCTION or bool(MEDIA_SCANNER_HOST)
+PRIVATE_MEDIA_ROOT = os.environ.get("PRIVATE_MEDIA_ROOT", "/var/lib/directory-media" if PRODUCTION else "")
+if PRODUCTION and PRIVATE_MEDIA_ROOT != "/var/lib/directory-media":
+    raise ImproperlyConfigured("Mount the private media volume at /var/lib/directory-media.")
 PRICING_PREVIEW = os.environ.get("PRICING_PREVIEW") == "1"
 PAYMENT_SANDBOX_MODE = os.environ.get("PAYMENT_SANDBOX_MODE", "0") == "1"
 DARAJA_LIVE_ENABLED = os.environ.get("DARAJA_LIVE_ENABLED") == "1"
@@ -125,6 +130,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "config.middleware.console_host",
     "config.middleware.api_response_headers",
     "config.middleware.WorkspaceSessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -133,6 +139,7 @@ MIDDLEWARE = [
     "config.middleware.member_session_boundary",
     "apps.activity.context.activity_middleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "config.console_roles.ConsolePolicy",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 ROOT_URLCONF = "config.urls"
@@ -196,6 +203,9 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 300,
     },
 }
+
+if MEDIA_SCAN_REQUIRED:
+    CELERY_BEAT_SCHEDULE["scan-media"] = {"task": "apps.profiles.tasks.scan_media", "schedule": 30}
 
 CELERY_BEAT_SCHEDULE["dispatch-reminders"] = {"task": "apps.subscriptions.push.dispatch", "schedule": 60}
 
@@ -265,3 +275,30 @@ SPECTACULAR_SETTINGS = {
 
 WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
 GA_REPORT_ACCESS_TOKEN = os.environ.get("GA_REPORT_ACCESS_TOKEN", "")
+
+
+VERIFICATION_VALID_DAYS = int(os.environ.get("VERIFICATION_VALID_DAYS", "365"))
+if not 1 <= VERIFICATION_VALID_DAYS <= 3650:
+    raise ImproperlyConfigured("Set a verification term between 1 and 3650 days.")
+
+CONSOLE_HOST = os.environ.get("CONSOLE_HOST", "").strip().lower() if PRODUCTION else ""
+CONSOLE_ENABLED = DEBUG or bool(CONSOLE_HOST)
+CONSOLE_MFA = PRODUCTION or os.environ.get("CONSOLE_MFA") == "1"
+CONSOLE_MFA_KEY = os.environ.get("CONSOLE_MFA_KEY", "")
+STATIC_ROOT = BASE_DIR / "staticfiles"
+if CONSOLE_HOST:
+    import re
+
+    if (not re.fullmatch(r"[a-z0-9][a-z0-9.-]+[a-z0-9]", CONSOLE_HOST)
+            or CONSOLE_HOST == urlsplit(APP_BASE_URL).hostname):
+        raise ImproperlyConfigured("Use a separate console hostname.")
+    ALLOWED_HOSTS.append(CONSOLE_HOST)
+if CONSOLE_ENABLED and CONSOLE_MFA:
+    from cryptography.fernet import Fernet
+
+    try:
+        Fernet(CONSOLE_MFA_KEY)
+    except (ValueError, TypeError):
+        raise ImproperlyConfigured("Configure a dedicated Fernet CONSOLE_MFA_KEY.") from None
+    if not EMAIL_HOST:
+        raise ImproperlyConfigured("Authenticator enrollment requires SMTP.")

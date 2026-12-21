@@ -273,11 +273,13 @@ function DraftWorkspace({ account, onAccountChange, initialDraft, locations, onb
     const timer = window.setInterval(refreshPublication, 15_000);
     window.addEventListener("focus", refreshPublication);
     document.addEventListener("visibilitychange", refreshPublication);
+    window.addEventListener("online", refreshPublication);
     return () => {
       controller.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", refreshPublication);
       document.removeEventListener("visibilitychange", refreshPublication);
+      window.removeEventListener("online", refreshPublication);
     };
   }, [agency, publicationProfile, onAccountChange, account.email, account.profile_in_trash]);
   const agencyListing = agency ? onboarding?.agency_listing : null;

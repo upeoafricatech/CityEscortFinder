@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from apps.accounts.models import PlatformSettings, User
 
 from .models import Profile, ProfilePhoto, ProfileVideo
+from .private_media import create_upload, read_media
 
 MAX_BYTES = 2 * 1024 * 1024
 
@@ -99,6 +100,9 @@ class PhotoUploadSerializer(serializers.Serializer):
             data = photo.read(MAX_BYTES + 1)
         if len(data) > MAX_BYTES:
             raise ValidationError({"photo": "Choose a photo no larger than 2 MB."})
+        from apps.profiles.scanning import check_source
+
+        check_source(data)
         attrs["photo"] = clean_photo(data, attrs["kind"] == ProfilePhoto.Kind.MAIN)
         return attrs
 
@@ -160,7 +164,8 @@ class OwnerPhotoList(generics.ListCreateAPIView):
                 raise ValidationError(
                     {"photo": "Remove a photo in this group before adding another."}
                 )
-            photo = profile.photos.create(
+            photo = create_upload(
+                ProfilePhoto, profile=profile,
                 kind=data["kind"], data=data["photo"], consented_at=timezone.now()
             )
         return Response(self.get_serializer(photo).data, status=201)
@@ -185,7 +190,7 @@ class OwnerPhotoDetail(generics.DestroyAPIView):
 
 
 def serve_photo(request, photo):
-    data = bytes(photo.data)
+    data = read_media(photo)
     return HttpResponse(
         b"" if request.method == "HEAD" else data,
         content_type="image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else "image/jpeg",

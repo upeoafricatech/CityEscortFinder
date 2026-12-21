@@ -1,0 +1,75 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/desk.css' %}">{% endblock %}
+{% block content %}
+<section class="desk">
+  <nav aria-label="Review queues">{% for key,label in tabs.items %}<a href="?queue={{ key }}" {% if key == kind %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <form class="desk-find" method="get">
+    <input type="hidden" name="queue" value="{{ kind }}">
+    <input type="search" name="q" value="{{ query }}" placeholder="Search by name" aria-label="Search by name">
+    {% if not is_media %}<label><input type="checkbox" name="all" value="1" {% if all_rows %}checked{% endif %}> Include reviewed</label>{% endif %}
+    <button>Filter</button>
+    <strong>{{ rows.paginator.count }} result{{ rows.paginator.count|pluralize }}</strong>
+  </form>
+  {% if kind == "checks" or kind == "roster" %}
+  <p>Checks expire after {{ days }} days. Confirm each person independently using the approved secure process. Enter only the case UUID. Never attach ID documents. Verification does not approve listing content.</p>
+  {% endif %}
+  {% for item in rows %}
+    <article>
+      <header><h2>{{ item.heading|default:"Unnamed listing" }}</h2><small>{{ item.pk }}</small></header>
+      {% if item.replaces_id %}<p>Replacement · Approval will retire the previous file.</p>{% endif %}
+      {% if kind == "listings" %}
+        <p>{{ item.city }} · {{ item.get_moderation_status_display }}</p>
+        <p>{{ item.introduction }}</p>
+        <p>{{ item.gender }} · {{ item.meeting_preferences|join:", " }} · {{ item.services.all|join:", " }}</p>
+        {% if item.listing_edit.status == "pending" %}
+          <form method="post" action="{% url 'admin:profile-review-edit' item.pk %}">
+            {% csrf_token %}<input type="hidden" name="edit_version" value="{{ item.listing_edit.version }}">
+            <dl>{% for field,value in item.listing_edit.changes.items %}<dt>{{ field }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+            <button name="edit_decision" value="approve">Approve changes</button>
+            <button name="edit_decision" value="reject" class="quiet">Reject changes</button>
+          </form>
+        {% endif %}
+      {% elif kind == "checks" %}
+        <p>Age check · {{ item.age_verified_at|date:"j M Y H:i"|default:"Outstanding" }} &nbsp; Identity · {{ item.identity_verified_at|date:"j M Y H:i"|default:"Outstanding" }}</p>
+        <p>Publication consent · {{ item.publication_consent|yesno:"Confirmed,Not given" }}</p>
+      {% elif kind == "roster" %}
+        <p>{{ item.agency.name }} · {{ item.get_status_display }} · Last check {{ item.verification.checked_at|date:"j M Y H:i"|default:"outstanding" }}</p>
+      {% elif not item.scan_ready %}
+        <p role="status">Quarantined · {% if item.scan_state == "blocked" %}File blocked by scanner{% elif item.scan_state == "missing" %}Storage check failed{% else %}Safety check required before preview or approval{% endif %}.</p>
+      {% elif item.video %}
+        <video controls playsinline preload="none" src="{% url 'admin:desk-media' kind item.pk %}"></video>
+      {% else %}
+        <img loading="lazy" src="{% url 'admin:desk-media' kind item.pk %}" alt="Pending review for {{ item.heading }}">
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}<input type="hidden" name="item" value="{{ item.pk }}"><input type="hidden" name="version" value="{{ item.snapshot }}">
+        {% if kind == "checks" or kind == "roster" %}
+          <label>Verification case UUID <input type="text" name="case" autocomplete="off" maxlength="36" required></label>
+          {% if kind == "checks" %}
+            <button name="decision" value="age">Verify adult age</button>
+            <button name="decision" value="identity">Verify identity</button>
+            {% if item.age_verified_at %}<button class="quiet" name="decision" value="revoke-age">Revoke age check</button>{% endif %}
+            {% if item.identity_verified_at %}<button class="quiet" name="decision" value="revoke-identity">Revoke identity check</button>{% endif %}
+          {% else %}
+            <label><input type="checkbox" name="adult" required> Adult age verified</label>
+            <label><input type="checkbox" name="identity" required> Identity verified</label>
+            <label><input type="checkbox" name="consent" required> Consent verified</label>
+            <button name="decision" value="verify">Save checks</button>
+            <button class="quiet" name="decision" value="revoke" formnovalidate>Revoke checks</button>
+          {% endif %}
+          <button class="quiet" name="decision" value="withdraw" formnovalidate>Record consent withdrawal</button>
+        {% else %}
+          {% if is_media or item.moderation_status == "pending" %}
+            {% if is_media and not item.scan_ready and item.scan_state != "blocked" %}<button name="decision" value="retry">Retry scan</button>{% endif %}
+            {% if not is_media or item.scan_ready %}<button name="decision" value="approved">Approve</button>{% endif %}
+            <button name="decision" class="quiet" value="rejected">Reject</button>
+          {% endif %}
+          {% if kind == "listings" and item.moderation_status != "restricted" %}<button class="quiet" name="decision" value="hold">Suspend immediately</button>{% endif %}
+        {% endif %}
+      </form>
+    </article>
+  {% empty %}<article>No matching records.</article>{% endfor %}
+  {% if rows.has_other_pages %}<nav>{% if rows.has_previous %}<a href="{% querystring page=rows.previous_page_number %}">Previous</a>{% endif %} Page {{ rows.number }} of {{ rows.paginator.num_pages }} {% if rows.has_next %}<a href="{% querystring page=rows.next_page_number %}">Next</a>{% endif %}</nav>{% endif %}
+</section>
+{% endblock %}

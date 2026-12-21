@@ -177,7 +177,7 @@ def manage_roster(agency_id, actor, data):
             raise ValidationError("Your roster is full. Request more places or remove an entry.")
         entry = AgencyRosterEntry(agency=agency)
     else:
-        entry = agency.roster.filter(
+        entry = agency.roster.select_for_update().filter(
             pk=data["entry_id"], profile__isnull=True, revision=data["revision"]
         ).exclude(status="removed").first()
         if not entry:

@@ -4,12 +4,13 @@ from datetime import timedelta
 from io import BytesIO
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -62,7 +63,7 @@ class CollectionSettings(forms.ModelForm):
 
     def __init__(self, *args, section=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields.pop("stk_enabled" if live_enabled() else "live_stk_enabled")
+        self.fields.pop("stk_enabled" if settings.APP_ENV == "production" else "live_stk_enabled")
 
         if section:
             groups = {"support": ["support_whatsapp"], "offline": ["offline_instructions", "offline_enabled"],
@@ -129,7 +130,7 @@ def decide(data):
                 or AgencyCapacityRequest.objects.filter(payment_reference__iexact=item.reference).exists()
                 or OfflinePaymentSubmission.with_receipt_status().filter(rejected_at__isnull=True).filter(
                     Q(reference__iexact=item.reference) | Q(owner_id=owner_id, confirmed=False)).exists()
-                or DarajaSandboxPayment.objects.filter(owner_id=owner_id, status__in=["starting", "pending", "review"]).exists()):
+                or DarajaSandboxPayment.unresolved(owner_id).exists()):
             raise ValidationError("A receipt or another submission needs checking before reopening.")
         item.rejected_at = None
         item.rejection_reason = ""
@@ -204,26 +205,53 @@ def listing_target(owner, plan):
 
 @require_http_methods(["GET", "POST"])
 def finance(request, site):
-    if not request.user.is_superuser:
+    from config.staff_access import console_role
+    if console_role(request.user) not in {"admin", "finance"}:
         raise PermissionDenied
     config = BillingConfiguration.objects.filter(pk=1).first() or BillingConfiguration()
     if request.method == "POST":
         action = request.POST.get("action")
         if action in {"recheck", "no-debit"}:
-            from .daraja import DarajaError, finish_attempt, reconcile_payment
+            from .daraja import (
+                DarajaError,
+                activate_confirmed,
+                finish_attempt,
+                reconcile_payment,
+            )
 
-            attempt = get_object_or_404(DarajaSandboxPayment, pk=request.POST.get("attempt"),
-                                        is_sandbox=not live_enabled(), status="review")
+            attempt = get_object_or_404(DarajaSandboxPayment.current_environment(),
+                                        pk=request.POST.get("attempt"), status="review")
+            now = timezone.now()
+            available = DarajaSandboxPayment.objects.filter(pk=attempt.pk, status="review").filter(
+                Q(next_check_at=None) | Q(next_check_at__lte=now)
+            )
             if action == "no-debit" and request.POST.get("matched") == "on":
-                finish_attempt(attempt, "failed", expected="review")
-                messages.success(request, "Closed after statement verification.")
+                with transaction.atomic():
+                    locked = available.select_for_update().first()
+                    if locked and finish_attempt(locked, "failed", expected="review", closed_by=request.user):
+                        messages.success(request, "Closed after statement verification.")
+                    else:
+                        messages.error(request, "A debit was confirmed or a check is in progress. This attempt remains open.")
+            elif action == "recheck" and attempt.provider_confirmed_at:
+                activate_confirmed(attempt, recheck=True)
+                attempt.refresh_from_db()
+                if attempt.receipt_id:
+                    messages.success(request, "Membership activated. Receipt issued.")
+                else:
+                    messages.error(request, "Activation is still blocked. Check the listing and receipt history.")
             elif action == "recheck" and attempt.checkout_id and (provider := configured_provider()):
+                lease = now + timedelta(seconds=90)
+                if not available.update(next_check_at=lease, checked_at=now, check_count=F("check_count") + 1):
+                    messages.error(request, "A check is already in progress. Refresh the table.")
+                    return redirect(reverse("admin:finance") + "?tab=stk")
                 try:
                     reconcile_payment(attempt, provider, recheck=True)
                     attempt.refresh_from_db()
                     messages.info(request, f"Provider check: {attempt.get_status_display()}.")
                 except DarajaError as error:
                     messages.error(request, str(error))
+                finally:
+                    DarajaSandboxPayment.objects.filter(pk=attempt.pk, status="review", next_check_at=lease).update(next_check_at=None)
             else:
                 messages.error(request, "Check the statement or provider connection.")
             return redirect(reverse("admin:finance") + "?tab=stk")
@@ -252,7 +280,7 @@ def finance(request, site):
                 messages.error(request, " ".join(errors))
     tab = request.GET.get("tab", "payments")
     submissions = OfflinePaymentSubmission.with_receipt_status()
-    prompts = DarajaSandboxPayment.objects.filter(is_sandbox=not live_enabled())
+    prompts = DarajaSandboxPayment.current_environment()
     pending = submissions.filter(confirmed=False, rejected_at__isnull=True)
     now = timezone.now()
     cutoff = now - timedelta(hours=72)
@@ -333,11 +361,14 @@ def finance(request, site):
             row.receipt_id = receipts_by_ref.get(row.reference) if row.confirmed else None
             row.status = "confirmed" if row.confirmed else "rejected" if row.rejected_at else "pending"
     now = timezone.now()
+    from .readiness import payment_health
+
     return render(request, "admin/finance.html", {
+        "health": payment_health(config) if tab == "stk" else None,
         **site.each_context(request), "title": "Finance centre", "zone": "EAT", "config": config,
         "tiers": MembershipPlan.objects.all(), "push_ready": bool(delivery_key()),
         "unpaid_count": reminders.unpaid().count(), "reminder_message": reminders.MESSAGE.replace("{plan}", "selected"),
-        "tab": tab, "review": prompts.filter(status="review").count(), "live": live_enabled(),
+        "tab": tab, "review": prompts.filter(status="review").count(), "live": settings.APP_ENV == "production",
         "q": query, "state": state, "pending": pending.count(),
         "active": Subscription.objects.filter(status="active", starts_at__lte=now, ends_at__gt=now).count(),
         "quotes": AgencyCapacityRequest.objects.filter(status__in=["requested", "accepted"]).count(),

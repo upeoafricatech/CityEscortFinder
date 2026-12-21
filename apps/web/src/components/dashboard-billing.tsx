@@ -5,7 +5,8 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, request, write, type BillingPreferences, type MembershipReceipt } from "@/lib/api";
 
 type PendingPayment = Pick<MembershipReceipt, "reference" | "plan" | "amount" | "currency"> & { submitted_at: string };
-type Receipts = { results: MembershipReceipt[]; pending?: PendingPayment[]; next: string | null; previous: string | null };
+type Prompt = Omit<PendingPayment, "reference"> & { sandbox: boolean; stage: "starting" | "pending" | "review" | "activation" };
+type Receipts = { prompts?: Prompt[]; results: MembershipReceipt[]; pending?: PendingPayment[]; next: string | null; previous: string | null };
 const receiptDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Africa/Nairobi" });
 const receiptAmount = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -49,11 +50,26 @@ export function DashboardBilling({ accountEmail, membershipLink }: { accountEmai
   useEffect(() => {
     const controller = new AbortController();
     request<Receipts>(`billing/me/receipts/?page=${page}`, { signal: controller.signal }).then(
-      (result) => { if (!controller.signal.aborted) setReceipts(result); },
+      (result) => { if (!controller.signal.aborted) { setReceipts(result); setFailed(false); } },
       () => { if (!controller.signal.aborted) setFailed(true); },
     );
     return () => controller.abort();
   }, [page, retry]);
+
+  useEffect(() => {
+    if (!receipts?.prompts?.length && !receipts?.pending?.length) return;
+    function refresh() {
+      if (!document.hidden) setRetry(value => value + 1);
+    }
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [receipts]);
 
   function changePage(next: number) {
     setReceipts(null);
@@ -68,6 +84,17 @@ export function DashboardBilling({ accountEmail, membershipLink }: { accountEmai
       </header>
       <div className="billing-grid">
         <section className="panel billing-receipts" aria-labelledby="billing-receipts-title">
+          {!!receipts?.prompts?.length && <section aria-label="M-Pesa payment status" aria-live="polite">
+            <h3>M-Pesa Express</h3>
+            <ul className="billing-receipt-list">{receipts.prompts.map(prompt => (
+              <li key={prompt.submitted_at}>
+                <strong>{prompt.sandbox && "Sandbox · "}{prompt.plan} · {amountLabel(prompt.currency, prompt.amount)}</strong>
+                <p>{prompt.stage === "activation" ? "Payment received. Membership activation is pending."
+                  : prompt.stage === "review" ? "Your payment is under review." : "Waiting for payment confirmation."}</p>
+                <p>Please don’t pay again. <time dateTime={prompt.submitted_at}>{receiptDate.format(new Date(prompt.submitted_at))}</time></p>
+              </li>
+            ))}</ul>
+          </section>}
           {!!receipts?.pending?.length && <section aria-label="Payments awaiting verification">
             <h3>Awaiting payment verification</h3>
             <p>We’ll issue a receipt once we match your payment. You can leave this page.</p>

@@ -1,9 +1,11 @@
 import json
 import re
 import subprocess
+from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import OuterRef, Subquery
 from django.http import HttpResponse
@@ -20,6 +22,7 @@ from rest_framework.response import Response
 from apps.accounts.models import PlatformSettings, User
 
 from .models import Profile, ProfileVideo
+from .private_media import create_upload, read_media
 from .views import DirectoryPagination
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -79,7 +82,7 @@ def validate_video(data):
                 subprocess.run(
                     [
                         "ffmpeg",
-                        "-nostdin",
+                        "-nostdin", "-xerror", "-threads", "1", "-max_pixels", "3686400",
                         "-v",
                         "error",
                         "-protocol_whitelist",
@@ -100,15 +103,19 @@ def validate_video(data):
                         "-1",
                         "-map_chapters",
                         "-1",
-                        "-c",
-                        "copy",
+                        "-t", "30",
+                        "-vf", "scale=1080:1080:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                        "-c:v", "libx264", "-threads", "2", "-preset", "veryfast",
+                        "-pix_fmt", "yuv420p", "-r", "30",
+                        "-crf", "24", "-maxrate", "1850k", "-bufsize", "1850k",
+                        "-c:a", "aac", "-ac", "2", "-b:a", "96k",
                         "-movflags",
                         "+faststart",
                         str(destination),
                     ],
                     capture_output=True,
                     check=True,
-                    timeout=5,
+                    timeout=18,
                 )
                 if 0 < destination.stat().st_size <= MAX_BYTES:
                     return destination.read_bytes()
@@ -137,6 +144,9 @@ class VideoUploadSerializer(serializers.Serializer):
         data = uploaded.read(MAX_BYTES + 1)
         if len(data) > MAX_BYTES:
             raise ValidationError({"video": "Choose a video no larger than 8 MB."})
+        from apps.profiles.scanning import check_source
+
+        check_source(data)
         return validate_video(data)
 
 
@@ -178,6 +188,7 @@ class PublicVideoList(generics.ListAPIView):
 
 def can_upload(owner, profile):
     now = timezone.now()
+    cutoff = now - timedelta(days=settings.VERIFICATION_VALID_DAYS)
     return (
         profile
         and profile.trashed_at is None
@@ -186,9 +197,9 @@ def can_upload(owner, profile):
         and owner.email_verified_at
         and owner.adult_policy_acknowledged_at
         and profile.age_verified_at
-        and profile.age_verified_at <= now
+        and cutoff < profile.age_verified_at <= now
         and profile.identity_verified_at
-        and profile.identity_verified_at <= now
+        and cutoff < profile.identity_verified_at <= now
     )
 
 
@@ -234,7 +245,8 @@ class OwnerVideoList(generics.ListCreateAPIView):
                 raise ValidationError(
                     {"video": "Remove a video before adding another."}
                 )
-            video = ProfileVideo.objects.create(
+            video = create_upload(
+                ProfileVideo,
                 profile=profile,
                 title=upload.validated_data["title"],
                 data=upload.validated_data["video"],
@@ -253,7 +265,7 @@ class OwnerVideoDetail(generics.DestroyAPIView):
 
 
 def serve_video(request, video):
-    data = bytes(video.data)
+    data = read_media(video)
     length = len(data)
     match = re.fullmatch(
         r"bytes=([0-9]{0,12})-([0-9]{0,12})", request.headers.get("Range", "")
@@ -261,6 +273,7 @@ def serve_video(request, video):
     status = 200
     headers = {
         "Accept-Ranges": "bytes",
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
         "Content-Security-Policy": "default-src 'none'; sandbox",
         "Content-Disposition": 'inline; filename="profile-video.mp4"',

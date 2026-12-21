@@ -162,6 +162,7 @@ export type AgencyCapacity = {
 };
 
 export type OnboardingSetup = {
+  preferred_name?: string;
   capacity?: AgencyCapacity | null;
   country: string | null;
   agency_contact_phone: string;

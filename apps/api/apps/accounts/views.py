@@ -24,7 +24,7 @@ from rest_framework.response import Response
 from apps.profiles.models import Profile
 from config.platform_settings import platform_name, sender_address
 
-from .models import User
+from .models import ListingOnboarding, User
 from .roles import is_member_account
 
 logger = logging.getLogger(__name__)
@@ -63,6 +63,14 @@ def validate_signup_consent(attrs):
 
 
 class RegistrationSerializer(CredentialsSerializer):
+    display_name = serializers.CharField(max_length=60, write_only=True)
+
+    def validate_display_name(self, value):
+        name = " ".join(value.split())
+        if "@" in name or "://" in name or not any(c.isalpha() for c in name):
+            raise serializers.ValidationError("Choose a public name without an email address or link.")
+        return name
+
     adult_policy = serializers.BooleanField()
     terms_accepted = serializers.BooleanField()
 
@@ -196,6 +204,7 @@ class Register(AccountEndpoint):
                     adult_policy_acknowledged_at=timezone.now(),
                     terms_accepted_at=timezone.now(),
                 )
+                ListingOnboarding.objects.create(owner=user, preferred_name=data["display_name"])
         except IntegrityError:
             if not User.objects.filter(email__iexact=data["email"]).exists():
                 raise

@@ -13,7 +13,7 @@ _context = ContextVar("activity_context", default={})
 DECISIONS = {
     "pause", "resume", "suspend", "reactivate", "review", "approve", "reject",
     "record-age", "record-identity", "publish", "record-payment", "unpublish",
-    "clear-age", "clear-identity", "trash", "restore", "delete", "revoke",
+    "clear-age", "clear-identity", "role", "reset-factor", "signout", "trash", "restore", "delete", "revoke",
 }
 PUBLIC_READS = {"schema", "pricing", "profile-list", "profile-detail", "profile-detail-by-slug",
                 "featured-profiles", "listing-services", "public-videos", "public-video-file",

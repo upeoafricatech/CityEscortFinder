@@ -3,6 +3,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 from uuid import UUID
 
 from django import forms
+from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.utils import unquote
 from django.contrib.auth import get_user_model
@@ -189,6 +190,13 @@ class ProfileAdmin(ReadOnlyAdmin):
                                         "nationality", "body_type", "bust_size", "share_appearance",
                                         "share_demographics")}),
     )
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if settings.PRODUCTION:
+            for name in ("record_adult_age", "record_identity"):
+                actions.pop(name, None)
+        return actions
+
     actions = (
         "record_adult_age",
         "record_identity",
@@ -289,6 +297,7 @@ class ProfileAdmin(ReadOnlyAdmin):
     def get_queryset(self, request):
         now = timezone.now()
         active = Subscription.objects.filter(
+            plan__audience=MembershipPlan.Audience.INDIVIDUAL,
             owner_id=models.OuterRef("owner_id"),
             country_id=models.OuterRef("city__region__country_id"),
             status=Subscription.Status.ACTIVE,
@@ -438,9 +447,10 @@ class ProfileAdmin(ReadOnlyAdmin):
 
     @transaction.atomic
     def review_edit(self, request, pk):
-        from .views import DraftSerializer
+        from config.staff_access import console_role
 
-        if not self.has_change_permission(request):
+        from .views import DraftSerializer
+        if console_role(request.user) != "moderator" and not self.has_change_permission(request):
             raise PermissionDenied
         profile = get_object_or_404(
             Profile.objects.available().select_for_update(), pk=pk, moderation_status=Profile.Moderation.APPROVED,
@@ -468,6 +478,8 @@ class ProfileAdmin(ReadOnlyAdmin):
             profile.save(update_fields=["listing_edit", "updated_at"])
         self.log_change(request, profile, "Listing edits approved" if decision == "approve" else "Listing edits rejected")
         self.message_user(request, "Listing edits approved." if decision == "approve" else "Listing edits declined.")
+        if not request.user.is_superuser:
+            return redirect("admin:review-desk")
         return redirect("admin:profiles_profile_change", pk)
 
     def trash(self, request):
@@ -570,6 +582,7 @@ class ProfileAdmin(ReadOnlyAdmin):
         terms_by_market = {}
         if paid_profiles:
             terms = Subscription.objects.filter(
+                plan__audience=MembershipPlan.Audience.INDIVIDUAL,
                 owner_id__in=[profile.owner_id for profile in paid_profiles],
                 status=Subscription.Status.ACTIVE,
                 ends_at__gt=at,
@@ -613,6 +626,8 @@ class ProfileAdmin(ReadOnlyAdmin):
 
     @admin.action(permissions=["change"], description="Record confirmed adult age")
     def record_adult_age(self, request, queryset):
+        if settings.PRODUCTION:
+            raise PermissionDenied("Use the review desk with a case reference.")
         self._record(
             request,
             queryset.filter(age_verified_at__isnull=True),
@@ -623,6 +638,8 @@ class ProfileAdmin(ReadOnlyAdmin):
 
     @admin.action(permissions=["change"], description="Record confirmed identity")
     def record_identity(self, request, queryset):
+        if settings.PRODUCTION:
+            raise PermissionDenied("Use the review desk with a case reference.")
         self._record(
             request,
             queryset.filter(identity_verified_at__isnull=True),
@@ -909,6 +926,8 @@ class ProfileAdmin(ReadOnlyAdmin):
                 "Have you checked the member’s proof of identity?",
             )
         )
+        if settings.PRODUCTION:
+            actions = [item for item in actions if item["decision"] not in {"record-age", "record-identity"}]
         groups = {
             "Publication": {"publish", "unpublish", "approve", "reject"},
             "Membership": {"record-payment"},
@@ -1348,6 +1367,10 @@ class MediaReviewAdmin(admin.ModelAdmin):
         status = request.POST.get("status")
         if status not in {ProfileVideo.Status.APPROVED, ProfileVideo.Status.REJECTED}:
             raise PermissionDenied
+        if status == ProfileVideo.Status.APPROVED:
+            from .private_media import read_media
+
+            read_media(item)
         if item.status != status:
             item.status = status
             item.save(update_fields=["status"])

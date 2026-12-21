@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import PlatformSettings
 from apps.profiles.photos import MAX_BYTES, clean_photo, serve_photo
+from apps.profiles.private_media import create_upload
 
 from .models import AgencyPhoto, MassageAgency
 
@@ -44,13 +45,18 @@ class GalleryUploads(APIView):
         raw = form.validated_data["photo"].read(MAX_BYTES + 1)
         if len(raw) > MAX_BYTES:
             raise ValidationError("Choose a photo up to 2 MB.")
+        from apps.profiles.scanning import check_source
+
+        check_source(raw)
         data = clean_photo(raw, False)
         cover = form.validated_data["cover"]
         with transaction.atomic():
             agency = get_object_or_404(MassageAgency.objects.select_for_update(), pk=agency.pk, owner=user)
             if agency.gallery.filter(cover=cover).count() >= (1 if cover else 12):
                 raise ValidationError("Remove the current cover." if cover else "The gallery holds 12 photos.")
-            agency.gallery.create(cover=cover, data=data)
+            if not PlatformSettings.upload_policy(agency=True)["photo_uploads_enabled"]:
+                raise PermissionDenied("Agency photo uploads are paused.")
+            create_upload(AgencyPhoto, agency=agency, cover=cover, data=data)
         return Response(status=201)
 
 

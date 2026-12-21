@@ -158,6 +158,7 @@ test("registration, validation, private draft persistence, deletion and sign out
   await page.getByLabel("Password", { exact: true }).fill("morning-trail-amethyst-2321");
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
   await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
+  await page.getByLabel("Public username").fill("Sky Rose");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL("/onboarding", { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Set up your listing" })).toBeVisible();
@@ -170,6 +171,7 @@ test("registration, validation, private draft persistence, deletion and sign out
   }
   await page.getByRole("textbox", { name: "WhatsApp number" }).fill("+254700000000");
   await next.click();
+  await expect(page.getByLabel("Display name")).toHaveValue("Sky Rose");
   await page.getByLabel("Display name").fill("Test draft");
   await page.getByRole("button", { name: "Save and exit" }).click();
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening)/ })).toBeVisible({ timeout: 15_000 });
@@ -916,6 +918,7 @@ test("selected published-catalog identifiers preserve the checkout total through
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
   await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
+  await page.getByLabel("Public username").fill("Sky Rose");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/onboarding\?plan=vip&country=KE&days=15$/, { timeout: 15_000 });
   expect(googleSubmissions).toHaveLength(0);
@@ -1259,6 +1262,7 @@ test("agency onboarding saves a private draft and requires verified email for re
   await page.getByLabel("Password", { exact: true }).fill("morning-trail-amethyst-2321");
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
   await page.getByRole("checkbox", { name: /Terms of Use/ }).check();
+  await page.getByLabel("Public username").fill("Sky Rose");
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("radio", { name: "My agency or studio" })).toBeChecked({ timeout: 20_000 });
   const next = page.getByRole("button", { name: "Continue", exact: true });

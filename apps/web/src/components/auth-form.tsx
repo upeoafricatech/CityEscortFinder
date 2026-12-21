@@ -22,7 +22,7 @@ const actionLabels: Record<AuthMode, string> = {
   register: "Create account", login: "Sign in", "forgot-password": "Send reset link",
   "reset-password": "Save new password", verify: "Confirm email",
 };
-const fields = z.object({ email: z.string(), password: z.string(), adult_policy: z.boolean(), terms_accepted: z.boolean() });
+const fields = z.object({ display_name: z.string(), email: z.string(), password: z.string(), adult_policy: z.boolean(), terms_accepted: z.boolean() });
 const emailFormat = z.email();
 type Fields = z.infer<typeof fields>;
 
@@ -73,6 +73,9 @@ export function AuthForm({ mode, membership, googleError, onAuthenticated }: { o
     if (password && (values.password.length < (mode === "login" ? 1 : 8) || values.password.length > 128)) {
       ctx.addIssue({ code: "custom", path: ["password"], message: mode === "login" ? "Enter your password." : "Use 8–128 characters." });
     }
+    if (mode === "register" && (!/\p{L}/u.test(values.display_name) || /@|:\/\//.test(values.display_name))) {
+      ctx.addIssue({ code: "custom", path: ["display_name"], message: "Choose a public name without an email address or link." });
+    }
     if (mode === "register" && !values.adult_policy) {
       ctx.addIssue({ code: "custom", path: ["adult_policy"], message: "Confirm that you’re at least 18." });
     }
@@ -82,7 +85,7 @@ export function AuthForm({ mode, membership, googleError, onAuthenticated }: { o
   });
 
   const { register, handleSubmit, setError, clearErrors, resetField, control, formState: { errors, isSubmitting } } = useForm<Fields>({
-    resolver: zodResolver(schema), defaultValues: { email: "", password: "", adult_policy: false, terms_accepted: false },
+    resolver: zodResolver(schema), defaultValues: { display_name: "", email: "", password: "", adult_policy: false, terms_accepted: false },
   });
 
   const ageConfirmed = useWatch({ control, name: "adult_policy" });
@@ -98,7 +101,7 @@ export function AuthForm({ mode, membership, googleError, onAuthenticated }: { o
     if (method === "email") resetField("password");
     setShowPassword(false);
     setFeedback(null);
-    clearErrors(["email", "password"]);
+    clearErrors(["display_name", "email", "password"]);
     setChoice(method === "google" ? "email" : "google");
   }
 
@@ -108,6 +111,7 @@ export function AuthForm({ mode, membership, googleError, onAuthenticated }: { o
     if (email) body.email = values.email.trim();
     if (password) body.password = values.password;
     if (signup) {
+      body.display_name = values.display_name.trim();
       body.adult_policy = values.adult_policy;
       body.terms_accepted = values.terms_accepted;
     }
@@ -145,7 +149,7 @@ export function AuthForm({ mode, membership, googleError, onAuthenticated }: { o
     } catch (error) {
       let fieldError = false;
       if (error instanceof ApiError) {
-        for (const field of ["email", "password", "adult_policy", "terms_accepted"] as const) {
+        for (const field of ["display_name", "email", "password", "adult_policy", "terms_accepted"] as const) {
           const messages = error.fields[field];
           if (Array.isArray(messages) && typeof messages[0] === "string") {
             setError(field, { message: messages[0] });
@@ -244,6 +248,16 @@ export function AuthForm({ mode, membership, googleError, onAuthenticated }: { o
       )}
       {!checking && method === "email" && (missing ? <p role="status" className="auth-method-note">Open this page directly from the link in your email to continue.</p> : (
         <form id="account-email-form" method="post" className="stack" onSubmit={handleSubmit(submit)} noValidate>
+          {signup && (
+            <div className="form-field">
+              <label htmlFor="auth-display-name">Public username</label>
+              <input id="auth-display-name" autoComplete="nickname" maxLength={60} required
+                placeholder="Your listing name" aria-invalid={!!errors.display_name}
+                aria-describedby={errors.display_name ? "name-error" : "name-hint"} {...register("display_name")} />
+              {errors.display_name ? <span className="field-error" id="name-error">{errors.display_name.message}</span>
+                : <small id="name-hint">Use a nickname to keep your full name private. You can edit it before publishing.</small>}
+            </div>
+          )}
           {email && (
             <div className="form-field">
               <label htmlFor="auth-email">Email address</label>

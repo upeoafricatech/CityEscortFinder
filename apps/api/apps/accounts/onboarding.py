@@ -76,6 +76,7 @@ class OnboardingSerializer(serializers.ModelSerializer):
         fields = (
             "kind",
             "listing_kind_locked",
+            "preferred_name",
             "step",
             "country",
             "agency_contact_phone",

@@ -1,0 +1,53 @@
+# Add to the selected Compose files. The scanner has no external route or media mount.
+x-engine: &engine
+  image: clamav/clamav:stable@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+  user: clamav
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:mode=1777,noexec,nosuid,size=256m"]
+
+x-client: &client
+  environment:
+    MEDIA_SCANNER_HOST: clamav
+  networks: [scanner]
+
+services:
+  signatures:
+    <<: *engine
+    profiles: [operations]
+    entrypoint: [freshclam, --config-file=/etc/clamav/update.conf, --stdout]
+    volumes:
+      - definitions:/var/lib/clamav
+      - ./infrastructure/clamav/update.conf:/etc/clamav/update.conf:ro
+    networks: [updates]
+    healthcheck:
+      disable: true
+  clamav:
+    <<: *engine
+    entrypoint: [clamd, --foreground, --config-file=/etc/clamav/scan.conf]
+    volumes:
+      - definitions:/var/lib/clamav:ro
+      - ./infrastructure/clamav/scan.conf:/etc/clamav/scan.conf:ro
+    networks: [scanner]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'nPING\\n' | nc -w 3 127.0.0.1 3310 | grep -q PONG"]
+      interval: 30s
+      timeout: 6s
+      start_period: 90s
+      retries: 3
+  api: *client
+  worker: *client
+  migrate: *client
+  scheduler:
+    environment:
+      MEDIA_SCANNER_HOST: clamav
+
+networks:
+  scanner:
+    internal: true
+  updates:
+
+volumes:
+  definitions:

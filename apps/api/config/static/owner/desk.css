@@ -1,0 +1,21 @@
+.desk { width: min(100%, 74rem); display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.desk article, .desk nav { background: var(--body-bg); border: 1px solid var(--hairline-color); border-radius: 14px; padding: clamp(.85rem, 3vw, 1.4rem); }
+.desk nav, .desk header, .desk form, .desk label { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.desk header { justify-content: space-between; }
+.desk article h2 { font-size: 1.1rem; padding: 0; margin: 0; color: var(--body-fg); background: transparent; }
+.desk article p, .desk small { color: var(--body-quiet-color); }
+.desk form { margin-top: .75rem; }
+.desk label, .desk input:not([type=hidden]) { max-width: 100%; min-height: 44px; margin: 0; box-sizing: border-box; }
+.desk input:not([type=checkbox]) { padding-inline: .8rem; border-radius: 8px; min-width: 0; font-size: 1rem; }
+.desk nav { background: #1e0021; padding: .5rem; gap: .3rem; color: white; }
+.desk nav a, .desk button { display: inline-flex; align-items: center; justify-content: center; padding: .6rem .9rem; min-height: 44px; font: inherit; font-weight: 600; border-radius: 8px; color: white; box-sizing: border-box; cursor: pointer; border: 0; }
+.desk button { background: #74328b; }
+.desk nav a[aria-current], .desk nav a:hover { background: #f5b82e; color: #1e0021; }
+.desk button.quiet { background: #fff1f4; color: #922345; }
+.desk :is(button,a):active { opacity: .7; }
+.desk :is(video,img) { width: min(100%, 22rem); max-height: 55dvh; object-fit: contain; margin-top: .8rem; border-radius: 10px; }
+.desk dl { width: 100%; }
+@media (max-width: 600px) {
+  .desk button, .desk input:not([type=checkbox]), .desk label { width: 100%; }
+  .desk nav a { flex: 1 1 40%; font-size: .85rem; }
+}

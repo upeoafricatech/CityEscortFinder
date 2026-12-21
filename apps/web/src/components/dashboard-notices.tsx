@@ -46,11 +46,13 @@ function useInbox(limit: number, offset: number) {
     refresh();
     const timer = window.setInterval(refresh, 30_000);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
     window.addEventListener(inboxChanged, refresh);
     return () => {
       controller?.abort();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
       window.removeEventListener(inboxChanged, refresh);
     };
   }, [limit, offset, retry]);
@@ -161,6 +163,8 @@ export function DashboardNotices({ accountEmail }: { accountEmail: string }) {
 
 function DeviceAlerts({ email }: { email: string }) {
   const [key, setKey] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [setupFailed, setSetupFailed] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -168,29 +172,45 @@ function DeviceAlerts({ email }: { email: string }) {
     if (!("serviceWorker" in navigator && "PushManager" in window)) return;
     const abort = new AbortController();
     void request<{ key: string }>("notifications/device/", { signal: abort.signal }).then(async data => {
-      const registration = await navigator.serviceWorker.getRegistration();
-      if (!registration || abort.signal.aborted) return;
-      setEnabled(Boolean(await registration.pushManager.getSubscription()));
+      const registration = await navigator.serviceWorker.ready;
+      if (abort.signal.aborted || new URL(registration.scope).pathname !== "/") return;
+      const sub = await registration.pushManager.getSubscription();
+      const saved = sub && await write<{ enabled: boolean }>("notifications/device/",
+        { endpoint: sub.endpoint, enabled: false, check: true }, "POST", email);
+      if (abort.signal.aborted) return;
+      setEnabled(Boolean(saved?.enabled));
       setKey(data.key);
-    }).catch(() => {});
+      setSetupFailed(false);
+    }).catch(() => { if (!abort.signal.aborted) setSetupFailed(true); });
     return () => abort.abort();
-  }, [email]);
+  }, [email, retry]);
   async function toggle() {
     setBusy(true);
     setError("");
     try {
       const permission = enabled ? "granted" : await Notification.requestPermission();
-      if (permission !== "granted") throw new Error();
+      if (permission !== "granted") {
+        setError("Device alerts are off. Messages are still available in this inbox.");
+        return;
+      }
       const registration = await navigator.serviceWorker.ready;
-      const subscription = enabled ? await registration.pushManager.getSubscription()
-        : await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-      if (!subscription) throw new Error();
-      await write("notifications/device/", { endpoint: subscription.endpoint, enabled: !enabled }, "POST", email);
-      if (enabled) await subscription.unsubscribe();
+      if (new URL(registration.scope).pathname !== "/") throw new Error();
+      const previous = await registration.pushManager.getSubscription();
+      if (enabled && !previous) { setEnabled(false); return; }
+      const subscription = previous ?? await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      try {
+        await write("notifications/device/", { endpoint: subscription.endpoint, enabled: !enabled }, "POST", email);
+      } catch (failure) {
+        if (!previous) await subscription.unsubscribe();
+        throw failure;
+      }
       setEnabled(!enabled);
-    } catch { setError("Check notification permissions and try again."); }
+      if (enabled) await subscription.unsubscribe();
+    } catch { setError("Alerts couldn’t be updated. Check your connection and permissions, then try again."); }
     finally { setBusy(false); }
   }
+  if (setupFailed) return <p role="alert">Device settings couldn’t load.{" "}
+    <button className="button button-secondary" onClick={() => setRetry(value => value + 1)}>Retry</button></p>;
   if (!key && !enabled) return null;
   return <div><button className="button button-secondary" disabled={busy} onClick={toggle}>
     {enabled ? "Turn off payment alerts" : "Allow payment alerts on this device"}

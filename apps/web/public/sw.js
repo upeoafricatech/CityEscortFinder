@@ -1,8 +1,12 @@
-const SHELL = "directory-static-v4";
+const SHELL = "directory-static-v5";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(SHELL).then((cache) => cache.add(new Request(OFFLINE, { cache: "reload" }))));
+  event.waitUntil((async () => {
+    const response = await fetch(OFFLINE, { cache: "no-store", credentials: "omit", redirect: "error" });
+    if (!response.ok || !response.headers.get("content-type")?.startsWith("text/html")) throw new Error();
+    await (await caches.open(SHELL)).put(OFFLINE, response);
+  })());
 });
 
 self.addEventListener("activate", (event) => {
@@ -23,7 +27,10 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || request.mode !== "navigate" || url.origin !== self.location.origin ||
       /^\/(api|admin|health)(\/|$)/.test(url.pathname)) return;
 
-  event.respondWith(fetch(request).catch(async () => {
+  event.respondWith(fetch(request).then(response => {
+    if ([502, 503, 504].includes(response.status)) throw new Error();
+    return response;
+  }).catch(async () => {
     const cache = await caches.open(SHELL);
     return (await cache.match(OFFLINE)) || Response.error();
   }));
@@ -31,7 +38,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   event.waitUntil(self.registration.showNotification("Account update", {
-    body: "Open your inbox to view a new message.", tag: "account-inbox",
+    body: "Open your inbox to view a new message.", tag: "account-inbox", icon: "/icon-192.png",
   }));
 });
 self.addEventListener("notificationclick", (event) => {

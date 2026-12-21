@@ -51,7 +51,7 @@ def unpaid():
         ~Exists(Subscription.objects.filter(owner_id=owner, country_id="KE", status="active", ends_at__gt=now)),
         ~Exists(OfflinePaymentSubmission.with_receipt_status().filter(
             owner_id=owner, confirmed=False, rejected_at__isnull=True)),
-        ~Exists(DarajaSandboxPayment.objects.filter(owner_id=owner, status__in=["pending", "starting", "review"])),
+        ~Exists(DarajaSandboxPayment.current_environment().filter(owner_id=owner, status__in=["pending", "starting", "review"])),
         ~Exists(AgencyCapacityRequest.objects.filter(
             Q(draft_id=OuterRef("pk")) | Q(agency__owner_id=owner), status__in=["requested", "quoted", "accepted"])),
     )
@@ -61,7 +61,7 @@ def queue():
     recent = PaymentNotice.objects.filter(owner_id=OuterRef("owner_id"), reminder_rate__isnull=False).order_by("-created_at")
     return unpaid().select_related("owner__profile", "owner__massageagency", "rate__plan").annotate(
         last_sent=Subquery(recent.values("created_at")[:1]), delivery=Subquery(recent.values("push_status")[:1]),
-        has_device=Exists(PushDevice.objects.filter(owner_id=OuterRef("owner_id"))),
+        has_device=Exists(PushDevice.objects.filter(owner_id=OuterRef("owner_id"), session__expire_date__gt=timezone.now())),
     )
 
 

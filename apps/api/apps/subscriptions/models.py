@@ -308,6 +308,7 @@ class DarajaSandboxConfiguration(models.Model):
 
 
 class PushDevice(models.Model):
+    session = models.ForeignKey("sessions.Session", on_delete=models.CASCADE, null=True, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     endpoint = models.CharField(max_length=1500, unique=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -323,6 +324,14 @@ class PaymentNotice(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True)
 
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.push_status:
+            subscribed = settings.WEB_PUSH_PRIVATE_KEY and PushDevice.objects.filter(
+                owner_id=self.owner_id, session__expire_date__gt=timezone.now(),
+            ).exists()
+            self.push_status = "queued" if subscribed else "inbox"
+        super().save(*args, **kwargs)
+
     class Meta:
         indexes = [models.Index(fields=["owner", "created_at"]),
                    models.Index(fields=["push_status", "id"], name="finance_push_queue")]
@@ -334,6 +343,17 @@ class DarajaSandboxPayment(models.Model):
     shortcode = models.CharField(max_length=12, blank=True)
     checked_at = models.DateTimeField(null=True)
     check_count = models.PositiveIntegerField(default=0)
+    provider_confirmed_at = models.DateTimeField(null=True, editable=False)
+    closed_by_id = models.UUIDField(null=True, editable=False)
+    closed_at = models.DateTimeField(null=True, editable=False)
+
+    @classmethod
+    def current_environment(cls):
+        return cls.objects.filter(is_sandbox=settings.APP_ENV != "production")
+
+    @classmethod
+    def unresolved(cls, owner):
+        return cls.current_environment().filter(owner=owner, status__in=["starting", "pending", "review"])
 
     class Status(models.TextChoices):
         STARTING = "starting", "Sending request"

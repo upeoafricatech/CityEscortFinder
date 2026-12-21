@@ -1,4 +1,5 @@
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.core.exceptions import PermissionDenied
@@ -9,9 +10,9 @@ from django.views.decorators.http import require_http_methods
 
 from .daraja import (
     callback_origin,
+    configured_provider,
     configured_sandbox,
     encryption,
-    live_enabled,
     sandbox_enabled,
 )
 from .daraja_forms import DarajaCredentialsForm, DarajaTestPaymentForm
@@ -102,6 +103,7 @@ def owner_billing(request, site):
         messages.success(request, "Test payment sent. The sandbox will verify the result automatically.")
         return redirect(f"{request.path}?method=daraja")
 
+    live = settings.APP_ENV == "production"
     sandbox = configured_sandbox() is not None
     origin = callback_origin()
     connection = DarajaSandboxConfiguration.objects.filter(pk=1).first() if sandbox else None
@@ -117,7 +119,7 @@ def owner_billing(request, site):
         "callback_origin": origin,
         "credentials_form": credentials_form,
         "test_form": test_form,
-        "tab": "methods", "options": options, "config": till_settings, "live": live_enabled(),
-        "stk_on": bool(till_settings and (till_settings.live_stk_enabled if live_enabled()
-                       else till_settings.stk_enabled and sandbox and origin)),
+        "tab": "methods", "options": options, "config": till_settings, "live": live,
+        "stk_on": bool(till_settings and origin and configured_provider()
+                       and (till_settings.live_stk_enabled if live else till_settings.stk_enabled)),
     })

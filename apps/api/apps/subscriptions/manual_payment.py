@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 
 from .models import (
+    DarajaSandboxPayment,
     MembershipPlan,
     MembershipRate,
     MembershipReceipt,
@@ -36,7 +37,8 @@ def record_membership_receipt(*, owner_id, country_id, plan_id, term_days, amoun
                               paid_at, now, method, starts_at=None, credit_until=None):
     current = None
     if starts_at is None:
-        current, starts_at, _ = membership_window(owner_id, country_id, now, lock=True)
+        audience = MembershipPlan.objects.values_list("audience", flat=True).get(pk=plan_id)
+        current, starts_at, _ = membership_window(owner_id, country_id, now, lock=True, audience=audience)
     # A first confirmed payment carries over any remaining owner-authorized time.
     paid_days_start = max(starts_at, credit_until) if credit_until and not current else starts_at
     subscription = Subscription.objects.create(
@@ -86,6 +88,7 @@ class ManualMembershipPaymentForm(forms.Form):
     ):
         super().__init__(*args, **kwargs)
         self.now = now
+        self.owner_id = owner_id
         rates = manual_membership_rates(audience).filter(country_id=country_id)
         self.submission = None
         if owner_id and self.is_bound:
@@ -104,6 +107,8 @@ class ManualMembershipPaymentForm(forms.Form):
         from apps.locations.models import AgencyCapacityRequest
 
         reference = self.cleaned_data["reference"].upper()
+        if reference.startswith("DARAJA-"):
+            raise ValidationError("Express references are reconciled in the STK prompts tab.")
         if len(reference) > 120:
             raise ValidationError(
                 "Enter a payment reference of at most 120 characters."
@@ -129,6 +134,8 @@ class ManualMembershipPaymentForm(forms.Form):
 
     def clean(self):
         values = super().clean()
+        if self.owner_id and DarajaSandboxPayment.unresolved(self.owner_id).exists():
+            raise ValidationError("Resolve the outstanding STK payment before recording another payment.")
         rate = values.get("rate")
         amount = values.get("amount")
         paid_at = values.get("paid_at")

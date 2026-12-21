@@ -1,5 +1,13 @@
 # API
 
+## Pending membership payments
+
+For authenticated members, `GET /api/v1/billing/me/mpesa-till/` can return `method: null` with `payment_hold` set to `pending` (verification outstanding) or `activation` (confirmed debit awaiting membership). Do not initiate another payment while either hold applies, even after a plan change.
+
+The first page of `GET /api/v1/billing/me/receipts/` includes unresolved manual submissions in `pending` and Express attempts in `prompts`, up to 12 of each. Each prompt contains the plan, amount, currency, submission time, sandbox flag and stage. Provider identifiers stay private. Refresh while an attempt is outstanding and when the page becomes visible again. Check the receipt and membership state before reporting success. A closed attempt alone does not establish payment.
+
+## Session and endpoints
+
 The browser uses the same origin as Django. Fetch `GET /api/v1/auth/session/` to receive the current account and a CSRF token. Include that token in `X-CSRFToken` for writes and keep the session cookie in the browser. Fetch a fresh token after login or registration. API responses use JSON and prevent storage in intermediary caches.
 
 | Endpoint | Methods |
@@ -66,6 +74,8 @@ The owner draft response includes `membership_ends_at`, `publication_ready`, `di
 
 Public cards include a `card_photo_id` for an approved main photo when one exists. Public photo delivery rechecks profile eligibility. The authenticated owner photo route can stream the owner’s approved photo while the listing is private. Both photo responses are marked `private, no-store`.
 
+Email registration requires `display_name` (1–60 characters including at least one letter). It is an editable public alias. Sign-in still uses email. The authenticated onboarding response includes a read-only `preferred_name` for prefill. Existing individual drafts retain their saved name and agencies choose a separate business name. Public listing data comes from the reviewed profile.
+
 Email and Google registration require separate `adult_policy` and `terms_accepted` confirmations. The signup form uses one consent checkbox for the Terms of Use and Disclaimer. Django records acceptance when it creates the account. Age and identity assurance happen separately. Existing accounts retain access through their current sign-in method.
 
 Google start accepts `register`, the registration confirmations and an optional `selection` object with plan identifiers. It returns a Google authorization URL. The callback validates the state, verified identity and one-time authorization code before creating a session.
@@ -82,11 +92,11 @@ Onboarding accepts up to three nearby area IDs. A draft with a WhatsApp number a
 
 Admin → Settings → Media uploads controls individual photos, individual videos, agency roster photos and agency roster videos separately. The private profile and agency workspace responses include `photo_uploads_enabled` and `video_uploads_enabled`. Disabled uploads return HTTP 403. Saved previews, review, removal and eligible playback remain available. Existing verification, consent and file limits apply independently.
 
-The agency workspace returns roster counts, contact details, main photo IDs and media review counts to the authenticated agency. The `photos/` and `videos/` collections under `/api/v1/agency-workspace/{entry_id}/` accept multipart uploads for managed profiles. GET on a collection lists files. GET and DELETE on a file ID preview or remove it. Public `/api/v1/agency-media/{id}/` requires both approved media and a currently eligible roster entry.
+The agency workspace returns roster counts, contact details, main photo IDs and media review counts to the authenticated agency. The `photos/` and `videos/` collections under `/api/v1/agency-workspace/{entry_id}/` accept multipart uploads for managed profiles. An optional `replaces` UUID refers to one approved original of the same kind for that entry. A pending replacement stays private until approval atomically retires the original. Remove a rejected replacement to try again. GET on a collection lists files. GET and DELETE on a file ID preview or remove it. Public `/api/v1/agency-media/{id}/` requires both approved media and a currently eligible roster entry.
 
-`GET /api/v1/videos/` lists approved clips from eligible profiles. `GET /api/v1/videos/{id}/file/` rechecks approval and profile eligibility on each request and supports byte ranges. Signed-in owners use `/api/v1/profile/me/videos/` to view review statuses and to submit an MP4 when enabled. Uploads require verified email, age and identity, separate video consent, a CSRF token, and matching H.264 MP4 limits. Owners can remove clips at `DELETE /api/v1/profile/me/videos/{id}/`. Django validates and remuxes uploads and stores the resulting bytes privately in the database. The admin console previews and reviews clips under **Profiles → Profile videos**.
+`GET /api/v1/videos/` lists approved clips from eligible profiles. `GET /api/v1/videos/{id}/file/` rechecks approval and profile eligibility on each request and supports byte ranges. Signed-in owners use `/api/v1/profile/me/videos/` to view review statuses and to submit an MP4 when enabled. Uploads require verified email, age and identity, separate video consent, a CSRF token, and matching H.264 MP4 limits. Owners can remove clips at `DELETE /api/v1/profile/me/videos/{id}/`. Django validates and re-encodes clips as MP4. New Compose uploads use the private media volume and are reviewed in the Review desk. Legacy files remain readable from the database.
 
-The photo endpoints use the same verification and consent gates. Each development upload accepts a JPEG, PNG or WebP up to 2 MB and re-encodes it to JPEG. One main photo is cropped to a square and up to ten additional photos can be uploaded. Photos start pending under **Profiles → Profile photos**. Public detail and file requests show only approved media for an eligible profile.
+A confirmed adult-policy account can save private draft photos with consent while checks are pending. Each upload accepts a JPEG, PNG or WebP up to 2 MB and re-encodes it to WebP. One main photo is cropped to a square and up to ten additional photos can be uploaded. Photos start pending in the Review desk. Public detail and file requests show only approved media for an eligible profile.
 
 Public profiles include a `directory_tier` field for the card badge. It is derived from the highest active classified membership in the profile's market, with a blank value for standard listings.
 

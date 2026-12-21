@@ -7,6 +7,15 @@
   <a href="?tab=stk&amp;state=review"><span>STK needs review</span><strong>{{ review }}</strong></a>
   <a href="{% url 'admin:subscriptions_subscription_changelist' %}?state=active"><span>Active memberships</span><strong>{{ active }}</strong></a>
 </section>
+{% if health %}
+<section class="scope" aria-label="Payment readiness">
+  <strong>M-Pesa Express · {% if health.checkout %}Enabled{% else %}Paused{% endif %}</strong>
+  · Provider {% if health.configured %}configured{% else %}unavailable{% endif %}
+  · Last poll {{ health.heartbeat|date:"j M H:i:s"|default:"—" }}
+  · Awaiting activation {{ health.activation }}
+  {% for issue in health.problems %}<p role="status">{{ issue }}</p>{% endfor %}
+</section>
+{% endif %}
 <div class="fin-tools transactions">
   <h2>{% if tab == "stk" %}M-Pesa prompts {% if not live %}· Sandbox{% endif %}{% elif tab == "unpaid" %}Ready for payment{% else %}Payment references{% endif %} <small>{{ rows.paginator.count }} result{{ rows.paginator.count|pluralize }}</small></h2>
   <a href="?tab={{ tab }}">Reset filters</a>
@@ -19,7 +28,7 @@
   <h2>Payment reminder</h2><p id="recap"></p>
   <p>{{ reminder_message }}</p><p>Pay now · Contact support{% if config.support_whatsapp %} · WhatsApp {{ config.support_whatsapp }}{% endif %}</p>
   <p>Each inbox message links to the selected plan. {% if push_ready %}Opted-in devices also get a private alert.{% else %}Browser push is not configured. Inbox only.{% endif %}</p>
-  {% if not config.support_whatsapp %}<a href="{% url 'admin:billing' %}?method=support">Configure WhatsApp support →</a>{% endif %}
+  {% if user.is_superuser and not config.support_whatsapp %}<a href="{% url 'admin:billing' %}?method=support">Configure WhatsApp support →</a>{% endif %}
   <form method="post" id="dispatch">{% csrf_token %}
     <label><input type="checkbox" name="reviewed" required>I checked the recipients. Skip recent reminders and members who have already paid.</label>
     <button name="action" value="remind">Send reminders</button>
@@ -45,7 +54,7 @@
 </tr></thead>
 <tbody>{% for row in rows %}<tr>
 <th scope="row">{% if tab == "unpaid" %}<input type="checkbox" form="dispatch" name="recipients" value="{{ row.token }}" aria-label="Select {{ row.listing }}" data-label="{{ row.listing }} · {{ row.label }}" {% if row.cooldown %}disabled{% endif %}>{% endif %}
-<a href="{{ row.target }}">{{ row.listing }} ↗</a></th>
+{% if user.is_superuser %}<a href="{{ row.target }}">{{ row.listing }} ↗</a>{% else %}{{ row.listing }}{% endif %}</th>
 <td>{{ row.kind }}</td><td>{% include "admin/finance_tier.html" with plan=row.package label=row.label %}</td><td>{{ row.term_days }}</td>
 {% if tab == "unpaid" %}
 <td>{{ row.recorded_at|date:"d M Y" }}<small>{{ row.recorded_at|date:"H:i" }}</small></td>
@@ -64,20 +73,22 @@
 <dialog id="detail-{{ row.pk }}"><form method="dialog"><button class="fin-close" aria-label="Close">×</button></form>
 <h2>{{ row.listing }}</h2><p>{{ row.owner.email }}</p><p>{{ row.label }} · {{ row.term_days }} days · KES {{ row.amount }}</p>
 {% if row.receipt_id %}<a href="{% url 'admin:subscriptions_membershipreceipt_change' row.receipt_id %}">View receipt</a>{% elif row.cooldown %}<p>Another reminder is available 72 hours after the last message.</p>{% endif %}
-<p><a href="{{ row.target }}">Open listing ↗</a></p></dialog>
+{% if user.is_superuser %}<p><a href="{{ row.target }}">Open listing ↗</a></p>{% endif %}</dialog>
 {% else %}
         <dialog id="detail-{{ row.pk }}" aria-labelledby="title-{{ row.pk }}">
           <form method="dialog"><button class="fin-close" aria-label="Close">×</button></form>
-          <h2 id="title-{{ row.pk }}">{{ row.listing }}</h2><p>{{ row.owner.email }} · {{ row.kind }}</p><p><a href="{{ row.target }}">Open listing ↗</a></p>
+          <h2 id="title-{{ row.pk }}">{{ row.listing }}</h2><p>{{ row.owner.email }} · {{ row.kind }}</p>{% if user.is_superuser %}<p><a href="{{ row.target }}">Open listing ↗</a></p>{% endif %}
           <strong>{{ row.plan_name }} · KES {{ row.amount|floatformat:"2g" }}</strong>
           {% if tab == "stk" %}
           <p>{{ row.checkout_id|default:"No checkout ID" }} · {{ row.check_count }} checks<br>Last checked {{ row.checked_at|default:"—" }}</p>
+          {% if row.provider_confirmed_at %}<p>Debit confirmed {{ row.provider_confirmed_at|date:"d M Y H:i" }} EAT. Resolve listing eligibility before retrying activation. Do not collect another payment.</p>{% endif %}
+          {% if row.closed_at %}<p>Closed after statement review · {{ row.closed_at|date:"d M Y H:i" }} EAT</p>{% endif %}
           {% if row.status == "review" %}
         <form method="post">{% csrf_token %}
           <input type="hidden" name="attempt" value="{{ row.pk }}">
-          {% if row.checkout_id %}<button name="action" value="recheck" formnovalidate>Check with Safaricom</button>{% endif %}
-          <label><input name="matched" type="checkbox" required> I verified on the statement that no payment was received.</label>
-          <button name="action" value="no-debit">Close unpaid attempt</button>
+          {% if row.checkout_id %}<button name="action" value="recheck" formnovalidate>{% if row.provider_confirmed_at %}Retry activation{% else %}Check with Safaricom{% endif %}</button>{% endif %}
+          {% if not row.provider_confirmed_at %}<label><input name="matched" type="checkbox" required> I verified on the statement that no payment was received.</label>
+          <button name="action" value="no-debit">Close unpaid attempt</button>{% endif %}
         </form>
           {% endif %}
           {% else %}
@@ -106,6 +117,6 @@
 {% empty %}<tr><td colspan="10" class="fin-empty"><h3>No matching records</h3><a href="?tab={{ tab }}">Clear filters</a></td></tr>{% endfor %}
 </tbody></table></div>
 {% include "admin/finance_dropdowns.html" %}
-<footer class="fin-foot"><a href="{% url 'admin:locations_massageagency_changelist' %}">Agency quotes ({{ quotes }}) ↗</a>
+<footer class="fin-foot">{% if user.is_superuser %}<a href="{% url 'admin:locations_massageagency_changelist' %}">Agency quotes ({{ quotes }}) ↗</a>{% endif %}
 <span>{% if rows.has_previous %}<a href="{% querystring page=rows.previous_page_number %}">Previous</a>{% endif %} Page {{ rows.number }} of {{ rows.paginator.num_pages }} {% if rows.has_next %}<a href="{% querystring page=rows.next_page_number %}">Next</a>{% endif %}</span></footer>
 {% endblock %}

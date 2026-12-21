@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowRight, Building2, CheckCircle2, CreditCard, Smartphone, Landmark, Store, Banknote, Copy, ChevronDown, LockKeyhole } from "lucide-react";
-import { errorMessage, request, type BillingPreferences, type AgencyWorkspaceData, type Session } from "@/lib/api";
+import { ApiError, errorMessage, request, write, type BillingPreferences, type AgencyWorkspaceData, type Session } from "@/lib/api";
 import { membershipAmount, membershipHref, type MembershipSelection } from "@/lib/membership";
 
 export function CheckoutAccess({ selection, agency, quotedAmount, offerEndsAt, paymentStep = false, fromOnboarding = false }: { paymentStep?: boolean; selection: MembershipSelection; agency: boolean; quotedAmount: string; offerEndsAt?: string; fromOnboarding?: boolean }) {
@@ -16,7 +16,7 @@ export function CheckoutAccess({ selection, agency, quotedAmount, offerEndsAt, p
   const [open, setOpen] = useState(paymentStep || !agency);
   const [receipt, setReceipt] = useState("");
   const [tillUnavailable, setTillUnavailable] = useState(false);
-  const [csrf, setCsrf] = useState("");
+  const revision = useRef(0);
   const [endedOffer, setEndedOffer] = useState<string>();
   useEffect(() => {
     if (!offerEndsAt) return;
@@ -48,7 +48,7 @@ export function CheckoutAccess({ selection, agency, quotedAmount, offerEndsAt, p
         setStatus("unavailable");
         return;
       }
-      const { account, csrf_token } = session.value;
+      const { account } = session.value;
       if (agency && account && setup.status === "rejected") {
         setStatus("unavailable");
         return;
@@ -56,7 +56,6 @@ export function CheckoutAccess({ selection, agency, quotedAmount, offerEndsAt, p
       setStudio(setup.status === "fulfilled" ? setup.value?.agency ?? null : null);
       setEmail(account?.email ?? "");
       setStatus(account ? "signed-in" : "guest");
-      setCsrf(csrf_token);
       setBillingContact(account && preferences.status === "fulfilled" && preferences.value
         ? { name: preferences.value.billing_name, email: preferences.value.receipt_email || account.email }
         : null);
@@ -75,8 +74,19 @@ export function CheckoutAccess({ selection, agency, quotedAmount, offerEndsAt, p
       if (refreshing || document.hidden) return;
       refreshing = true;
       try {
-        const latest = await request<OfflineMethods>(`billing/me/mpesa-till/?${params}`, { signal: controller.signal });
+        const version = revision.current;
+        const options = { signal: controller.signal };
+        const [session, latest] = await Promise.all([
+          request<Session>("auth/session/", options),
+          request<OfflineMethods>(`billing/me/mpesa-till/?${params}`, options).catch(() => null),
+        ]);
         if (controller.signal.aborted) return;
+        if (session.account?.email !== email) {
+          window.location.replace("/dashboard");
+          return;
+        }
+        if (version !== revision.current) return;
+        if (!latest) throw new Error();
         if (methods.pending_reference && methods.pending_reference === latest.confirmed_reference)
           setReceipt(methods.pending_reference);
         setMethods(latest);
@@ -88,26 +98,37 @@ export function CheckoutAccess({ selection, agency, quotedAmount, offerEndsAt, p
     const timer = window.setInterval(refresh, 15000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
     return () => {
       controller.abort();
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
     };
-  }, [status, plan, country, days, receipt, methods.pending_reference, open, methods.stk_status]);
+  }, [status, email, plan, country, days, receipt, methods.pending_reference, open, methods.stk_status]);
+  function uncertain() {
+    revision.current++;
+    setTillUnavailable(true);
+  }
   if (status === "loading") return <p role="status">Checking your account…</p>;
-  if (status === "unavailable") return <p role="alert">Your account status couldn’t load. Refresh the page to try again.</p>;
+  if (status === "unavailable") return <p role="alert">Your account status couldn’t load. <button className="button button-secondary" onClick={() => window.location.reload()}>Try again</button></p>;
   const quoteChanged = offerEndsAt && endedOffer === offerEndsAt;
   const payment = receipt ? <p className="checkout-success" role="status">Payment confirmed. <Link href="/dashboard?view=billing">View receipt</Link></p>
-    : methods.pending_reference ? <PaymentPending key={methods.pending_reference} reference={methods.pending_reference} csrf={csrf}
-        onCorrect={(reference) => setMethods((value) => ({ ...value, pending_reference: reference }))} />
+    : methods.payment_hold ? <p role="status">{methods.payment_hold === "activation"
+        ? "Payment received. Your membership is awaiting activation."
+        : "A payment on this account is still being checked."} Please don’t pay again.{" "}
+        <Link href="/dashboard?view=billing">View billing</Link> · <Link href="/contact">Contact support</Link></p>
+    : methods.pending_reference ? <PaymentPending key={methods.pending_reference} reference={methods.pending_reference} email={email}
+        onCorrect={(reference) => { revision.current++; setMethods((value) => ({ ...value, pending_reference: reference })); }} />
     : !open ? <button type="button" className="button pay-agency" onClick={() => setOpen(true)}>
         Pay now <ArrowRight size={18} aria-hidden /></button>
     : quoteChanged ? <p role="alert">This offer ended. Reload to check the price before paying.</p>
-    : tillUnavailable ? <p role="alert">Payment options couldn’t load. <button className="text-link" onClick={() => window.location.reload()}>Retry</button></p>
-    : <MethodPicker methods={methods} selection={selection} csrf={csrf} amount={quotedAmount}
-        onSubmitted={(reference) => setMethods((current) => ({ ...current, pending_reference: reference }))}
-        onPush={(stage) => setMethods((current) => ({ ...current, stk_status: stage }))} />;
+    : tillUnavailable ? <p role="alert">Check payment status before trying again. <button className="text-link" onClick={() => window.location.reload()}>Retry</button></p>
+    : <MethodPicker methods={methods} selection={selection} email={email} amount={quotedAmount}
+        onUncertain={uncertain}
+        onSubmitted={(reference) => { revision.current++; setMethods((current) => ({ ...current, pending_reference: reference })); }}
+        onPush={(stage) => { revision.current++; setMethods((current) => ({ ...current, stk_status: stage })); }} />;
   if (agency && status === "signed-in") {
     if (!studio) return <section className="agency-payment stack">
       <h2>Set up your agency</h2>
@@ -116,7 +137,7 @@ export function CheckoutAccess({ selection, agency, quotedAmount, offerEndsAt, p
     </section>;
     if (studio.country !== country) return <p role="alert">Choose a plan in your agency’s country. <Link className="text-link" href="/pricing">View pricing</Link></p>;
     return <AgencyPayment studio={studio} email={email}
-      payment={payment} open={open} onBack={() => setOpen(false)} pending={Boolean(receipt || methods.pending_reference)} />;
+      payment={payment} open={open} onBack={() => setOpen(false)} pending={Boolean(receipt || methods.pending_reference || methods.payment_hold)} />;
   }
   if (status === "signed-in") return (
     <div className="stack">
@@ -175,10 +196,10 @@ type Quote = { amount: string; currency: string };
 type Till = Quote & { till: string };
 type BankPayBill = Quote & { paybill: string; account: string };
 type Offline = Quote & { offline: string };
-type OfflineMethods = { icons?: Partial<Record<Method, string>>; method: Till | null; paybill?: BankPayBill; offline?: Offline; sandbox?: boolean; stk?: Quote; stk_status?: string;
+type OfflineMethods = { payment_hold?: "activation" | "pending"; icons?: Partial<Record<Method, string>>; method: Till | null; paybill?: BankPayBill; offline?: Offline; sandbox?: boolean; stk?: Quote; stk_status?: string;
   pending_reference?: string; confirmed_reference?: string; rejection?: string };
 
-function PaymentPending({ reference, csrf, onCorrect }: { reference: string; csrf: string; onCorrect: (value: string) => void }) {
+function PaymentPending({ reference, email, onCorrect }: { reference: string; email: string; onCorrect: (value: string) => void }) {
   const [current, setCurrent] = useState(reference);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -188,10 +209,8 @@ function PaymentPending({ reference, csrf, onCorrect }: { reference: string; csr
     setSaving(true);
     setError("");
     try {
-      const result = await request<{ reference: string }>("billing/me/mpesa-till/", {
-        method: "PATCH", headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
-        body: JSON.stringify({ previous: current, reference: new FormData(form).get("reference") }),
-      });
+      const result = await write<{ reference: string }>("billing/me/mpesa-till/",
+        { previous: current, reference: new FormData(form).get("reference") }, "PATCH", email);
       setCurrent(result.reference);
       onCorrect(result.reference);
       form.reset();
@@ -205,7 +224,7 @@ function PaymentPending({ reference, csrf, onCorrect }: { reference: string; csr
       <details><summary>Correct transaction code</summary><form className="stack" onSubmit={correct}>
         <label>Correct transaction code<input name="reference" required minLength={8} maxLength={20} pattern="[A-Za-z0-9]{8,20}" autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>
         {error && <p role="alert">{error}</p>}
-        <button className="button button-secondary" disabled={saving || !csrf}>{saving ? "Saving…" : "Update code"}</button>
+        <button className="button button-secondary" disabled={saving || !email}>{saving ? "Saving…" : "Update code"}</button>
       </form></details>
     </div>
   </div>;
@@ -220,9 +239,9 @@ const choices = [
 ] as const;
 type Method = typeof choices[number][0];
 
-function MethodPicker({ methods, selection, csrf, amount, onSubmitted, onPush }: {
-  methods: OfflineMethods; selection: MembershipSelection; csrf: string; amount: string;
-  onSubmitted: (reference: string) => void; onPush: (stage: string) => void;
+function MethodPicker({ methods, selection, email, amount, onUncertain, onSubmitted, onPush }: {
+  methods: OfflineMethods; selection: MembershipSelection; email: string; amount: string;
+  onUncertain: () => void; onSubmitted: (reference: string) => void; onPush: (stage: string) => void;
 }) {
   const [picked, setPicked] = useState<Method | null>(null);
   const available = picked ? methods[picked] : null;
@@ -244,13 +263,15 @@ function MethodPicker({ methods, selection, csrf, amount, onSubmitted, onPush }:
     setBusy(true);
     setError("");
     try {
-      const result = await request<{ reference: string; status: string }>(push ? "billing/me/stk/" : "billing/me/mpesa-till/", {
-        method: "POST", headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
-        body: JSON.stringify({ ...selection, ...available, ...(push ? { phone: String(form.get("phone")).replace(/[ +()-]/g, "").replace(/^0/, "254") } : { reference: form.get("reference") }) }),
-      });
+      const result = await write<{ reference: string; status: string }>(push ? "billing/me/stk/" : "billing/me/mpesa-till/",
+        { ...selection, ...available, ...(push ? { phone: String(form.get("phone")).replace(/[ +()-]/g, "").replace(/^0/, "254") } : { reference: form.get("reference") }) },
+        "POST", email);
       if (push) { setSentPrompt(true); onPush(result.status); }
       else onSubmitted(result.reference);
-    } catch (failure) { setError(errorMessage(failure)); }
+    } catch (failure) {
+      if (!(failure instanceof ApiError) || failure.status >= 500) onUncertain();
+      else setError(errorMessage(failure));
+    }
     finally { setBusy(false); }
   }
   function number(label: string, value: string) {
@@ -295,7 +316,7 @@ function MethodPicker({ methods, selection, csrf, amount, onSubmitted, onPush }:
             <input name="reference" required minLength={8} maxLength={20} pattern="[A-Za-z0-9]{8,20}"
               placeholder="8–20 letters or numbers" autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>}
         {error && <p className="field-error" role="alert">{error}</p>}
-        <button className="button pay-agency" disabled={busy || !csrf}>{busy ? "Sending…" : picked === "stk" ? sandbox ? "Send test prompt" : "Send M-Pesa prompt" :
+        <button className="button pay-agency" disabled={busy || !email}>{busy ? "Sending…" : picked === "stk" ? sandbox ? "Send test prompt" : "Send M-Pesa prompt" :
           picked === "offline" ? "Submit reference" : "Send transaction code"}</button>
       </form>}
   </section>;

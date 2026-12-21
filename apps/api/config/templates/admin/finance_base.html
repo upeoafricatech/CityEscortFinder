@@ -19,7 +19,7 @@
     <a href="{% url 'admin:finance' %}?tab=stk" {% if tab == 'stk' %}aria-current="page"{% endif %}>STK prompts</a>
     <a href="{% url 'admin:subscriptions_membershipreceipt_changelist' %}" {% if tab == 'receipts' %}aria-current="page"{% endif %}>Receipts</a>
     <a href="{% url 'admin:subscriptions_subscription_changelist' %}" {% if tab == 'subscriptions' %}aria-current="page"{% endif %}>Subscriptions</a>
-    <a href="{% url 'admin:billing' %}" {% if tab == 'methods' %}aria-current="page"{% endif %}>Payment methods</a>
+    {% if user.is_superuser %}<a href="{% url 'admin:billing' %}" {% if tab == 'methods' %}aria-current="page"{% endif %}>Payment methods</a>{% endif %}
   </nav>
   {% block workspace %}{% endblock %}
 </div>

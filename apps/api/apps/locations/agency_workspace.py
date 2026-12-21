@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from apps.accounts.models import PlatformSettings
 from apps.profiles.models import ListingService, Profile
 
+from .agencies import current_checks
 from .agency_workflows import (
     active_terms,
     agency_phone,
@@ -170,7 +171,8 @@ class AgencyWorkspace(generics.GenericAPIView):
                         "id": row.pk, "profile__display_name": row.profile.display_name if row.profile_id else None,
                         "status": row.status, "preview_position": row.preview_position, "display_name": row.display_name, "introduction": row.introduction,
                         "contact_source": "agency", "contact_phone": phone or "", "revision": row.revision,
-                        "details": row.details, "age_verified": row.age_verified, "identity_verified": row.identity_verified,
+                        "details": row.details, "age_verified": row.age_verified and current_checks(row),
+                        "identity_verified": row.identity_verified and current_checks(row),
                         "main_photo": next((file.pk for file in row.files if file.kind == "main"
                                             and file.status != "rejected"
                                             and (row.preview_position is None or file.status == "approved")), None),
@@ -178,7 +180,7 @@ class AgencyWorkspace(generics.GenericAPIView):
                         "media_rejected": sum(file.status == "rejected" for file in row.files),
                         "services": [service.pk for service in row.services.all() if service.active],
                     }
-                    for row in agency.roster.exclude(status="removed").select_related("profile").prefetch_related(
+                    for row in agency.roster.exclude(status="removed").select_related("profile", "verification").prefetch_related(
                         "services", Prefetch("media", queryset=AgencyRosterMedia.objects.only(
                             "id", "entry_id", "kind", "status"
                         ), to_attr="files"),

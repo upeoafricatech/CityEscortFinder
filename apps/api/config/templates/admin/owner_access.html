@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="referrer" content="same-origin">
+  <link rel="manifest" href="/admin/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <script src="{% static 'owner/review-alerts.js' %}?v=6" defer></script>
   <title>{% block title %}{% endblock %} | {{ site_header }}</title>
   {% if console_brand.favicon_size %}<link rel="icon" href="{% url 'owner-brand-asset' 'favicon' %}">{% endif %}
   <link rel="stylesheet" href="{% static 'owner/access.css' %}">

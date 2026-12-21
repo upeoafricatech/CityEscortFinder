@@ -64,6 +64,7 @@ def eligible():
         moderation_status=Profile.Moderation.APPROVED,
     )
     subscription = Subscription.objects.create(
+        plan=MembershipPlan.objects.create(slug="fixture-base", name="Fixture"),
         owner=owner,
         country=country,
         status=Subscription.Status.ACTIVE,
@@ -88,6 +89,8 @@ def eligible():
         ("country", "enabled", False),
         ("profile", "city", None),
         ("profile", "paused", True),
+        ("profile", "age_verified_at", None),
+        ("profile", "identity_verified_at", None),
         ("profile", "publication_consent", False),
         ("profile", "display_name", ""),
         ("profile", "moderation_status", Profile.Moderation.DRAFT),
@@ -130,7 +133,7 @@ def test_expiry_notifications_use_continuous_term_and_are_private(eligible):
     current = eligible["subscription"]
     next_term = Subscription.objects.create(
         owner=eligible["owner"], country=eligible["country"], status=Subscription.Status.ACTIVE,
-        starts_at=current.ends_at, ends_at=current.ends_at + timedelta(days=7),
+        plan=current.plan, starts_at=current.ends_at, ends_at=current.ends_at + timedelta(days=7),
     )
     remind_expiring_listings()
     assert not ListingExpiryNotice.objects.exists()
@@ -184,7 +187,8 @@ def test_membership_boundaries_and_expiry_task(eligible):
     assert not paused["published"] and paused["publication_ready"]
     assert paused["membership_ends_at"] == active["membership_ends_at"]
     assert owner.put(draft_url, {"paused": False}, format="json").json()["published"]
-    assert Profile.objects.published(membership.starts_at).count() == 1
+    # Membership started before the two independent checks were recorded.
+    assert Profile.objects.published(membership.starts_at).count() == 0
     assert Profile.objects.published(profile.age_verified_at).count() == 1
     assert Profile.objects.published(membership.ends_at).count() == 0
     membership.ends_at = timezone.now() - timedelta(seconds=1)
@@ -350,7 +354,7 @@ def test_development_profile_admin_records_separate_decisions(eligible, monkeypa
     assert profile.moderation_status == "rejected"
     profiles.update(moderation_status="pending")
     profile_admin.approve_review(request, profiles)
-    assert profiles.published().exists()
+    assert not profiles.published().exists()
     profile_admin.record_identity(request, profiles)
     assert profiles.published().exists()
     assert (
@@ -451,9 +455,8 @@ def test_profile_sheet_shows_term_and_staff_holds(eligible, monkeypatch, setting
     plan.save(update_fields=["audience"])
     MembershipReceipt.objects.filter(pk=subscription.receipt.pk).update(term_days=30)
     agency = profile_admin.get_queryset(request).get(pk=profile.pk)
-    assert profile_admin.membership(agency) == "Agency" or "Agency" in str(
-        profile_admin.membership(agency)
-    )
+    assert agency.membership_ends is None and not agency.publicly_live
+    assert "Agency" not in str(profile_admin.membership(agency))
     MembershipReceipt.objects.filter(pk=subscription.receipt.pk).update(term_days=15)
     plan.audience = MembershipPlan.Audience.INDIVIDUAL
     plan.save(update_fields=["audience"])
@@ -1250,8 +1253,9 @@ def test_profile_details_have_distinct_privacy_review_and_location_rules(eligibl
 
 @pytest.mark.django_db
 def test_profile_photo_needs_approval_and_eligible_profile(
-    eligible, settings, monkeypatch
+    eligible, settings, monkeypatch, tmp_path
 ):
+    settings.PRIVATE_MEDIA_ROOT = str(tmp_path)
     settings.APP_ENV = "production"
     settings.DEBUG = False
     profile = eligible["profile"]
@@ -1303,6 +1307,8 @@ def test_profile_photo_needs_approval_and_eligible_profile(
     ProfilePhoto.objects.filter(pk=photo["id"]).update(
         status=ProfileVideo.Status.APPROVED
     )
+    assert public.get(detail).status_code == public.get(file_url).status_code == 404
+    Profile.objects.filter(pk=profile.pk).update(age_verified_at=timezone.now(), identity_verified_at=timezone.now())
     assert public.get(detail).json()["photos"] == [{"id": photo["id"], "kind": "main"}]
     assert public.get(detail).json()["card_photo_id"] == photo["id"]
     response = public.get(file_url)
@@ -1317,7 +1323,8 @@ def test_profile_photo_needs_approval_and_eligible_profile(
 
 
 @pytest.mark.django_db
-def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
+def test_video_upload_review_and_publication(eligible, settings, monkeypatch, tmp_path):
+    settings.PRIVATE_MEDIA_ROOT = str(tmp_path)
     settings.APP_ENV = "production"
     settings.DEBUG = False
     public = APIClient()
@@ -1341,6 +1348,9 @@ def test_video_upload_review_and_publication(eligible, settings, monkeypatch):
     assert owner.post(url, form(), format="multipart", **headers).status_code == 403
     policy.individual_videos = True
     policy.save()
+    Profile.objects.filter(pk=eligible["profile"].pk).update(age_verified_at=timezone.now() - timedelta(days=366))
+    assert owner.post(url, form(), format="multipart", **headers).status_code == 403
+    Profile.objects.filter(pk=eligible["profile"].pk).update(age_verified_at=timezone.now())
     draft = owner.get("/api/v1/profile/me/").json()
     assert draft["video_uploads_enabled"] and not draft["photo_uploads_enabled"]
     assert owner.post(url, form(), format="multipart", **headers).status_code == 400
@@ -1418,6 +1428,14 @@ def test_agencies_need_approval_consent_and_an_open_catalog_location(eligible):
     assert client.get(url).json()["count"] == 0
     agency.approved = True
     agency.save(update_fields=["approved"])
+    assert client.get(url).json()["count"] == 0
+    agency.owner = eligible["owner"]
+    agency.save(update_fields=["owner"])
+    assert client.get(url).json()["count"] == 0
+    term = eligible["subscription"]
+    term.plan = MembershipPlan.objects.create(slug="diamond-test", name="Diamond", audience="organisation")
+    term.save(update_fields=["plan"])
+    assert not Profile.objects.published().exists()
     result = client.get(url).json()
     assert result["count"] == 1
     assert result["results"][0]["city"]["id"] == str(city.id)
@@ -1685,7 +1703,7 @@ def test_agency_onboarding_roster_and_paid_capacity(eligible):
         adult_policy_acknowledged_at=now,
     )
     additional = Profile.objects.create(
-        owner=additional_owner,
+        owner=additional_owner, age_verified_at=now, identity_verified_at=now,
         city=city,
         display_name="Additional fixture",
         moderation_status="approved",
@@ -1835,8 +1853,10 @@ def test_new_profile_card_and_edit_alert_lifecycle(eligible, monkeypatch, settin
     settings.WEB_PUSH_CONTACT = "mailto:test@example.test"
     settings.ADMIN_EMAIL_DOMAINS = {"example.test"}
     staff = get_user_model().objects.create_superuser("alerts@example.test", None)
-    ConsoleDevice.objects.create(owner=staff, endpoint="https://web.push.apple.com/testonly")
-    ConsoleDevice.objects.create(owner=profile.owner, endpoint="https://web.push.apple.com/testonly2")
+    staff_browser = APIClient()
+    staff_browser.force_login(staff)
+    ConsoleDevice.objects.create(owner=staff, session_id=staff_browser.session.session_key, endpoint="https://web.push.apple.com/testonly")
+    ConsoleDevice.objects.create(owner=profile.owner, session_id=client.session.session_key, endpoint="https://web.push.apple.com/testonly2")
     monkeypatch.setattr(tasks.send_edit_alert, "delay", lambda *args: queued.append(args))
     monkeypatch.setattr(tasks, "delivery_key", lambda: object())
     monkeypatch.setattr(tasks, "notify", lambda device, key: sent.append(device.owner_id))
@@ -1847,6 +1867,7 @@ def test_new_profile_card_and_edit_alert_lifecycle(eligible, monkeypatch, settin
     assert len(queued) == 2 and tasks.outstanding().count() == 1
     tasks.send_edit_alert(*queued[0])
     assert not sent
+    tasks.send_edit_alert(*queued[1])
     tasks.send_edit_alert(*queued[1])
     assert sent == [staff.pk]
     assert client.get(public).json()["results"][0]["display_name"] == "Fixture"

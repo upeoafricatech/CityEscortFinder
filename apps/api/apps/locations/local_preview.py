@@ -1,4 +1,5 @@
 """Development-only projection of the local illustration, outside the public API."""
+
 import os
 
 from django.conf import settings
@@ -7,6 +8,8 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
+
+from apps.profiles.scanning import cleared
 
 from .models import AgencyRosterMedia, MassageAgency
 
@@ -36,7 +39,7 @@ def local_agency(request):
         raise Http404
     agency = visible_agency()
     entries = agency.roster.filter(preview_position__isnull=False, status="review").order_by("preview_position")
-    approved = AgencyRosterMedia.objects.filter(status="approved", replaces=None).only("id", "kind", "entry_id")
+    approved = cleared(AgencyRosterMedia.objects.all()).filter(status="approved", replaces=None).only("id", "kind", "entry_id")
     return JsonResponse([
         {"position": row.preview_position, "name": row.display_name, "gender": row.details.get("gender", ""),
          "media": [{"id": item.pk, "kind": item.kind} for item in row.visible_media]}

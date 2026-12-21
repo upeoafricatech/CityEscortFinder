@@ -29,6 +29,10 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers },
+      { source: "/sw.js", headers: [
+        { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+      ] },
       { source: "/auth/:mode(login|register)", headers: [
         { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

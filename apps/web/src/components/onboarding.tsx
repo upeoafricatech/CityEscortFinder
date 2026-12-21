@@ -130,6 +130,7 @@ function Wizard({ brandName, brandLogo, catalog: initialCatalog, plans, preview,
   const [personal, setPersonal] = useState(() => ({
     ...profileDefaults,
     ...profile,
+    display_name: profile?.display_name || setup.preferred_name || "",
     meeting_preferences: profile && (profile.meeting_preferences.length || profile.services.length)
       ? profile.meeting_preferences : profileDefaults.meeting_preferences,
   }));

@@ -27,6 +27,7 @@ def test_registration_session_email_and_logout():
     client = APIClient(enforce_csrf_checks=True)
     credentials = {
         "email": "MEMBER@example.test",
+        "display_name": "  Sky  Rose ",
         "password": PASSWORD,
         "adult_policy": True,
         "terms_accepted": True,
@@ -48,6 +49,13 @@ def test_registration_session_email_and_logout():
     assert response.json()["account"]["email"] == "member@example.test"
     assert get_user_model().objects.get().password.startswith("argon2")
     assert get_user_model().objects.get().terms_accepted_at
+    assert client.get("/api/v1/auth/onboarding/").json()["preferred_name"] == "Sky Rose"
+    assert not get_user_model().objects.get().get_full_name()
+    csrf = {"HTTP_X_CSRFTOKEN": response.json()["csrf_token"]}
+    draft = "/api/v1/profile/me/"
+    assert client.put(draft, {}, format="json", **csrf).json()["display_name"] == "Sky Rose"
+    assert client.put(draft, {"display_name": "Nova"}, format="json", **csrf).status_code == 200
+    assert client.put(draft, {}, format="json", **csrf).json()["display_name"] == "Nova"
     assert response["Cache-Control"] == "private, no-store"
     assert response.cookies["sessionid"]["httponly"]
     assert len(mail.outbox) == 1
@@ -121,3 +129,13 @@ def test_private_session_initials():
     assert client.get(url).json()["account"]["initials"] == "DS"
     client.logout()
     assert client.get(url).json()["account"] is None
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("name", ["", "   ", "my@example.test", "X" * 61, "1234"])
+def test_registration_public_name(name):
+    response = write(APIClient(), "register", {
+        "email": "member@example.test", "display_name": name, "password": PASSWORD,
+        "adult_policy": True, "terms_accepted": True,
+    })
+    assert "display_name" in response.json()
+    assert not get_user_model().objects.exists()

@@ -57,6 +57,9 @@ def check_daraja_sandbox_payments():
 
     if not (live_enabled() or sandbox_enabled()):
         return
+    from django.core.cache import cache
+
+    cache.set("payments:poller:" + ("sandbox" if sandbox_enabled() else "live"), timezone.now(), timeout=180)
     now = timezone.now()
     status = DarajaSandboxPayment.Status
     attempts = DarajaSandboxPayment.objects.filter(is_sandbox=sandbox_enabled())

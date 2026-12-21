@@ -9,9 +9,11 @@ x-app-environment: &app-environment
   APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
 
 x-api: &api
+  volumes: [private-media:/var/lib/directory-media]
   image: ${API_IMAGE:-cityescortfinder-api:local}
   environment:
     <<: *app-environment
+    PRIVATE_MEDIA_ROOT: /var/lib/directory-media
     APP_ENV: ${APP_ENV:-development}
     SECRET_KEY: ${SECRET_KEY:-django-insecure-local-only-replace-before-deployment}
     DATABASE_URL: ${DATABASE_URL:-postgresql://directory:directory-local-only@postgres:5432/directory}
@@ -181,6 +183,7 @@ networks:
   ingress:
 
 volumes:
+  private-media:
   database:
   redis-data:
   scheduler-data:

@@ -1,5 +1,8 @@
 x-required-configuration: &required-configuration
   APP_ENV: production
+  CONSOLE_HOST: ${CONSOLE_HOST:?Set a separate CONSOLE_HOST}
+  CONSOLE_MFA_KEY: ${CONSOLE_MFA_KEY:?Set an independent Fernet key}
+  VERIFICATION_VALID_DAYS: ${VERIFICATION_VALID_DAYS:-365}
   APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN}
   APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL}
   SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY}
@@ -17,6 +20,10 @@ services:
 
   migrate:
     environment: *required-configuration
+    command: ["sh", "-ec", "python manage.py collectstatic --noinput && python manage.py migrate --noinput"]
+    volumes:
+      - console-assets:/app/staticfiles
+      - private-media:/var/lib/directory-media
 
   api:
     environment: *required-configuration
@@ -39,8 +46,13 @@ services:
       - "443:443"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN}
-      NGINX_ENVSUBST_FILTER: "^APP_DOMAIN$"
+      CONSOLE_HOST: ${CONSOLE_HOST:?Set CONSOLE_HOST}
+      NGINX_ENVSUBST_FILTER: "^(APP_DOMAIN|CONSOLE_HOST)$"
     volumes: !override
+      - console-assets:/srv/console:ro
       - ./infrastructure/nginx/prod.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./infrastructure/nginx/routes.conf:/etc/nginx/routes.conf:ro
       - ${TLS_DIR:-./.tls}:/etc/nginx/tls:ro
+
+volumes:
+  console-assets:

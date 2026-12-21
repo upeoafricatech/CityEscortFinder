@@ -1,4 +1,24 @@
 (() => {
+  const workerReady = "serviceWorker" in navigator
+    ? navigator.serviceWorker.register("/admin/sw.js", {scope: "/admin/", updateViaCache: "none"}).catch(() => null)
+    : Promise.resolve(null);
+  const staff = document.currentScript.dataset.staff;
+  if (staff) {
+    let checking = false;
+    async function validate() {
+      if (document.hidden || checking) return;
+      checking = true;
+      try {
+        const response = await fetch("/admin/session/", {cache: "no-store", redirect: "error", headers: {"X-Console-Account": staff}});
+        if (response.ok && !(await response.json()).signed_in) location.replace("/admin/");
+      } catch { /* Recheck when the network returns. */ }
+      finally { checking = false; }
+    }
+    window.addEventListener("online", validate);
+    window.addEventListener("pageshow", validate);
+    document.addEventListener("visibilitychange", validate);
+    setInterval(validate, 30000);
+  }
   const panel = document.querySelector(".owner-notices");
   if (!panel) return;
   const overview = document.querySelector(".review-overview");
@@ -37,6 +57,7 @@
     } finally { busy = false; }
   }
   refresh();
+  window.addEventListener("online", refresh);
   setInterval(refresh, 10000);
   document.addEventListener("visibilitychange", refresh);
   panel.addEventListener("toggle", () => { if (panel.open) refresh(); });
@@ -52,19 +73,22 @@
   button.disabled = true;
   let registration, subscription;
   function label() {
+    button.hidden = !subscription && !button.dataset.reviewPush;
     button.textContent = subscription ? "Disable device alerts" : "Enable device alerts";
     button.disabled = false;
   }
-  async function save(sub, enabled) {
+  async function save(sub, enabled, check = false) {
     const result = await fetch("/admin/alerts/device/", {
       method: "POST", redirect: "error", cache: "no-store",
       headers: { "Content-Type": "application/json", "X-CSRFToken": panel.querySelector("[name=csrfmiddlewaretoken]").value },
-      body: JSON.stringify({ endpoint: sub.endpoint, enabled }),
+      body: JSON.stringify({ endpoint: sub.endpoint, enabled, check }),
     });
+    if (check && result.ok) return (await result.json()).enabled;
     if (result.status !== 204) throw new Error();
   }
-  navigator.serviceWorker.register("/admin/sw.js", {scope: "/admin/"})
+  workerReady
     .then(async reg => {
+      if (!reg) throw new Error();
       const worker = reg.installing || reg.waiting;
       if (!reg.active && worker) {
         await new Promise((resolve, reject) => {
@@ -79,7 +103,9 @@
     .then(async reg => {
       if (new URL(reg.scope).pathname !== "/admin/") throw new Error();
       registration = reg;
-      subscription = await reg.pushManager.getSubscription();
+      const current = await reg.pushManager.getSubscription();
+      subscription = current && await save(current, false, true) ? current : null;
+      if (subscription) note.textContent = "Device alerts enabled.";
       label();
     }).catch(() => { note.textContent = "Refresh to retry device setup."; });
   button.addEventListener("click", async () => {
@@ -87,9 +113,11 @@
     try {
       if (subscription) {
         await save(subscription, false);
-        await subscription.unsubscribe();
+        const old = subscription;
         subscription = null;
+        await old.unsubscribe();
       } else {
+        if (await Notification.requestPermission() !== "granted") throw new Error();
         const sub = await registration.pushManager.subscribe({
           userVisibleOnly: true, applicationServerKey: button.dataset.reviewPush,
         });

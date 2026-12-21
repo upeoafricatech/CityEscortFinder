@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Case, Count, Exists, F, Min, OuterRef, Sum, When
 from django.db.models.functions import TruncMonth
@@ -13,7 +14,6 @@ from apps.locations.models import Area, City, Country, MassageAgency
 from apps.profiles.models import Profile
 
 from . import reminders
-from .daraja import live_enabled
 from .models import (
     DarajaSandboxPayment,
     MembershipReceipt,
@@ -477,7 +477,7 @@ def owner_overview(params):
                 "end": end,
             }
         )
-    sandbox = not live_enabled()
+    sandbox = settings.APP_ENV != "production"
     last_day = min(parse_day(window["range_end"]), now)
     caption = last_day.strftime("%d %b %Y")
     if period_start.date() != last_day.date():
@@ -490,7 +490,7 @@ def owner_overview(params):
         "pending": OfflinePaymentSubmission.with_receipt_status().filter(
             confirmed=False, rejected_at__isnull=True,
         ).count(),
-        "stk_review": DarajaSandboxPayment.objects.filter(is_sandbox=sandbox, status="review").count(),
+        "stk_review": DarajaSandboxPayment.current_environment().filter(status="review").count(),
         "sandbox": sandbox,
         "range_caption": caption,
         "trend_end": month.strftime("%b %Y"),

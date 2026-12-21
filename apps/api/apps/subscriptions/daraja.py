@@ -21,6 +21,7 @@ from .manual_payment import record_membership_receipt
 from .models import (
     DarajaSandboxConfiguration,
     DarajaSandboxPayment,
+    MembershipReceipt,
     OfflinePaymentSubmission,
     PaymentNotice,
     Subscription,
@@ -177,9 +178,9 @@ def start_payment(sandbox, member, rate, phone, *, expected_amount=None):
         if DarajaSandboxPayment.objects.filter(owner=member, status="review", is_sandbox=test).exists():
             raise DarajaError("An earlier payment needs review. Please contact support before paying again.")
         if OfflinePaymentSubmission.with_receipt_status().filter(
-            owner=member, rate=rate, rejected_at__isnull=True, confirmed=False,
+            owner=member, rejected_at__isnull=True, confirmed=False,
         ).exists():
-            raise DarajaError("A payment for this plan is awaiting verification.")
+            raise DarajaError("A payment is awaiting verification. Check Billing before paying again.")
         payment, created = DarajaSandboxPayment.objects.get_or_create(
             owner=member, status__in=(DarajaSandboxPayment.Status.STARTING, DarajaSandboxPayment.Status.PENDING),
             defaults={"is_sandbox": test, "shortcode": str(sandbox.shortcode) if isinstance(sandbox.shortcode, str) else "",
@@ -191,8 +192,8 @@ def start_payment(sandbox, member, rate, phone, *, expected_amount=None):
         result = sandbox.push(payment, phone)
         checkout, merchant = result.get("CheckoutRequestID"), result.get("MerchantRequestID")
         if (str(result.get("ResponseCode")) != "0"
-                or not isinstance(checkout, str) or not 1 <= len(checkout) <= 100
-                or not isinstance(merchant, str) or not 1 <= len(merchant) <= 100):
+                or not all(isinstance(value, str) and value.isprintable() and value.strip() == value
+                           and 1 <= len(value) <= 100 for value in (checkout, merchant))):
             raise DarajaError("Safaricom did not accept the payment request.")
     except DarajaError:
         finish_attempt(payment, "review", expected="starting")
@@ -203,7 +204,11 @@ def start_payment(sandbox, member, rate, phone, *, expected_amount=None):
     payment.next_check_at = timezone.now() + CHECK_INTERVAL
     try:
         with transaction.atomic():
-            payment.save(update_fields=["checkout_id", "merchant_request_id", "status", "next_check_at"])
+            changed = DarajaSandboxPayment.objects.filter(pk=payment.pk, status="starting").update(
+                checkout_id=checkout, merchant_request_id=merchant, status="pending", next_check_at=payment.next_check_at,
+            )
+            if not changed:
+                raise DarajaError("The payment status changed. Check Billing before trying again.")
     except IntegrityError as error:
         finish_attempt(payment, "review", expected="starting")
         raise DarajaError("Payment needs review. Contact support before trying again.") from error
@@ -211,8 +216,25 @@ def start_payment(sandbox, member, rate, phone, *, expected_amount=None):
 
 
 @transaction.atomic
-def finish_attempt(payment, status, expected="pending"):
-    if DarajaSandboxPayment.objects.filter(pk=payment.pk, status=expected).update(status=status, next_check_at=None):
+def finish_attempt(payment, status, expected="pending", *, closed_by=None):
+    rows = DarajaSandboxPayment.objects.filter(pk=payment.pk, status=expected, receipt=None)
+    changes = {}
+    if status == "failed":
+        rows = rows.filter(provider_confirmed_at=None)
+    if closed_by:
+        changes = {"closed_by_id": closed_by.pk, "closed_at": timezone.now()}
+    if rows.update(status=status, next_check_at=None, **changes):
+        if status == "review" and DarajaSandboxPayment.objects.filter(
+            pk=payment.pk, provider_confirmed_at__isnull=False,
+        ).exists():
+            PaymentNotice.objects.get_or_create(
+                event=f"stk-{payment.pk}-activation", owner_id=payment.owner_id,
+                defaults={
+                    "title": ("Sandbox · " if payment.is_sandbox else "") + "Payment received",
+                    "message": f"{payment.plan_name} · Membership activation needs review. Please do not pay again.",
+                },
+            )
+            return True
         failed = status == "failed"
         PaymentNotice.objects.get_or_create(
             event=f"stk-{payment.pk}-{status}", owner_id=payment.owner_id,
@@ -224,6 +246,8 @@ def finish_attempt(payment, status, expected="pending"):
                     if failed else "We could not confirm the payment. Contact support before paying again."),
             },
         )
+        return True
+    return False
 
 
 def reconcile_payment(payment, sandbox, *, recheck=False):
@@ -231,6 +255,12 @@ def reconcile_payment(payment, sandbox, *, recheck=False):
         return
     if (payment.is_sandbox != sandbox_enabled() or not (sandbox_enabled() or live_enabled())
             or (payment.shortcode and payment.shortcode != sandbox.shortcode)):
+        return
+    if not payment.checkout_id or not payment.merchant_request_id:
+        finish_attempt(payment, "review")
+        return
+    if payment.provider_confirmed_at:
+        activate_confirmed(payment, recheck)
         return
     result = sandbox.query(payment)
     if (
@@ -241,18 +271,34 @@ def reconcile_payment(payment, sandbox, *, recheck=False):
         return
     code = str(result.get("ResultCode"))
     if code == "0":
-        settle_payment(payment, recheck=recheck)
+        # Persist the debit before attempting to issue membership. Never reverse
+        # a provider success because the listing or receipt needs staff attention.
+        DarajaSandboxPayment.objects.filter(
+            pk=payment.pk, status__in=["pending", "review"], receipt=None,
+            checkout_id=payment.checkout_id, merchant_request_id=payment.merchant_request_id,
+            provider_confirmed_at=None,
+        ).update(provider_confirmed_at=timezone.now())
+        activate_confirmed(payment, recheck)
     elif code in DECLINED_CODES:
         finish_attempt(payment, "failed", expected=payment.status)
 
 
+def activate_confirmed(payment, recheck):
+    try:
+        settle_payment(payment, recheck=recheck)
+    except IntegrityError:
+        finish_attempt(payment, "review")
+
+
 @transaction.atomic
 def settle_payment(payment, *, recheck=False):
-    if not (live_enabled() or sandbox_enabled()) or payment.is_sandbox != sandbox_enabled():
+    # A recorded debit can be activated even while new prompts are paused.
+    if payment.is_sandbox != (settings.APP_ENV != "production"):
         return
     user = get_user_model().objects.select_for_update().filter(pk=payment.owner_id).first()
-    payment = DarajaSandboxPayment.objects.select_for_update().filter(pk=payment.pk).first()
-    if not payment or payment.status != ("review" if recheck else "pending") or payment.receipt_id:
+    payment = DarajaSandboxPayment.current_environment().select_for_update().filter(pk=payment.pk).first()
+    if (not payment or payment.status != ("review" if recheck else "pending") or payment.receipt_id
+            or not payment.provider_confirmed_at or not payment.checkout_id or not payment.merchant_request_id):
         return
     profile = Profile.objects.available().select_for_update(of=("self",)).filter(
         owner=user, city__region__country_id="KE",
@@ -266,6 +312,10 @@ def settle_payment(payment, *, recheck=False):
         finish_attempt(payment, "review")
         return
     now = timezone.now()
+    reference = ("DARAJA-SBX-" if payment.is_sandbox else "DARAJA-") + payment.checkout_id
+    if MembershipReceipt.objects.filter(reference__iexact=reference).exists():
+        finish_attempt(payment, "review")
+        return
     start = None
     if agency:
         start = Subscription.objects.filter(owner=user, plan__audience="organisation", country_id="KE",
@@ -274,9 +324,12 @@ def settle_payment(payment, *, recheck=False):
         method="M-Pesa Express (test)" if payment.is_sandbox else "M-Pesa Express",
         starts_at=start,
         owner_id=user.pk, country_id="KE", plan_id=payment.plan_id, term_days=payment.term_days,
-        amount=payment.amount, reference=("DARAJA-SBX-" if payment.is_sandbox else "DARAJA-") + payment.checkout_id, now=now, paid_at=now,
+        amount=payment.amount, reference=reference, now=now, paid_at=payment.provider_confirmed_at,
         credit_until=profile.publication_override_ends_at if not agency and profile.has_publication_override(now) else None,
     )
+    if agency and studio.instructions_requested_at:
+        studio.instructions_requested_at = None
+        studio.save(update_fields=["instructions_requested_at"])
     if not agency and profile.publication_payment_override:
         profile.publication_payment_override = False
         profile.publication_override_ends_at = None

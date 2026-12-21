@@ -8,7 +8,7 @@ import { DashboardNotices } from "./dashboard-notices";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { OnboardingMedia } from "./onboarding-media";
-import { ApiError, genders, meetingOptions, type ListingService, errorMessage, request, write, type AgencyRosterEntry, type AgencyWorkspaceData as Workspace } from "@/lib/api";
+import { ApiError, genders, meetingOptions, type ListingService, errorMessage, request, write, type AgencyRosterEntry, type Session, type AgencyWorkspaceData as Workspace } from "@/lib/api";
 import {
   ArrowLeft, ArrowUpRight, CheckCircle2, ChevronDown, CircleDashed, Clock3, Compass,
   CreditCard, Gem, Images, LayoutDashboard, LogOut, MapPin, Pencil, Plus, ReceiptText,
@@ -44,6 +44,29 @@ export function AgencyWorkspace({ brand, theme }: { brand: React.ReactNode; them
     return () => controller.abort();
   }, [attempt]);
 
+  const signedInAs = typeof workspace === "object" ? workspace?.agency?.account_email : undefined;
+  useEffect(() => {
+    if (!signedInAs) return;
+    const controller = new AbortController();
+    function check() {
+      if (document.hidden) return;
+      void request<Session>("auth/session/", { signal: controller.signal }).then(({ account }) => {
+        if (!controller.signal.aborted && account?.email !== signedInAs) window.location.replace("/dashboard");
+      }).catch(() => {});
+    }
+    const timer = window.setInterval(check, 30000);
+    window.addEventListener("online", check);
+    window.addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("online", check);
+      window.removeEventListener("pageshow", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [signedInAs]);
+
   async function perform(action: string, fields: object) {
     if (busy) return false;
     setBusy(true);
@@ -71,7 +94,7 @@ export function AgencyWorkspace({ brand, theme }: { brand: React.ReactNode; them
     return () => { window.clearInterval(interval); window.removeEventListener("focus", refresh); };
   }, [current, busy, editing, mediaId, removing, presentation]);
 
-  const email = typeof workspace === "object" ? workspace?.agency?.account_email : undefined;
+  const email = signedInAs;
   return <>
     <header className="dashboard-bar">
       {brand}
@@ -183,7 +206,7 @@ export function AgencyWorkspace({ brand, theme }: { brand: React.ReactNode; them
             </div>
             <h2>{media.display_name} · Photos &amp; videos</h2>
             {media.preview_position != null ? <p>Local preview only. An approved main photo replaces the illustration. Existing files stay visible until staff approve a replacement.</p> :
-              <p>Staff review each file separately. Only approved media can appear on a public profile.</p>}
+              <p>Staff review each file separately. The current file stays visible until its replacement is approved.</p>}
             <OnboardingMedia key={`${media.id}-${attempt}`} rosterEntryId={media.id} localPreview={agency.local_media && media.preview_position != null} accountEmail={agency.account_email}
               confirmed={agency.confirmed} onBusyChange={setBusy} details={{ photo_uploads_enabled: agency.photo_uploads_enabled, video_uploads_enabled: agency.video_uploads_enabled,
                 age_verified_at: media.age_verified, identity_verified_at: media.identity_verified }} />

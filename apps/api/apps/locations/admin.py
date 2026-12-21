@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django import forms
+from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -27,6 +28,7 @@ from apps.subscriptions.models import (
 from config.owner_sheet import OverviewScope, OwnerSheetAdmin
 
 from .admin_forms import CountryAddForm, CountryForm
+from .agencies import current_checks
 from .agency_workflows import (
     active_terms,
     agency_phone,
@@ -476,6 +478,10 @@ class MassageAgencyAdmin(OwnerSheetAdmin, admin.ModelAdmin):
                 except DjangoValidationError as exc:
                     raise PermissionDenied from exc
                 photo = get_object_or_404(agency.gallery.select_for_update().defer("data"), pk=photo_id)
+                if decision == "approved":
+                    from apps.profiles.private_media import read_media
+
+                    read_media(photo)
                 photo.status = decision
                 photo.save(update_fields=["status"])
                 self.log_change(request, agency, f"Agency photo {photo.pk} {decision}.")
@@ -511,20 +517,17 @@ class MassageAgencyAdmin(OwnerSheetAdmin, admin.ModelAdmin):
                     raise ValidationError("Choose a media decision.")
                 if decision == "approved" and not local_entry(entry) and not (
                     entry.age_verified and entry.identity_verified and entry.consent_verified and entry.permission_at
+                    and current_checks(entry)
                 ):
                     raise ValidationError("Save the age, identity and consent checks for this person first.")
+                if decision == "approved":
+                    from apps.profiles.private_media import read_media
+
+                    read_media(item)
                 if decision == "approved" and item.replaces_id:
-                    original = get_object_or_404(
-                        entry.media.select_for_update().defer("data"), pk=item.replaces_id,
-                        status="approved", kind=item.kind, replaces=None,
-                    )
-                    # Remove the old file only when the replacement is accepted.
-                    if item.kind == "main":
-                        original.kind = "portfolio"
-                        original.save(update_fields=["kind"])
-                    item.replaces = None
-                    item.save(update_fields=["replaces"])
-                    original.delete()
+                    from .roster_media import accept_replacement
+
+                    accept_replacement(item)
                 item.status = decision
                 item.save(update_fields=["status"])
                 self.log_change(request, agency, f"Roster member {entry.pk}, media {item.pk}: {decision}.")
@@ -532,17 +535,20 @@ class MassageAgencyAdmin(OwnerSheetAdmin, admin.ModelAdmin):
                 if not request.user.is_superuser:
                     raise PermissionDenied
                 entry = get_object_or_404(
-                    agency.roster.exclude(status="removed"), pk=request.POST.get("entry_id"),
+                    agency.roster.select_for_update().exclude(status="removed"), pk=request.POST.get("entry_id"),
                     profile__isnull=True, revision=request.POST.get("revision"),
                 )
                 if entry.preview_position is not None:
                     raise ValidationError("Local previews cannot be approved.")
-                entry.age_verified = request.POST.get("adult") == "on"
-                entry.identity_verified = request.POST.get("identity") == "on"
-                entry.consent_verified = request.POST.get("consent") == "on"
+                if not settings.PRODUCTION:
+                    entry.age_verified = request.POST.get("adult") == "on"
+                    entry.identity_verified = request.POST.get("identity") == "on"
+                    entry.consent_verified = request.POST.get("consent") == "on"
                 if entry.contact_source == "agency" and entry.contact_phone != agency_phone(agency):
                     raise ValidationError("The agency contact changed. Ask the owner to update the entry.")
                 if request.POST.get("approve") == "on":
+                    if settings.PRODUCTION and not current_checks(entry):
+                        raise ValidationError("Complete the independent checks in the review desk first.")
                     if not (entry.age_verified and entry.identity_verified and entry.consent_verified):
                         raise ValidationError("Verify adult age, identity and permission before approval.")
                     entry.status = "active"
@@ -550,6 +556,13 @@ class MassageAgencyAdmin(OwnerSheetAdmin, admin.ModelAdmin):
                     entry.status = "review"
                 entry.revision += 1
                 entry.save()
+                from .models import RosterVerification
+                if settings.PRODUCTION:
+                    RosterVerification.objects.filter(entry=entry, revision=entry.revision-1).update(revision=entry.revision)
+                elif entry.status == "active":
+                    RosterVerification.objects.update_or_create(entry=entry, defaults={
+                        "revision": entry.revision, "checked_at": timezone.now(),
+                    })
                 self.log_change(request, agency, f"Reviewed roster entry {entry.pk}.")
             elif action == "instructions_sent":
                 if not request.user.is_superuser:

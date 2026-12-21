@@ -39,6 +39,7 @@ jobs:
           cache-dependency-path: apps/api/requirements*.txt
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check .
+      - run: python -m unittest discover -s ../../infrastructure/recovery
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py spectacular --validate --fail-on-warn --file "${{ runner.temp }}/directory-schema.yml"
@@ -77,6 +78,17 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: docker compose -f compose.yml -f compose.dev.yml config --quiet
+      - name: Validate production Compose with inert placeholders
+        env:
+          SECRET_KEY: syntax-only
+          DATABASE_URL: postgresql://db.invalid/directory
+          POSTGRES_PASSWORD: syntax-only
+          SMTP_HOST: smtp.invalid
+          SMTP_USERNAME: syntax-only
+          SMTP_PASSWORD: syntax-only
+          SMTP_FROM_EMAIL: test@example.invalid
+          CONSOLE_MFA_KEY: syntax-only
+        run: docker compose --env-file .env.production.example -f compose.yml -f compose.prod.yml -f compose.scan.yml --profile operations config --quiet
       - run: docker compose build api web
       - run: docker compose run --rm migrate
       - run: docker compose run --rm api python manage.py seed_locations

@@ -1,10 +1,15 @@
+from datetime import timedelta
+
+from django.conf import settings
 from django.db.models import Prefetch, Q, prefetch_related_objects
+from django.utils import timezone
 from rest_framework import filters, generics, serializers
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.profiles.models import Profile
+from apps.profiles.scanning import cleared
 from apps.profiles.views import PublicProfileSerializer
 
 from .agency_workflows import agency_phone, roster_limit
@@ -62,7 +67,7 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
         if getattr(self, "_places_agency", None) != agency.pk:
             self._places_agency = agency.pk
             self._places = list(
-                agency.roster.filter(status="active").order_by("pk")[:roster_limit(agency)]
+                agency.roster.filter(status="active").select_related("verification").order_by("pk")[:roster_limit(agency)]
             )
             self._phone = agency_phone(agency) if any(
                 entry.contact_source == "agency" for entry in self._places
@@ -73,7 +78,7 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
         return [
             entry for entry in self.places(agency)
             if entry.profile_id is None and entry.permission_at and entry.age_verified
-            and entry.identity_verified and entry.consent_verified
+            and entry.identity_verified and entry.consent_verified and current_checks(entry)
             and (entry.contact_source == "personal" or entry.contact_phone == self._phone)
         ]
 
@@ -82,7 +87,7 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
         preview = self.context.get("preview")
         if preview:
             entries = entries[:4]
-        media = AgencyRosterMedia.objects.filter(status="approved").only("id", "kind", "entry_id")
+        media = cleared(AgencyRosterMedia.objects.all()).filter(status="approved").only("id", "kind", "entry_id")
         if preview:
             media = media.filter(kind="main")
         else:
@@ -144,7 +149,7 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
 
 def public_agencies():
     return MassageAgency.published().prefetch_related(Prefetch(
-        "gallery", queryset=AgencyPhoto.objects.filter(status="approved").defer("data"),
+        "gallery", queryset=cleared(AgencyPhoto.objects.all()).filter(status="approved").defer("data"),
         to_attr="visible_gallery",
     ))
 
@@ -195,3 +200,11 @@ class FeaturedAgencies(generics.GenericAPIView):
             if len(featured) == 3:
                 break
         return Response(featured)
+
+
+def current_checks(entry):
+    record = getattr(entry, "verification", None)
+    if record is None:
+        return False
+    now = timezone.now()
+    return record.revision == entry.revision and now - timedelta(days=settings.VERIFICATION_VALID_DAYS) < record.checked_at <= now

@@ -74,6 +74,7 @@ class ListingExpiryNotice(models.Model):
 
 
 class ConsoleDevice(models.Model):
+    session = models.ForeignKey("sessions.Session", on_delete=models.CASCADE, null=True, editable=False)
     """Dedicated console subscription, independent of member push settings."""
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)

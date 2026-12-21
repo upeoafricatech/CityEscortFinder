@@ -346,3 +346,85 @@ test("agency workspace separates local preview people from paid capacity", async
   await expect(page.getByLabel("Display name")).toHaveValue("Preview 11");
   await expect(page.getByText("Save preview")).toBeVisible();
 });
+
+test("billing tracks an unresolved debit until activation", async ({page}) => {
+  await workspace(page);
+  let pending = true;
+  await page.route("**/api/v1/billing/me/receipts/**", route => route.fulfill({ json: {
+    results: [], prompts: pending ? [{plan:"VIP", amount:"1950.00", currency:"KES",
+      submitted_at:"2026-12-01T10:00:00Z", stage:"activation", sandbox:false}] : [],
+  }}));
+  await page.setViewportSize({width:320, height:720});
+  await page.goto("/dashboard?view=billing");
+  await expect(page.getByText(/Membership activation is pending/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  pending = false;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText(/Membership activation is pending/)).toHaveCount(0);
+});
+
+test("payment alerts require consent and a saved session, including on a shared phone", async ({ page }) => {
+  await workspace(page);
+  await page.addInitScript(() => {
+    let sub: { endpoint: string; unsubscribe: () => Promise<boolean> } | null = null;
+    const pushManager = {
+      getSubscription: async () => sub,
+      subscribe: async () => {
+        sub = { endpoint: "https://web.push.apple.com/testonly-12345", unsubscribe: async () => {
+          sub = null;
+          document.body.dataset.unsubscribed = "true";
+          return true;
+        } };
+        return sub;
+      },
+    };
+    Object.defineProperty(navigator.serviceWorker, "ready", {
+      value: Promise.resolve({ scope: location.origin + "/", pushManager }),
+    });
+    Notification.requestPermission = async () => document.body.dataset.consent === "yes" ? "granted" : "denied";
+  });
+  let fail = true;
+  const writes: boolean[] = [];
+  await page.route("**/api/v1/notifications/device/", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { key: "test" } });
+    writes.push(route.request().postDataJSON().enabled);
+    return route.fulfill({ status: fail ? 503 : 204 });
+  });
+  await page.goto("/dashboard?view=notifications");
+  const allow = page.getByRole("button", { name: /Allow payment alerts/ });
+  await allow.tap();
+  await expect(page.getByText(/Messages are still available/)).toBeVisible();
+  expect(writes).toEqual([]);
+  await page.evaluate(() => { document.body.dataset.consent = "yes"; });
+  await allow.tap();
+  await expect(page.locator("body")).toHaveAttribute("data-unsubscribed", "true");
+  await expect(page.getByText(/Alerts couldn’t be updated/)).toBeVisible();
+  fail = false;
+  await allow.tap();
+  await page.getByRole("button", { name: /Turn off payment alerts/ }).tap();
+  await expect(allow).toBeVisible();
+  expect(writes).toEqual([true, true, false]);
+  await fits(page);
+});
+
+test("reconnection clears a signed-out dashboard", async ({page}) => {
+  const state = await workspace(page);
+  await page.goto("/dashboard?view=notifications");
+  await expect(page.getByText(/don’t have any notifications/)).toBeVisible();
+  state.guest = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page).toHaveURL(/auth\/login/);
+});
+
+test("agency workspace leaves the old account when a shared phone reconnects", async ({ page }) => {
+  const state = await workspace(page);
+  await page.route("**/api/v1/agency-workspace/", route => route.fulfill({ json: {
+    agency: { name: "Original Studio", account_email: state.email, limit: 10, entries: [] }, invitations: [],
+  } }));
+  await page.goto("/dashboard/agency");
+  await expect(page.getByRole("heading", { name: "Original Studio" })).toBeVisible();
+  state.email = "second@example.test";
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByText("Original Studio")).toHaveCount(0);
+});

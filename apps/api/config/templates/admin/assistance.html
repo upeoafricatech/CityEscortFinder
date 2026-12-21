@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/desk.css' %}">{% endblock %}
+{% block content %}
+<section class="desk">
+<article>
+  <h2>Member status</h2>
+  <p>Confirm the requester’s identity before discussing their account. Escalate verification and payment issues to the assigned officer.</p>
+  <form method="post">{% csrf_token %}<label>Exact account email <input type="email" name="email" required autocomplete="off"></label><button>Check status</button></form>
+  {% if member %}<p>{{ member.is_active|yesno:"Active,Inactive" }} · Email {{ member.email_verified_at|yesno:"confirmed,unconfirmed" }} · Last activity {{ member.last_activity_at|date:"j M Y H:i"|default:"unavailable" }}</p>
+  {% elif request.method == 'POST' %}<p>No matching member.</p>{% endif %}
+</article>
+</section>
+{% endblock %}

@@ -174,17 +174,11 @@ class MassageAgency(models.Model):
             city__listed_in_directory=True,
             city__region__country__enabled=True,
             city__region__country__listed_in_directory=True,
-        ).filter(
-            models.Q(owner__isnull=True)
-            | (
-                models.Q(
-                    owner__is_active=True,
-                    owner__email_verified_at__isnull=False,
-                    owner__adult_policy_acknowledged_at__isnull=False,
-                )
-                & models.Exists(terms)
-            )
-        )
+            owner__is_active=True,
+            owner__trashed_at__isnull=True,
+            owner__email_verified_at__isnull=False,
+            owner__adult_policy_acknowledged_at__isnull=False,
+        ).filter(models.Exists(terms))
 
     def __str__(self):
         return self.name
@@ -193,6 +187,7 @@ class MassageAgency(models.Model):
 class AgencyPhoto(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     agency = models.ForeignKey(MassageAgency, on_delete=models.CASCADE, related_name="gallery")
+    media_digest = models.CharField(max_length=64, null=True, editable=False)
     data = models.BinaryField()
     cover = models.BooleanField(default=False)
     illustrated = models.BooleanField(default=False, editable=False)
@@ -285,6 +280,7 @@ class AgencyRosterMedia(models.Model):
     )
     kind = models.CharField(max_length=10, choices=Kind)
     title = models.CharField(max_length=80, blank=True)
+    media_digest = models.CharField(max_length=64, null=True, editable=False)
     data = models.BinaryField()
     consented_at = models.DateTimeField()
     status = models.CharField(max_length=8, choices=Status, default=Status.PENDING)
@@ -355,3 +351,9 @@ class AgencyCapacityRequest(models.Model):
                 name="agency_capacity_above_base",
             ),
         ]
+
+
+class RosterVerification(models.Model):
+    entry = models.OneToOneField(AgencyRosterEntry, on_delete=models.CASCADE, related_name="verification")
+    checked_at = models.DateTimeField()
+    revision = models.PositiveIntegerField()

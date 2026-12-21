@@ -4,7 +4,10 @@ import { findMembershipOffer, type MembershipSelection } from "@/lib/membership"
 import { publicRead, readPricingPreview } from "@/lib/public-api";
 
 export async function readMembershipCatalog() {
-  const published = await publicRead<MembershipPlan[]>("pricing/").catch(() => null);
+  // Retry only this read. A transient failure must never resubmit a payment.
+  const published = await publicRead<MembershipPlan[]>("pricing/")
+    .catch(() => publicRead<MembershipPlan[]>("pricing/"))
+    .catch(() => null);
   if (published?.length) return { plans: published, preview: false };
   const draft = await readPricingPreview<MembershipPlan[]>().catch(() => null);
   return draft?.length ? { plans: draft, preview: true } : { plans: published, preview: false };

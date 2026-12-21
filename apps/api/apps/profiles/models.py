@@ -1,6 +1,6 @@
 import re
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -46,6 +46,7 @@ class ProfileQuerySet(models.QuerySet):
     def active_memberships(self, at):
         return Subscription.objects.filter(
             owner_id=models.OuterRef("owner_id"),
+            plan__audience=MembershipPlan.Audience.INDIVIDUAL,
             country_id=models.OuterRef("city__region__country_id"),
             status=Subscription.Status.ACTIVE,
             starts_at__lte=at,
@@ -82,10 +83,15 @@ class ProfileQuerySet(models.QuerySet):
             if include_pending
             else (ProfileVideo.Status.APPROVED,),
         )
+        from .scanning import cleared
+
+        main = cleared(main)
         return self.annotate(card_photo_id=models.Subquery(main.values("pk")[:1]))
 
     def with_public_card(self):
-        approved_videos = ProfileVideo.objects.filter(
+        from .scanning import cleared
+
+        approved_videos = cleared(ProfileVideo.objects.all()).filter(
             profile_id=models.OuterRef("pk"), status=ProfileVideo.Status.APPROVED
         )
         selected_plan = ListingOnboarding.objects.filter(
@@ -109,9 +115,13 @@ class ProfileQuerySet(models.QuerySet):
             ),
         )
 
-    def ready_for_publication(self, *, allow_inactive=False):
+    def ready_for_publication(self, *, allow_inactive=False, at=None):
+        at = at or timezone.now()
+        earliest = at - timedelta(days=settings.VERIFICATION_VALID_DAYS)
         profiles = self.available().filter(
             models.Q(area__isnull=True) | models.Q(area__city_id=models.F("city_id")),
+            age_verified_at__gt=earliest, age_verified_at__lte=at,
+            identity_verified_at__gt=earliest, identity_verified_at__lte=at,
             owner__email_verified_at__isnull=False,
             owner__adult_policy_acknowledged_at__isnull=False,
             publication_consent=True,
@@ -137,7 +147,7 @@ class ProfileQuerySet(models.QuerySet):
                 | models.Q(publication_override_ends_at__gt=at)
             )
         profiles = (
-            self.ready_for_publication()
+            self.ready_for_publication(at=at)
             .with_active_membership(at, tier)
             .with_main_photo_review()
             .filter(
@@ -335,6 +345,11 @@ class Profile(models.Model):
     def publication_blockers(self):
         """Explain the prerequisites shared by staff publication and public reads."""
         blockers = {}
+        now = timezone.now()
+        earliest = now - timedelta(days=settings.VERIFICATION_VALID_DAYS)
+        for key, stamp in (("age", self.age_verified_at), ("identity", self.identity_verified_at)):
+            if not stamp or not earliest < stamp <= now:
+                blockers[key] = f"Current {key} verification is required."
         if not self.display_name:
             blockers["name"] = "The listing needs a display name."
         if not self.city_id:
@@ -502,6 +517,7 @@ class ProfileVideo(models.Model):
     status = models.CharField(max_length=8, choices=Status, default=Status.PENDING)
     consented_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
+    media_digest = models.CharField(max_length=64, null=True, editable=False)
     data = models.BinaryField(editable=False)
 
     class Meta:
@@ -510,7 +526,9 @@ class ProfileVideo(models.Model):
 
     @classmethod
     def published(cls):
-        return cls.objects.filter(
+        from .scanning import cleared
+
+        return cleared(cls.objects.all()).filter(
             status=cls.Status.APPROVED, profile__in=Profile.objects.published()
         )
 
@@ -530,6 +548,7 @@ class ProfilePhoto(models.Model):
     )
     consented_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True)
+    media_digest = models.CharField(max_length=64, null=True, editable=False)
     data = models.BinaryField(editable=False)
 
     class Meta:
@@ -544,7 +563,9 @@ class ProfilePhoto(models.Model):
 
     @classmethod
     def published(cls):
-        return cls.objects.filter(
+        from .scanning import cleared
+
+        return cleared(cls.objects.all()).filter(
             status=ProfileVideo.Status.APPROVED, profile__in=Profile.objects.published()
         )
 
@@ -553,3 +574,22 @@ def local_cards_enabled():
     import os
 
     return settings.DEBUG and os.environ.get("LOCAL_INDIVIDUAL_PREVIEW") == "cards"
+
+class MediaScan(models.Model):
+    """The scan is evidence about specific bytes, never publication approval."""
+    model_name = models.CharField(max_length=32)
+    object_id = models.UUIDField()
+    digest = models.CharField(max_length=64, blank=True)
+    state = models.CharField(max_length=12, choices=[
+        ("waiting", "Quarantined"), ("clean", "Scan passed"), ("blocked", "Blocked"),
+        ("error", "Scan unavailable"), ("missing", "Storage error"),
+    ], default="waiting")
+    scanned_at = models.DateTimeField(null=True)
+    signature_date = models.DateTimeField(null=True)
+    engine = models.CharField(max_length=120, blank=True)
+    retry_at = models.DateTimeField(null=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["model_name", "object_id"], name="one_scan_per_file")]
+        indexes = [models.Index(fields=["state", "retry_at"], name="scan_retry")]

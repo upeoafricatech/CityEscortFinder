@@ -3,6 +3,9 @@
 {% block content %}
 <form class="staff-sheet staff-confirm" method="post">
   {% csrf_token %}<h2>{{ person.email }}</h2><p>{{ warning }}</p>
+  {% if action == "role" %}<label>Role <select name="role" required>
+    {% for value,label in roles %}<option value="{{ value }}" {% if value == role %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select></label>{% endif %}
   <div class="staff-actions"><a href="{% url 'admin:staff-directory' %}">Cancel</a><button type="submit" class="staff-primary" data-action="{{ action }}">{{ title }}</button></div>
 </form>
 {% endblock %}

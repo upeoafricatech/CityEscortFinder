@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from .models import (
     BillingPreferences,
+    DarajaSandboxPayment,
     MembershipPlan,
     MembershipRate,
     MembershipReceipt,
@@ -74,6 +75,13 @@ class MyMembershipReceipts(generics.ListAPIView):
                 {"reference": row.reference, "plan": row.plan_name, "amount": str(row.amount),
                  "currency": "KES", "submitted_at": row.submitted_at}
                 for row in pending[:12]
+            ]
+            # Keep provider identifiers and callback URLs out of the member inbox.
+            response.data["prompts"] = [
+                {"plan": row.plan_name, "amount": str(row.amount), "currency": "KES",
+                 "submitted_at": row.created_at, "sandbox": row.is_sandbox,
+                 "stage": "activation" if row.provider_confirmed_at else row.status}
+                for row in DarajaSandboxPayment.unresolved(self.request.user).order_by("-created_at")[:12]
             ]
         return response
 

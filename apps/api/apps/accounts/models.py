@@ -86,6 +86,7 @@ class ListingOnboarding(models.Model):
         "locations.Country", null=True, blank=True, on_delete=models.PROTECT
     )
     agency_contact_phone = models.CharField(max_length=24, blank=True)
+    preferred_name = models.CharField(max_length=60, blank=True, editable=False)
     agency_name = models.CharField(max_length=120, blank=True)
     agency_description = models.CharField(max_length=280, blank=True)
     agency_website = models.URLField(blank=True)
@@ -143,3 +144,20 @@ class ApprovedStaffEmail(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)
     approved_at = models.DateTimeField(auto_now_add=True)
+
+
+class ConsoleAccess(models.Model):
+    class Role(models.TextChoices):
+        ADMIN = "admin", "Platform administrator"
+        MODERATOR = "moderator", "Moderator"
+        VERIFIER = "verifier", "Verification officer"
+        FINANCE = "finance", "Finance officer"
+        SUPPORT = "support", "Customer support"
+        CONTENT = "content", "Content manager"
+        AUDIT = "audit", "Read-only auditor"
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="console")
+    role = models.CharField(max_length=16, choices=Role.choices)
+    authenticator = models.TextField(blank=True, editable=False)
+    last_step = models.BigIntegerField(default=-1, editable=False)
+    enrolled_at = models.DateTimeField(null=True, editable=False)

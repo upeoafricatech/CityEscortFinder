@@ -401,6 +401,10 @@ class DraftSerializer(serializers.ModelSerializer):
 
     def to_representation(self, profile):
         data = super().to_representation(profile)
+        blockers = profile.publication_blockers()
+        for key in ("age", "identity"):
+            if key in blockers:
+                data[f"{key}_verified_at"] = None
         if data["edit_status"] == "pending":
             changes = profile.listing_edit["changes"]
             data.update(changes)
@@ -628,6 +632,7 @@ def owner_drafts():
     at = timezone.now()
     profiles = Profile.objects.available()
     paid_terms = Subscription.objects.filter(
+        plan__audience="individual",
         owner_id=models.OuterRef("owner_id"),
         country_id=models.OuterRef("city__region__country_id"),
         status__in=[Subscription.Status.ACTIVE, Subscription.Status.EXPIRED],
@@ -745,7 +750,14 @@ class ProfileDraft(generics.GenericAPIView):
             return Response(
                 {"detail": "Account is unavailable."}, status=status.HTTP_403_FORBIDDEN
             )
-        profile, _ = Profile.objects.select_for_update().get_or_create(owner=owner)
+        def initial_name():
+            return ListingOnboarding.objects.filter(
+                owner=owner, kind=ListingOnboarding.Kind.INDIVIDUAL
+            ).values_list("preferred_name", flat=True).first() or ""
+
+        profile, _ = Profile.objects.select_for_update().get_or_create(
+            owner=owner, defaults={"display_name": initial_name}
+        )
         if profile.trashed_at:
             return Response(
                 {"detail": "This profile is in Trash. Contact support to request a restore."},

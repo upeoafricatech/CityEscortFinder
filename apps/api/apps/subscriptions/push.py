@@ -47,6 +47,7 @@ def public_key(key):
 class DeviceSerializer(serializers.Serializer):
     endpoint = serializers.RegexField(ENDPOINT, max_length=1500)
     enabled = serializers.BooleanField()
+    check = serializers.BooleanField(default=False)
 
     def validate_endpoint(self, value):
         if not ENDPOINT.fullmatch(value):
@@ -72,14 +73,24 @@ class Devices(generics.GenericAPIView):
         data = self.get_serializer(data=request.data)
         data.is_valid(raise_exception=True)
         endpoint = data.validated_data["endpoint"]
+        session = request.session.session_key
+        if data.validated_data["check"]:
+            return Response({"enabled": bool(session and PushDevice.objects.filter(
+                owner=request.user, session_id=session, endpoint=endpoint, session__expire_date__gt=timezone.now(),
+            ).exists())})
         if data.validated_data["enabled"]:
+            from apps.announcements.models import ConsoleDevice
+            if ConsoleDevice.objects.filter(endpoint=endpoint).exists():
+                return Response(status=409)
+            if not session:
+                return Response(status=403)
             if not delivery_key():
                 return Response({"detail": "Push is unavailable."}, status=400)
-            if PushDevice.objects.filter(owner=request.user).exclude(endpoint=endpoint).count() >= 10:
+            if PushDevice.objects.filter(owner=request.user, session__expire_date__gt=timezone.now()).exclude(endpoint=endpoint).count() >= 10:
                 return Response({"detail": "Device limit reached."}, status=400)
-            PushDevice.objects.update_or_create(endpoint=endpoint, defaults={"owner": request.user})
+            PushDevice.objects.update_or_create(endpoint=endpoint, defaults={"owner": request.user, "session_id": session})
         else:
-            PushDevice.objects.filter(owner=request.user, endpoint=endpoint).delete()
+            PushDevice.objects.filter(owner=request.user, endpoint=endpoint, session_id=session).delete()
         return Response(status=204)
 
 
@@ -114,7 +125,16 @@ def dispatch():
         if not pending.filter(pk=notice.pk).update(push_status="sending"):
             continue
         status = "skipped"
-        if unpaid().filter(owner_id=notice.owner_id, rate_id=notice.reminder_rate_id).exists():
-            devices = PushDevice.objects.filter(owner_id=notice.owner_id)
-            status = "accepted" if any([notify(device, key) for device in devices]) else "failed"
+        eligible = not notice.event.startswith("reminder-") or (
+            notice.reminder_rate_id and unpaid().filter(
+                owner_id=notice.owner_id, rate_id=notice.reminder_rate_id,
+            ).exists()
+        )
+        if eligible and not notice.read_at:
+            devices = PushDevice.objects.filter(
+                owner_id=notice.owner_id, owner__is_active=True, session__expire_date__gt=timezone.now(),
+                updated_at__lte=notice.created_at,
+            )
+            if devices:
+                status = "accepted" if any([notify(device, key) for device in devices]) else "failed"
         PaymentNotice.objects.filter(pk=notice.pk).update(push_status=status)

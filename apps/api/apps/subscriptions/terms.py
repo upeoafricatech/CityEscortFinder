@@ -3,10 +3,11 @@ from datetime import timedelta
 from .models import MembershipPlan, Subscription
 
 
-def membership_window(owner_id, country_id, at, *, lock=False):
+def membership_window(owner_id, country_id, at, *, lock=False, audience=MembershipPlan.Audience.INDIVIDUAL):
     terms = (
         Subscription.objects.filter(
             owner_id=owner_id,
+            plan__audience=audience,
             country_id=country_id,
             status=Subscription.Status.ACTIVE,
             ends_at__gt=at,

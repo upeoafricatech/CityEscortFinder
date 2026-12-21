@@ -24,7 +24,7 @@
       </div>
     </th><th>Manage</th></tr></thead>
   <tbody>{% for row in rows %}<tr>
-    <th scope="row">{{ row.person.email }}{% if row.person.pk == user.pk %} <small>You</small>{% endif %}</th>
+    <th scope="row">{{ row.person.email }}<small style="display:block">{% if row.person.is_superuser %}Platform administrator{% else %}{{ row.person.console.get_role_display }}{% endif %} · {% if row.person.console.enrolled_at %}Authenticator linked{% else %}Not enrolled{% endif %}</small>{% if row.person.pk == user.pk %} <small>You</small>{% endif %}</th>
     <td><span class="staff-state" data-state="{{ row.state }}">{{ row.state }}</span></td>
     <td>{% if row.person.last_login %}<time datetime="{{ row.person.last_login|date:'c' }}">{{ row.person.last_login|date:"j M Y · H:i T" }}</time>{% else %}Never signed in{% endif %}</td>
     <td><div class="staff-actions">{% for key,label in row.actions %}<a data-action="{{ key }}" href="{% url 'admin:staff-action' row.person.pk key %}">{{ label }}</a>{% empty %}<a href="{% url 'admin:password_change' %}">Change password</a>{% endfor %}</div></td>

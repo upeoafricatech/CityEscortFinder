@@ -3,6 +3,7 @@ from pathlib import Path
 
 from django.http import HttpResponse, JsonResponse
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST, require_safe
 
 from apps.announcements.models import ConsoleDevice
@@ -40,14 +41,24 @@ def device(request):
     if not data.is_valid():
         return JsonResponse({"error": "Unsupported subscription"}, status=400)
     endpoint = data.validated_data["endpoint"]
+    session = request.session.session_key
+    if data.validated_data["check"]:
+        return JsonResponse({"enabled": bool(session and ConsoleDevice.objects.filter(
+            owner=request.user, session_id=session, endpoint=endpoint, session__expire_date__gt=timezone.now(),
+        ).exists())})
     if data.validated_data["enabled"]:
+        from apps.subscriptions.models import PushDevice
+        if PushDevice.objects.filter(endpoint=endpoint).exists():
+            return HttpResponse(status=409)
+        if not session:
+            return HttpResponse(status=403)
         if not delivery_key():
             return JsonResponse({"error": "Push unavailable"}, status=503)
-        if ConsoleDevice.objects.filter(owner=request.user).exclude(endpoint=endpoint).count() >= 10:
+        if ConsoleDevice.objects.filter(owner=request.user, session__expire_date__gt=timezone.now()).exclude(endpoint=endpoint).count() >= 10:
             return JsonResponse({"error": "Device limit reached"}, status=400)
-        ConsoleDevice.objects.update_or_create(endpoint=endpoint, defaults={"owner": request.user})
+        ConsoleDevice.objects.update_or_create(endpoint=endpoint, defaults={"owner": request.user, "session_id": session})
     else:
-        ConsoleDevice.objects.filter(owner=request.user, endpoint=endpoint).delete()
+        ConsoleDevice.objects.filter(owner=request.user, endpoint=endpoint, session_id=session).delete()
     return HttpResponse(status=204)
 
 
@@ -65,7 +76,7 @@ def manifest(request):
 @require_safe
 def worker(request):
     source = Path(__file__).parent / "static" / "owner" / "review-worker.js"
-    return HttpResponse(source.read_bytes(), content_type="application/javascript")
+    return HttpResponse(source.read_bytes(), content_type="application/javascript", headers={"Cache-Control": "no-store"})
 
 
 def push_key():

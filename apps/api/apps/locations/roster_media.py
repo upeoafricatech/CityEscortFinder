@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import PlatformSettings
 from apps.profiles.photos import PhotoSerializer, PhotoUploadSerializer, serve_photo
+from apps.profiles.private_media import create_upload, read_media
 from apps.profiles.videos import (
     MAX_VIDEOS,
     PrivateVideoSerializer,
@@ -23,9 +24,24 @@ from apps.profiles.videos import (
     serve_video,
 )
 
-from .agencies import PublicAgencyRosterSerializer
+from .agencies import PublicAgencyRosterSerializer, current_checks
 from .local_preview import local_entry
 from .models import AgencyRosterEntry, AgencyRosterMedia, MassageAgency
+
+
+def accept_replacement(item):
+    """Call inside the review transaction with the replacement locked."""
+    read_media(item)
+    original = get_object_or_404(
+        AgencyRosterMedia.objects.select_for_update().defer("data"), entry_id=item.entry_id,
+        pk=item.replaces_id, status="approved", kind=item.kind, replaces=None,
+    )
+    if item.kind == "main":
+        original.kind = "portfolio"
+        original.save(update_fields=["kind"])
+    item.replaces = None
+    item.save(update_fields=["replaces"])
+    original.delete()
 
 
 def serve_media(request, item):
@@ -65,14 +81,12 @@ def check_upload(user, entry, kind, replaces=None):
     if not (user.is_active and user.email_verified_at
             and user.adult_policy_acknowledged_at):
         raise PermissionDenied("Uploads require a confirmed, active agency account.")
-    if kind == "video" and not local_entry(entry) and not (entry.age_verified and entry.identity_verified):
+    if kind == "video" and not local_entry(entry) and not (entry.age_verified and entry.identity_verified and entry.consent_verified and current_checks(entry)):
         raise PermissionDenied("Staff must verify this person’s age and identity before video upload.")
     limits = {"main": 1, "portfolio": 10, "video": MAX_VIDEOS}
     if kind not in limits:
         raise ValidationError("Choose a main or portfolio photo.")
     if replaces:
-        if not local_entry(entry):
-            raise ValidationError("This replacement is unavailable.")
         try:
             target = UUID(str(replaces))
         except ValueError:
@@ -130,7 +144,8 @@ class MemberUploads(APIView):
             if current.revision != entry.revision:
                 raise ValidationError("The listing changed. Reopen the profile and try again.")
             target = check_upload(owner, current, kind, replaces)
-            item = current.media.create(
+            item = create_upload(
+                AgencyRosterMedia, entry=current,
                 replaces_id=target, kind=kind, title=fields.get("title", ""), consented_at=timezone.now(),
                 data=fields["video" if video else "photo"],
             )

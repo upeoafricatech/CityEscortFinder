@@ -20,7 +20,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods
 
-from apps.accounts.models import ApprovedStaffEmail, OwnerBootstrap
+from apps.accounts.models import ApprovedStaffEmail, ConsoleAccess, OwnerBootstrap
 from config.platform_settings import brand_settings, sender_address
 
 LEGACY_STAFF_SESSION = "owner_console_user"
@@ -66,13 +66,20 @@ def invitation_approval(email, *, lock=False):
     return records.filter(email=email).values_list("pk", flat=True).first()
 
 
+def console_role(user):
+    if user.is_superuser:
+        return ConsoleAccess.Role.ADMIN
+    role = getattr(getattr(user, "console", None), "role", "")
+    return role if role in ConsoleAccess.Role.values and role != "admin" else ""
+
+
 def eligible_owner(user):
     return bool(
         user.is_authenticated
         and user.is_active
         and user.trashed_at is None
         and user.is_staff
-        and user.is_superuser
+        and bool(console_role(user))
         and (user.console_access_granted or eligible_email(user.email))
     )
 
@@ -85,7 +92,7 @@ def pending_owner(user):
         and user.trashed_at is None
         and not user.has_usable_password()
         and user.is_staff
-        and user.is_superuser
+        and bool(console_role(user))
         and bool(invitation_approval(user.email))
     )
 
@@ -117,7 +124,9 @@ invitation_tokens = OwnerInvitationToken()
 
 
 @transaction.atomic
-def issue_owner_invitation(email):
+def issue_owner_invitation(email, role="admin"):
+    if role not in ConsoleAccess.Role.values:
+        raise ValidationError("Select a staff role.")
     email = email.strip().lower()
     if not eligible_email(email):
         raise ValidationError("Use a work email from an approved administrator domain.")
@@ -128,8 +137,9 @@ def issue_owner_invitation(email):
     if owner is None:
         try:
             with transaction.atomic():
-                owner = users.create_superuser(
-                    email, password=None, is_active=False, console_access_granted=True
+                owner = users.create_user(
+                    email, password=None, is_active=False, console_access_granted=True,
+                    is_staff=True, is_superuser=role == "admin",
                 )
         except IntegrityError as error:
             raise ValidationError(
@@ -141,6 +151,11 @@ def issue_owner_invitation(email):
         owner.set_unusable_password()
         owner.console_access_granted = True
         owner.save(update_fields=["password", "console_access_granted"])
+    from .console_roles import assign_permissions
+    assign_permissions(owner, role)
+    owner.is_superuser = role == "admin"
+    owner.save(update_fields=["is_superuser"])
+    ConsoleAccess.objects.update_or_create(user=owner, defaults={"role": role})
     return f"{owner.pk}:{invitation_tokens.make_token(owner)}"
 
 
@@ -288,6 +303,8 @@ def owner_signup(request):
 
 
 class OwnerInviteForm(forms.Form):
+    role = forms.ChoiceField(choices=ConsoleAccess.Role.choices, initial="support", required=False,
+                             help_text="Account help is the default when no role is selected.")
     email = forms.EmailField(label="Email address")
     send_email = forms.BooleanField(label="Email the invitation", required=False)
 
@@ -302,13 +319,13 @@ def owner_invite(request, site):
     form = OwnerInviteForm(request.POST if request.method == "POST" else None)
     context = {
         **site.each_context(request),
-        "title": "Invite console owner",
+        "title": "Invite staff",
         "form": form,
     }
     if request.method == "POST" and form.is_valid():
         email = form.cleaned_data["email"].lower()
         try:
-            code = issue_owner_invitation(email)
+            code = issue_owner_invitation(email, form.cleaned_data["role"] or "support")
         except ValidationError as error:
             form.add_error("email", error)
         else:

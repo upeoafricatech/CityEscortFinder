@@ -107,7 +107,7 @@ export function OnboardingMedia({ rosterEntryId, localPreview = false, accountEm
         if (replaces) data.set("replaces", replaces);
         const options = { method: "POST", body: data, headers: { "X-CSRFToken": session.csrf_token } };
         if (kind === "video") {
-          data.set("title", file.name.replace(/\.[^.]+$/, "").trim().slice(0, 80) || "Introduction");
+          data.set("title", "Introduction");
           data.set("video", file);
           const clip = await request<Video>(`${base}/videos/`, options);
           setVideos((current) => [...current, clip]);
@@ -179,7 +179,7 @@ export function OnboardingMedia({ rosterEntryId, localPreview = false, accountEm
             aria-label={`Introduction video ${index + 1}`} src={`/api/v1/${base}/videos/${item.id}/`} />}
           {"title" in item ? item.title : `Photo ${index + 1}`} · {item.status === "pending" ? "Pending review" : item.status}
           {item.replaces && <small>Replacement</small>}
-          {localPreview && enabled && item.status === "approved" && !items.some(other => other.replaces === item.id) &&
+          {rosterEntryId && enabled && item.status === "approved" && !items.some(other => other.replaces === item.id) &&
             <label className="local-media-replace">Replace
               <input type="file" aria-label={"Replace " + label + " " + (index+1)}
                 accept={kind === "video" ? "video/mp4,.mp4" : "image/jpeg,image/png,image/webp"}

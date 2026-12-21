@@ -38,7 +38,7 @@ async function accountApi(page: Page) {
       state.submitted ||= data.submit_agency === true;
     }
     if (path === "auth/onboarding/") return route.fulfill({ json: {
-      agency_city: state.agencyCity, selected_plan: state.selectedPlan, capacity: state.capacity,
+      preferred_name: "Sky Rose", agency_city: state.agencyCity, selected_plan: state.selectedPlan, capacity: state.capacity,
       agency_listing: state.submitted ? { id: 1, status: "pending" } : null,
       country: "KE", step: state.step, kind: state.agency ? "organisation" : "individual", agency_name: "Studio",
       agency_website: "", agency_description: "", agency_consent: state.consent,
@@ -84,6 +84,7 @@ test("email access is direct and validates independent signup choices", async ({
   await page.getByRole("button", { name: "Show password" }).tap();
   await expect(page.locator("#auth-password")).toHaveAttribute("type", "text");
   await page.getByRole("button", { name: "Create account" }).tap();
+  await expect(page.locator("#name-error")).toBeVisible();
   await expect(page.locator("#email-error")).toBeVisible();
   await expect(page.locator("#adult-error")).toBeVisible();
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
@@ -496,10 +497,11 @@ test("Google sign-in is direct and signup requires both declarations", async ({ 
   await expect(page.locator("#adult-error")).toBeVisible();
   expect(state.requests).toHaveLength(2);
   await page.getByRole("checkbox", { name: /at least 18/ }).check();
+  await page.getByLabel("Public username").fill("Sky Rose");
   await create.tap();
   await expect(page).toHaveURL("/onboarding");
   expect(state.requests[2]).toMatchObject({ path: "auth/register/", body: {
-    adult_policy: true, terms_accepted: true, email: state.email,
+    adult_policy: true, terms_accepted: true, email: state.email, display_name: "Sky Rose",
   } });
 });
 
@@ -823,9 +825,64 @@ for (const mode of ["register", "login", "google"] as const) {
     else {
       await page.getByLabel("Email address").fill(state.email);
       await page.getByLabel("Password", {exact:true}).fill("test-input");
+      if (mode === "register") await page.getByLabel("Public username").fill("Sky Rose");
       await page.locator("#account-email-form").getByRole("button", {name:mode === "login" ? "Sign in" : "Create account",exact:true}).click();
     }
     await expect(page.getByRole("navigation", {name:"Onboarding progress"})).toBeVisible();
     await expect(page).toHaveURL("/onboarding");
   });
 }
+
+test("signup nickname prefills an empty listing and preserves later edits", async ({ page }) => {
+  const state = await accountApi(page);
+  state.step = 1;
+  await page.setViewportSize({width: 360, height: 740});
+  await page.goto("/onboarding");
+  await expect(page.getByLabel("Display name")).toHaveValue("Private draft");
+  await page.route("**/api/v1/profile/me/", route => route.fulfill({ json: {
+    display_name: "", services: [], meeting_preferences: [], nearby_areas: [],
+    contact_phone: "+254700000000", moderation_status: "draft",
+  } }));
+  await page.reload();
+  await expect(page.getByLabel("Display name")).toHaveValue("Sky Rose");
+  await page.getByLabel("Display name").fill("Nova");
+  await expect(page.getByLabel("Display name")).toHaveValue("Nova");
+  await fits(page);
+});
+
+for (const agency of [true, false]) {
+  test(`unresolved payment blocks repeat checkout for ${agency ? "agency" : "individual"}`, async ({ page }) => {
+    const state = await accountApi(page);
+    state.agency = agency;
+    state.submitted = true;
+    await page.route("**/api/v1/billing/me/mpesa-till/**", route => route.fulfill({
+      json: { method: null, payment_hold: agency ? "activation" : "pending" },
+    }));
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto(agency ? "/checkout?plan=agency-diamond&country=KE&days=30" : "/checkout?plan=vip&country=KE&days=15");
+    await expect(page.getByText(agency ? /awaiting activation/ : /still being checked/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Pay now" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "View billing" }).first()).toHaveAttribute("href", "/dashboard?view=billing");
+    await fits(page);
+  });
+}
+
+test("interrupted STK submission rechecks without replay on reconnect", async ({page}) => {
+  await accountApi(page);
+  let prompts = 0;
+  await page.route("**/api/v1/billing/me/mpesa-till/**", route => route.fulfill({
+    json: { method: null, stk: { currency: "KES", amount: "1950.00" }, sandbox: true, stk_status: prompts ? "pending" : "" },
+  }));
+  await page.route("**/api/v1/billing/me/stk/", route => {
+    prompts++;
+    return route.abort("connectionreset");
+  });
+  await page.goto("/checkout?plan=vip&country=KE&days=15");
+  await page.getByRole("button", { name: /M-Pesa STK Push/ }).tap();
+  await page.getByLabel("Sandbox phone number").fill("0712000000");
+  await page.getByRole("button", { name: "Send test prompt" }).tap();
+  await expect(page.getByText(/Check payment status before/)).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText(/Check your phone/)).toBeVisible();
+  expect(prompts).toBe(1);
+});

@@ -181,6 +181,26 @@ def owner_navigation(context):
             "name": "Activity logs", "icon": svg("Activity logs"), "url": log_url, "current": path.startswith(log_url),
         }, {"name": "Settings", "icon": svg("Settings"), "url": reverse("admin:platform-settings"),
             "current": path.startswith(reverse("admin:platform-settings"))}]})
+    from config.staff_access import console_role
+    role = console_role(context["request"].user)
+    if role != "admin":
+        sections = []
+    items = []
+    for label, route, roles in (
+        ("Review desk", "review-desk", ("admin", "moderator", "verifier")),
+        ("Account help", "member-assistance", ("admin", "support")),
+        ("Reports", "profiles_contentreport_changelist", ("moderator",)),
+        ("Activity logs", "activity-log", ("audit",)),
+        ("Announcements", "announcements_announcement_changelist", ("content",)),
+        ("Payments", "finance", ("finance",)),
+        ("Receipts", "subscriptions_membershipreceipt_changelist", ("finance",)),
+        ("Subscriptions", "subscriptions_subscription_changelist", ("finance",)),
+    ):
+        if role in roles:
+            url = reverse("admin:" + route)
+            items.append({"name": label, "url": url, "icon": svg(label), "current": path.startswith(url)})
+    if items:
+        sections.append({"title": "Staff tools", "items": items})
     overview = reverse("admin:index")
     return {
         "sections": sections,

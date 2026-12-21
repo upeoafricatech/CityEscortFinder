@@ -16,10 +16,8 @@
       </div>
       <a href="{% url 'admin:profiles_profile_changelist' %}?queue=edits">Listing edits</a>
       <a href="{% url 'admin:profiles_profile_changelist' %}?queue=redrafts">Returned to draft</a>
-      {% if push_key %}
-        {% csrf_token %}
-        <button type="button" data-review-push="{{ push_key }}">Enable device alerts</button>
-      {% endif %}
+      {% csrf_token %}
+      <button type="button" data-review-push="{{ push_key }}" hidden>Enable device alerts</button>
       <small data-push-note>{% if not push_key %}Device alerts are not configured.{% endif %}</small>
       <small data-review-error></small>
     </div>

@@ -10,9 +10,9 @@
       <p>Share this one-use code with the intended recipient.</p>
       <label for="owner-invitation-code">Invitation code</label>
       <input id="owner-invitation-code" type="text" class="vTextField" value="{{ invitation_code }}" readonly>
-      <p><a href="{% url 'admin:invite-owner' %}">Invite another owner</a></p>
+      <p><a href="{% url 'admin:invite-owner' %}">Invite another staff member</a></p>
     {% else %}
-      <p>Invite an approved work address. The recipient gets full owner access after acceptance.</p>
+      <p>Invite an approved work address. Select the minimum permissions needed. Only platform administrators can manage staff.</p>
       <p><a href="{% url 'admin:settings-section' 'access' %}">Manage approved addresses</a></p>
       <form method="post">
         {% csrf_token %}
