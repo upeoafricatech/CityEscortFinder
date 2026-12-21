@@ -1,5 +1,13 @@
 # Implementation status
 
+## Local rebuild and mobile account tabs
+
+Rebuilt the application images from main a5c9a71 with the local mobile tab update. The API, worker and scheduler report Django 5.2.20. Existing PostgreSQL and Redis services stayed in place. Checksums matched across eight account, profile, agency and media tables.
+
+Mobile account forms keep the heading for assistive technology. The selected tab highlight slides and changes color, with label motion disabled under reduced motion. Desktop headings remain visible.
+
+Django checks, migration consistency, web build, typecheck, lint and six HTTP smoke checks passed. Two local media playback checks passed. All eight targeted Chromium account tests passed in isolation after one redirect timed out during concurrent media testing. Authentication provider responses were mocked. Physical devices and live provider sign-in remain unverified.
+
 ## Backend dependency audit
 
 Updated the Django input and compiled pin to 5.2.20 after the GitHub Actions audit flagged 5.2.19. In disposable Python 3.13 containers, all 122 backend tests passed with SQLite. Ruff, pip check, Django checks, migration consistency and OpenAPI validation passed. The same pip-audit 2.10.1 command used by CI reported no known vulnerabilities. The workflow retains its existing audit rules.

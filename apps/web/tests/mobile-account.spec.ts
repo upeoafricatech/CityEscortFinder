@@ -759,6 +759,28 @@ test("local preview media replaces an approved photo and video through review", 
 });
 
 
+test("mobile listing tabs keep their position and respect reduced motion", async ({ page }) => {
+  const state = await accountApi(page);
+  state.guest = true;
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/onboarding");
+  const tabs = page.getByRole("navigation", { name: "Account access" });
+  const heading = page.getByRole("heading", { name: "Create your account" });
+  await expect(page.locator(".page-heading").filter({ has: heading })).toHaveCSS("clip-path", "inset(50%)");
+  const top = await tabs.evaluate(el => el.getBoundingClientRect().top);
+  const highlight = () => tabs.evaluate(el => getComputedStyle(el, "::before").backgroundColor);
+  const initial = await highlight();
+  await tabs.getByRole("button", { name: "Sign in" }).click();
+  await expect.poll(highlight).toBe("rgb(255, 225, 239)");
+  expect(await tabs.evaluate(el => el.getBoundingClientRect().top)).toBeCloseTo(top);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tabs.getByRole("button", { name: "Create account" }).click();
+  expect(await highlight()).toBe(initial);
+  expect(await tabs.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await fits(page);
+});
+
 for (const mode of ["register", "login", "google"] as const) {
   test(`listing entry opens registration and resumes setup via ${mode}`, async ({page}) => {
     const state = await accountApi(page);

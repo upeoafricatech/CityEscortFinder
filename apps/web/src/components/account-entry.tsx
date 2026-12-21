@@ -32,11 +32,11 @@ export function AccountEntry({ initialMode, brandName, membership, quote, google
         <div className="account-entry-content">
           <nav className="account-entry-tabs" aria-label="Account access">
             {onAuthenticated ? <>
-              <button type="button" aria-pressed={mode === "register"} onClick={() => setMode("register")}>Create account</button>
-              <button type="button" aria-pressed={mode === "login"} onClick={() => setMode("login")}>Sign in</button>
+              <button type="button" aria-pressed={mode === "register"} onClick={() => setMode("register")}><span>Create account</span></button>
+              <button type="button" aria-pressed={mode === "login"} onClick={() => setMode("login")}><span>Sign in</span></button>
             </> : <>
-              <Link href={href("/auth/login")} aria-current={mode === "login" ? "page" : undefined}>Sign in</Link>
-              <Link href={href("/auth/register")} aria-current={mode === "register" ? "page" : undefined}>Create an account</Link>
+              <Link href={href("/auth/login")} aria-current={mode === "login" ? "page" : undefined}><span>Sign in</span></Link>
+              <Link href={href("/auth/register")} aria-current={mode === "register" ? "page" : undefined}><span>Create an account</span></Link>
             </>}
           </nav>
           <header className="page-heading"><h1>{modes[mode].title}</h1><p>{modes[mode].description}</p></header>

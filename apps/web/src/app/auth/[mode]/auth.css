@@ -177,14 +177,49 @@
     width: min(calc(100% - clamp(2rem, 12vw, 3rem)), 25rem);
   }
   body:has(.account-entry) .header-inner { min-height: 5rem; }
-  .account-entry { grid-template-columns: minmax(0, 1fr); margin-block: clamp(.5rem, 3dvh, 2rem) 0; }
+  .account-entry { grid-template-columns: minmax(0, 1fr); margin-block: .35rem 0; }
   .account-entry-main { grid-column: 1; }
   .account-entry-content { gap: clamp(1rem, 3dvh, 1.6rem); min-width: 0; }
-  .account-entry[data-mode="register"] { margin-top: .35rem; }
-  .account-entry-tabs { padding: 4px; border: 0; border-radius: .8rem; background: #ffffff17; }
+  .account-entry .page-heading {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .account-entry-tabs {
+    position: relative;
+    isolation: isolate;
+    padding: 4px;
+    border: 0;
+    border-radius: .8rem;
+    background: #ffffff17;
+  }
+  .account-entry-tabs::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 4px 50% 4px 4px;
+    border-radius: .58rem;
+    background: #fff;
+    box-shadow: 0 2px 7px #12041b55;
+  }
+  .account-entry-tabs:has(> :last-child:is([aria-pressed="true"], [aria-current="page"]))::before {
+    transform: translateX(100%);
+    background: #ffe1ef;
+  }
   .account-entry-tabs :is(a, button) { min-height: 44px; color: #eee6f4; font-size: .85rem; border-radius: .58rem; }
-  .account-entry-tabs :is(a[aria-current="page"], button[aria-pressed="true"]) { background: white; color: var(--ink); box-shadow: 0 2px 7px #12041b55; }
-  .account-entry .page-heading h1 { text-align: left; letter-spacing: -.04em; }
+  .account-entry-tabs :is(a[aria-current="page"], button[aria-pressed="true"]) { color: #310e37; box-shadow: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .account-entry-tabs::before {
+      transition: transform 230ms cubic-bezier(.22, 1, .36, 1), background-color 200ms ease-out;
+    }
+    .account-entry-tabs :is(a, button) { transition: color 160ms ease-out; }
+    .account-entry-tabs span { transition: transform 200ms ease-out; }
+    .account-entry-tabs :is([aria-pressed="true"], [aria-current="page"]) span { transform: scale(1.05); }
+    .account-entry-tabs :is(a, button):active span { transform: scale(.96); }
+  }
   .account-entry .page-heading p { display: none; }
   .account-entry .form-field { gap: .5rem; }
   .account-entry .form-field label { font-size: .87rem; }
@@ -206,7 +241,6 @@
     justify-self: start; display: inline-flex; align-items: center; min-height: 44px; gap: .45rem;
     color: var(--muted); font-size: .86rem; font-weight: 650;
   }
-  .account-entry[data-mode="login"] .page-heading h1 { font-size: clamp(1.85rem, 8.5vw, 2.25rem); }
   .auth-recovery .panel { padding: 0; border: 0; background: transparent; box-shadow: none; }
   .auth-recovery .page-heading { margin-bottom: 1.25rem; }
   .auth-form .form-field input { font-size: 1rem; scroll-margin-block: 5rem; border-radius: .7rem; }
