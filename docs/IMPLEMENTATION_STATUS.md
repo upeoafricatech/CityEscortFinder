@@ -1,5 +1,9 @@
 # Implementation status
 
+## Backend dependency audit
+
+Updated the Django input and compiled pin to 5.2.20 after the GitHub Actions audit flagged 5.2.19. In disposable Python 3.13 containers, all 122 backend tests passed with SQLite. Ruff, pip check, Django checks, migration consistency and OpenAPI validation passed. The same pip-audit 2.10.1 command used by CI reported no known vulnerabilities. The workflow retains its existing audit rules.
+
 ## Pre-push verification
 
 An isolated PostgreSQL onboarding run exposed a 64-character audit key limit when saving a listing service. Migration activity.0003 widens the limit to 128. The isolated database stored complete 73-character keys and the checkout journey passed. SQLite does not enforce varchar lengths and keeps its existing audit triggers.
