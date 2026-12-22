@@ -12,8 +12,10 @@ RUN groupadd --system directory && useradd --system --gid directory directory \
     && chown directory:directory /var/lib/celery /app/staticfiles /var/lib/directory-media \
     && chmod 700 /var/lib/directory-media
 COPY --from=wheels /wheels /wheels
-COPY requirements.txt .
-RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt && rm -r /wheels
+COPY requirements.txt without_imagemath.py ./
+RUN pip install --no-cache-dir --no-index --find-links=/wheels -r requirements.txt \
+    && CEF_IMAGE_BUILD=1 python without_imagemath.py --strip \
+    && rm -r /wheels
 COPY config config
 COPY apps apps
 COPY manage.py .

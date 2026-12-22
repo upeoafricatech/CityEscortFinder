@@ -1,5 +1,11 @@
 # Implementation status
 
+## Temporary Pillow mitigation
+
+- The dependency audit reported [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9). Pillow 13.0.0 was the latest release on PyPI during verification. Our code does not use ImageMath. The Docker runtime build and disposable CI runner now remove its affected native extension before running application code. Plain installations outside these paths still contain it.
+- CI skips only this advisory after verifying the module is absent, the installed version matches the pin, PyPI still lists 13.0.0 as latest and the date is before 15 January 2027 UTC. Upgrade to a patched release (13.1.0 or later), then remove the script, Docker and CI mitigation steps and the single audit exception together.
+- Verified rejection with the extension installed, the stripped API image, the audit with one exception and no other findings, Ruff, Django checks, migration consistency and eight targeted tests covering platform settings and finance. Local service readiness passed and record counts were unchanged.
+
 ## Public card indicators and WhatsApp drafts
 
 - Individual cards and portraits inside an opened agency show the listed gender when available. Agency previews omit the icon. Video indicators remain independent.
