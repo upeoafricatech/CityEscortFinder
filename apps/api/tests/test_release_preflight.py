@@ -49,6 +49,8 @@ def test_release_blocks_local_data_and_redacts_failure(monkeypatch, settings):
 
 
 def test_release_distinguishes_manual_from_express_and_never_authorizes_launch(monkeypatch):
+    for name in ("identity_issues", "operations_issues", "review_issues"):
+        monkeypatch.setattr(check_release.readiness, name, lambda: [])
     for name in ("configuration", "migrations", "data_issues", "staff_issues", "safety_issues", "media"):
         monkeypatch.setattr(check_release, name, lambda *args: [])
     status = {"manual": True, "checkout": False, "activation": 0, "review": 0, "problems": [], "mode": "sandbox"}

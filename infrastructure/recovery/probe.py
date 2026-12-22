@@ -102,7 +102,13 @@ def monitor():
     return issues
 
 
-if sys.argv[1] == "visibility":
+if sys.argv[1] == "publish":
+    from django.core.cache import cache
+
+    from apps.accounts.readiness import HEARTBEAT
+
+    cache.set(HEARTBEAT, json.loads(sys.argv[2]), timeout=180)
+elif sys.argv[1] == "visibility":
     from apps.accounts.release import visibility_digest
     print(visibility_digest())
 elif sys.argv[1] in ("monitor", "offline"):

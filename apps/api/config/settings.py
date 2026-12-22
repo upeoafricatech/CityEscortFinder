@@ -7,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 APP_ENV = os.environ.get("APP_ENV", "development")
+PRIVATE_STAGING = os.environ.get("PRIVATE_STAGING") == "1"
 if APP_ENV not in {"development", "test", "production"}:
     raise ImproperlyConfigured("APP_ENV must be development, test, or production.")
 
@@ -304,3 +305,21 @@ if CONSOLE_ENABLED and CONSOLE_MFA:
         raise ImproperlyConfigured("Configure a dedicated Fernet CONSOLE_MFA_KEY.") from None
     if not EMAIL_HOST:
         raise ImproperlyConfigured("Authenticator enrollment requires SMTP.")
+
+if PRODUCTION and urlsplit(APP_BASE_URL).hostname.startswith("staging.") and not PRIVATE_STAGING:
+    raise ImproperlyConfigured("Staging origins require the private overlay.")
+
+if PRIVATE_STAGING:
+    if (
+        not PRODUCTION or not CONSOLE_HOST
+        or not urlsplit(APP_BASE_URL).hostname.startswith("staging.")
+        or CONSOLE_HOST != "console." + urlsplit(APP_BASE_URL).hostname
+        or EMAIL_HOST != "mail-disabled.invalid"
+        or (EMAIL_HOST_USER, EMAIL_HOST_PASSWORD) != ("disabled", "disabled")
+        or DEFAULT_FROM_EMAIL != "accounts@staging.invalid"
+        or not os.path.ismount("/run/stage-mail")
+    ):
+        raise ImproperlyConfigured("Private staging requires isolated hosts and a temporary mailbox.")
+    EMAIL_BACKEND = "django.core.mail.backends.filebased.EmailBackend"
+    EMAIL_FILE_PATH = "/run/stage-mail/inbox"
+    os.makedirs(EMAIL_FILE_PATH, mode=0o700, exist_ok=True)

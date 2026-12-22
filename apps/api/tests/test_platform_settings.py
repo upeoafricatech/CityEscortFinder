@@ -1,9 +1,10 @@
 from io import BytesIO
+from unittest.mock import patch
 
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client
+from django.test import Client, override_settings
 from PIL import Image
 
 from apps.accounts.models import ApprovedStaffEmail, User
@@ -42,6 +43,20 @@ def test_settings_edits_and_public_projection(settings):
     User.objects.create_superuser("owner@example.test", "Fixture-temp-387", console_access_granted=True)
     assert client.post("/admin/login/", {"username":"owner@example.test","password":"Fixture-temp-387"}).status_code == 302
     assert b"Settings sections" in client.get(url).content
+    messaging = "/admin/settings/messaging/"
+    with override_settings(PRIVATE_STAGING=True), patch("config.platform_settings.get_connection") as connect:
+        page = client.get(messaging).content
+        assert b"temporary inbox only" in page and b"Test SMTP connection" not in page
+        assert b"SMTP is disabled" in client.post(messaging, {"check": "smtp"}).content
+        connect.assert_not_called()
+    with override_settings(EMAIL_HOST="relay.invalid"), patch("config.platform_settings.get_connection") as connect:
+        assert b"Test SMTP connection" in client.get(messaging).content
+        assert b"SMTP connection opened" in client.post(messaging, {"check": "smtp"}).content
+        connect.assert_called_once_with(timeout=6)
+        connect.return_value.__enter__.return_value.send_messages.assert_not_called()
+        connect.side_effect = OSError("sensitive failure details")
+        page = client.post(messaging, {"check": "smtp"}).content
+        assert b"SMTP connection failed" in page and b"sensitive failure details" not in page
     html = client.get(url).content
     for asset_path in (b"/brand-mark.png", b"/favicon.png", b"/icon-512.png"):
         assert b'href="' + asset_path + b'"' in html and b'src="' + asset_path + b'"' in html

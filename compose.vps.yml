@@ -1,0 +1,20 @@
+# One small host. Apply after prod + scan, BEFORE the private overlay when staging.
+x-runtime: &runtime
+  image: ${API_IMAGE:?Set the approved API image digest}
+services:
+  api:
+    <<: *runtime
+    build: !reset null
+  migrate: *runtime
+  worker:
+    <<: *runtime
+    command: ["celery", "-A", "config", "worker", "--loglevel=INFO", "--concurrency=1"]
+  scheduler: *runtime
+  web:
+    image: ${WEB_IMAGE:?Set the approved web image digest}
+    build: !reset null
+  nginx:
+    environment:
+      CONSOLE_ALLOWED_CIDR: ${CONSOLE_ALLOWED_CIDR:?Set the restricted console source}
+    volumes:
+      - ${TLS_DIR:?Set the certificate directory}:/etc/nginx/tls:ro

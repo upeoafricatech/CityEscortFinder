@@ -3,6 +3,8 @@
 name: cef-private-stage
 x-isolated: &isolated
   networks: !override [application, scanner]
+  tmpfs:
+    - /run/stage-mail:mode=1777,size=8m,noexec,nosuid,nodev
   environment: &stage
     DATABASE_URL: ${STAGE_DATABASE_URL:?Dedicated private stage PostgreSQL URL required}
     REDIS_URL: redis://redis:6379/0
@@ -23,6 +25,10 @@ x-isolated: &isolated
     GOOGLE_CLIENT_ID: ""
     GOOGLE_CLIENT_SECRET: ""
     SMTP_HOST: mail-disabled.invalid
+    SMTP_USERNAME: disabled
+    SMTP_PASSWORD: disabled
+    SMTP_FROM_EMAIL: accounts@staging.invalid
+    PRIVATE_STAGING: "1"
 
 services:
   api: *isolated

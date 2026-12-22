@@ -50,6 +50,13 @@ def watch(root, key, endpoint):
                     and monitor.age(root, key) >= monitor.INTERVAL):
                 job = pool.submit(cycle, root, key)
             monitor.report(issues, endpoint)
+            # A failed receiver must never leave a fresh healthy signal in the console.
+            try:
+                seconds = float("inf") if "backup-unavailable" in issues else monitor.age(root, key)
+                monitor.publish_status(issues, seconds)
+            except Exception:
+                # Keep the backup loop alive even when the console is unavailable.
+                print("Readiness heartbeat unavailable", file=sys.stderr, flush=True)
             time.sleep(60)
 
 

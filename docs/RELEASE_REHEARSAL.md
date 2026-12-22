@@ -2,6 +2,18 @@
 
 Run these checks with a closed candidate and a separate decision about deployment. Use the selected Compose project and the matching API image. See [deployment](DEPLOYMENT.md) and [recovery](RECOVERY.md) for environment selection. Never transfer a development database, test identities, credentials or media into a launch environment.
 
+## Production readiness console
+
+Only an authenticated superuser with console access can open **Operations → Production readiness** at `/admin/readiness/`. Refresh reads the current environment. An open market is a pre-opening warning, so this page is not a live uptime indicator.
+
+- **Checks** links to Settings, Reports, Staff, Countries and Finance. Complete the registered operator and privacy email in Brand identity, then the public support address and sender name in Email & WhatsApp. The gate checks presence and email format. Verify ownership and delivery separately.
+- **Run media checks** queues read-only verification on the existing Celery worker. Refresh for results. Redis holds the result for up to one hour. A missing, expired or in-progress check blocks the console gate. The CLI performs full checks directly. A zero private file count can coexist with database-backed media. Rehearse a real private volume restore independently.
+- **Operational status** uses the existing recovery watch process. A successful external heartbeat allows the monitor to publish the latest backup age and redacted issue categories into the application's shared cache. Checks, one-off backups and disposable drills do not count as scheduled monitoring. After three minutes without a signal the console reports missing evidence. A failed backup or one at least seven hours old requires attention. Keep independent alerts enabled even if the console fails.
+- **Reviews** records administrator confirmations and reopenings. Confirm against independently verified evidence, never on the basis of populated settings alone. Store evidence in restricted records outside the console. No uploads or document numbers are required. Review decisions are scoped to the environment, company details and review text. A different billing destination also requires a fresh payments review and rehearsal. Reopen decisions when evidence, the candidate build, policies or provider permissions change.
+- **History** lists the 50 latest decisions in Nairobi time. The activity log records the database events. A decision does not modify listing approval, payment status or publication consent.
+
+The production country form checks readiness on a closed-to-open transition. Existing local markets are unaffected. This gate is designed for the initial closed launch candidate. A second country requires a separate launch review. Continue to use the CLI and obtain explicit release authorization before making changes.
+
 ## Automated checks
 
     docker compose exec -T api python manage.py check_release
@@ -14,6 +26,9 @@ The JSON output groups issue codes by area. An empty list means that the automat
 | Area | Follow-up |
 | --- | --- |
 | Configuration | Verify production origins, cookies, shared Redis, TLS email, scanner, push key and separate console with MFA. |
+| Identity | Check operator, privacy contact, support email and sender name. |
+| Operations | Check recovery watch, recent backups, monitoring and alert delivery. |
+| Reviews | Review outstanding decisions under Production readiness. Never copy a development decision into production. |
 | Migrations | Resolve pending or inconsistent migrations in the intended environment and rerun. |
 | Data | Use a clean database, inspect unlinked active terms and verify country flags. Test markers and reserved email domains catch known fixtures only. |
 | Staff | Confirm the access list and enrollment records for at least two eligible administrators. Rehearse sign-in and revocation separately. |

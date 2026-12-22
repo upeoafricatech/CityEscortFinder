@@ -140,6 +140,22 @@ class PlatformSettings(models.Model):
     sender_name = models.CharField(max_length=60, blank=True)
 
 
+class LaunchReview(models.Model):
+    """An append-only attestation, never a deployment or publication instruction."""
+
+    topic = models.CharField(max_length=40)
+    revision = models.PositiveIntegerField()
+    confirmed = models.BooleanField()
+    context_digest = models.CharField(max_length=64)
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["topic", "revision"], name="unique_launch_review_revision")
+        ]
+
+
 class ApprovedStaffEmail(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True)

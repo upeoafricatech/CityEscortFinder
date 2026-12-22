@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from django import forms
+from django.conf import settings
 from django.core.validators import RegexValidator
 
 from .contact import calling_code_for_country
@@ -39,6 +40,16 @@ class CountryForm(forms.ModelForm):
 
     def clean_currency(self):
         return self.cleaned_data["currency"].upper()
+
+    def clean_enabled(self):
+        enabled = self.cleaned_data["enabled"]
+        if settings.PRODUCTION and enabled and not self.instance.enabled:
+            from apps.accounts.management.commands.check_release import assess
+
+            result = assess(quick=True)
+            if result["status"] == "blocked":
+                raise forms.ValidationError("Opening blocked. Review Production readiness in Operations.")
+        return enabled
 
 
 class CountryAddForm(CountryForm):

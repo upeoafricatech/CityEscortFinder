@@ -1,5 +1,6 @@
 import io
 import json
+import json
 import os
 import tarfile
 import tempfile
@@ -16,6 +17,18 @@ from cryptography.exceptions import InvalidTag
 
 
 class Recovery(unittest.TestCase):
+    def test_readiness_signal_is_redacted_and_reports_stale_backups(self):
+        with patch("monitor.execute") as run:
+            monitor.publish_status(["sensitive", "scan-backlog", "push-delivery"], float("inf"))
+            status = json.loads(run.call_args.args[-1])
+            self.assertIsNone(status["age"])
+            self.assertEqual(status["issues"], [
+                "backup-attention", "delivery-attention", "monitor-attention", "scan-attention",
+            ])
+            monitor.publish_status([], 90)
+            status = json.loads(run.call_args.args[-1])
+            self.assertEqual((status["age"], status["issues"]), (90, []))
+
     def test_visibility_drift_fails_closed_without_exposing_data(self):
         digest = "a" * 64
         for source, expected in (
@@ -147,7 +160,7 @@ class Recovery(unittest.TestCase):
         from concurrent.futures import Future
         failed = Future()
         failed.set_exception(OSError("private"))
-        with patch("ops.ThreadPoolExecutor") as executor, \
+        with patch("ops.ThreadPoolExecutor") as executor, patch("monitor.publish_status") as publish, \
                 patch("monitor.check", side_effect=lambda *_: []), patch("monitor.report") as report, \
                 patch("ops.time.sleep", side_effect=[None, None, KeyboardInterrupt]):
             job = executor.return_value.__enter__.return_value.submit
@@ -156,6 +169,7 @@ class Recovery(unittest.TestCase):
                 ops.watch(self.root, self.key, "https://example.test/monitor")
             job.assert_called_once()
             report.assert_called_with(["backup-failed"], "https://example.test/monitor")
+            publish.assert_called_with(["backup-failed"], float("inf"))
 
     @unittest.skipUnless(os.environ.get("CEF_DOCKER_TEST") == "1", "requires local API image")
     def test_private_file_and_path_escape(self):

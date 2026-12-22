@@ -1,0 +1,78 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{% block bodyclass %}{{ block.super }} owner-readiness{% endblock %}
+{% block responsive %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'owner/readiness.css' %}">
+{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<div class="readiness">
+  <header class="rd-head">
+    <div><h1>Production readiness</h1>
+    <p>{{ environment }} · {{ now|date:"j M Y, H:i" }} EAT</p></div>
+    <a class="rd-refresh" href="?tab={{ tab|urlencode }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6"/></svg>Refresh</a>
+  </header>
+  <section class="rd-banner" aria-label="Pre-opening decision">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="m24 3 17 7v11q0 15-17 24Q7 36 7 21V10z"/><rect x="17" y="21" width="14" height="11" rx="2"/><path d="M20 21v-4a4 4 0 0 1 8 0v4"/></svg>
+    <div><h2>{% if blocked %}Launch blocked{% else %}Final authorization required{% endif %}</h2>
+      <p>{{ attention }} of {{ groups|length }} checks need attention · <span>{{ pending }} review{{ pending|pluralize }} pending</span></p>
+      <a class="rd-jump" href="#operational-status">Operational status ↓</a>
+    </div>
+  </section>
+  <nav class="rd-tabs" aria-label="Readiness views">
+    <a href="?tab=checks" {% if tab != "reviews" and tab != "history" %}aria-current="page"{% endif %}>Checks</a>
+    <a href="?tab=reviews" {% if tab == "reviews" %}aria-current="page"{% endif %}>Reviews{% if pending %} <span>{{ pending }}</span>{% endif %}</a>
+    <a href="?tab=history" {% if tab == "history" %}aria-current="page"{% endif %}>History</a>
+  </nav>
+  <div class="rd-layout">
+    <section class="rd-list">
+    {% if tab == "reviews" %}
+      <header><h2>Review decisions</h2><p>Confirm only after checking the evidence outside this console. These records never open a market or authorize deployment.</p></header>
+      {% for review in reviews %}
+        <details class="rd-review">
+          <summary><span>{{ review.title }}</span>
+            <b class="rd-state{% if review.confirmed %} rd-good{% endif %}">{% if review.confirmed %}Reviewed{% elif review.changed %}Recheck{% else %}Pending{% endif %}</b>
+          </summary>
+          <div><p>{{ review.description }}</p>
+            {% if review.changed %}<p>The details or reviewer have changed since confirmation.</p>{% endif %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="topic" value="{{ review.topic }}">
+              <input type="hidden" name="revision" value="{{ review.revision }}">
+              <input type="hidden" name="digest" value="{{ review.digest }}">
+              <label><input type="checkbox" name="ack" value="yes" required>{% if review.confirmed %}This decision needs another review.{% else %}I have checked the evidence for this environment.{% endif %}</label>
+              <button name="action" value="{% if review.confirmed %}reopen{% else %}confirm{% endif %}">{% if review.confirmed %}Reopen review{% else %}Confirm review{% endif %}</button>
+            </form>
+          </div>
+        </details>
+      {% empty %}<p>Review records unavailable. Check migrations and retry.</p>{% endfor %}
+    {% elif tab == "history" %}
+      <header><h2>Review history</h2><p>The most recent 50 decisions in Nairobi time.</p></header>
+      {% for title,item in history %}
+        <article class="rd-row"><div><h3>{{ title }}</h3><p>{{ item.recorded_at|date:"j M Y, H:i" }} · {{ item.reviewer.email|default:"Former administrator" }}</p></div>
+        <b class="rd-state{% if item.confirmed %} rd-good{% endif %}">{% if item.confirmed %}Confirmed{% else %}Reopened{% endif %}</b></article>
+      {% empty %}<article class="rd-row"><div><h3>No decisions recorded</h3><p>Confirmed and reopened reviews will appear here.</p><a href="?tab=reviews">View reviews</a></div></article>{% endfor %}
+    {% else %}
+      {% for group in groups %}
+        <article class="rd-row" id="check-{{ group.key }}">
+          <div><h3>{{ group.title }}</h3>
+          {% if group.issues %}{% for advice in group.issues %}<p>{{ advice }}</p>{% endfor %}{% else %}<p>{{ group.passed }}</p>{% endif %}
+          {% if group.url %}<a href="{{ group.url }}">{{ group.link }} ↗</a>{% endif %}
+          {% if group.key == "identity" %}<a href="{% url 'admin:settings-section' 'messaging' %}">Email &amp; WhatsApp ↗</a>{% endif %}
+          </div>
+          <b class="rd-state{% if not group.issues %} rd-good{% endif %}">{% if group.issues %}Action{% else %}Passed{% endif %}</b>
+        </article>
+      {% endfor %}
+    {% endif %}
+    </section>
+    <aside class="rd-side" id="operational-status" tabindex="-1">
+      <h2>Operational status</h2>
+      <dl>{% for label,value in signals %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+      <form method="post">{% csrf_token %}<button name="action" value="media">Run media checks</button></form>
+      <p>Verifies files, quarantine and scanner health in the background. Refresh for results. Checks expire after one hour.</p>
+      <p>A missing heartbeat means no accepted monitoring update in the last three minutes.</p>
+    </aside>
+  </div>
+</div>
+{% endblock %}

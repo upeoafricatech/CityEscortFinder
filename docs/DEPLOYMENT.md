@@ -4,7 +4,7 @@ Review the [pre-opening checklist](RELEASE_REHEARSAL.md) before making a release
 
 Use the [Phase 5 recovery runbook](RECOVERY.md) for backup scheduling, monitoring, recovery drills and release prerequisites. The local drill does not enable persistent backups.
 
-The target is an Ubuntu 24.04 Contabo VPS with a supported Docker Engine and Compose plugin. Use a non-root deployment account with SSH keys, restrict SSH access, and allow inbound 80 and 443 for Nginx. Use a reviewed commit and keep all environment files outside the checkout.
+Follow [the single VPS runbook](VPS.md) for host eligibility, DNS, access, email and certificate checks. Use a reviewed commit and keep environment files outside the checkout. Only allow public 80 and 443 after separate launch approval. Private staging uses loopback exclusively.
 
 The production Compose configuration is a release candidate for infrastructure testing. Set deployment variables from `.env.production.example`, configure DNS, provision certificates, and mount them into Nginx. Set `APP_DOMAIN` and `APP_BASE_URL` to the final hostname and HTTPS origin. Use Cloudflare Full (strict) TLS if Cloudflare is enabled. PostgreSQL and Redis remain inside Compose.
 
@@ -28,16 +28,18 @@ New uploads store sanitized files under generated identifiers. PostgreSQL holds 
 
 Before enabling uploads, exercise storage failure, monitoring and restore, and review the media moderation and retention policy. The application validates and re-encodes media with FFmpeg. Include the [private ClamAV overlay and media recovery checks](MEDIA_SAFETY.md) when preparing an environment. Production uploads require current signatures and scanner connectivity. Malware scanning does not classify content. Staff remain responsible for reviewing content and permission.
 
-## Staging exercise
+## Production maintenance reference
+
+These generic production operations are unsuitable for private staging. Use the [private rehearsal procedure](VPS.md) instead. On a small production VPS include compose.vps.yml after compose.scan.yml, use project cef-production and pull the approved image digests rather than building on the host.
 
 Place a certificate and key in the directory configured by `TLS_DIR`, under the names `fullchain.pem` and `privkey.pem`. Store the environment file outside source control and use a PostgreSQL URL that matches the database password configured for the deployment. Keep traffic and writes paused during the rehearsal. Stop on any error and review the media report before starting workers. Choose immutable release tags through `API_IMAGE` and `WEB_IMAGE` when preparing a release.
 
 ```sh
 stack() {
-  docker compose --env-file /secure/path/.env.production -f compose.yml -f compose.prod.yml -f compose.scan.yml "$@"
+  env -i HOME="$HOME" PATH="$PATH" docker compose -p cef-production --env-file /etc/cef/production/app.env -f compose.yml -f compose.prod.yml -f compose.scan.yml -f compose.vps.yml "$@"
 }
 stack --profile operations config --quiet
-stack build api web
+stack --profile operations pull
 stack run --rm --no-deps signatures
 stack up -d --wait clamav
 stack run --rm migrate

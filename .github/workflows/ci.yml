@@ -41,6 +41,7 @@ jobs:
       - run: python without_imagemath.py --strip
       - run: python -m ruff check .
       - run: python -m unittest discover -s ../../infrastructure/recovery
+      - run: python -m unittest discover -s ../../infrastructure/staging
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py spectacular --validate --fail-on-warn --file "${{ runner.temp }}/directory-schema.yml"

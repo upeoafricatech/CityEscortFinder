@@ -27,8 +27,9 @@ export default async function Contact() {
       </section>
       <section className="panel stack">
         <h2>Profile and safety reports</h2>
-        <p>Open the public profile and choose Report profile to send a concern to moderation.</p>
-        <Link className="text-link" href="/safety">See reporting guidance</Link>
+        <p>Report a profile, agency or specific photo or video. You can request removal without an account, even if you cannot open the listing.</p>
+        <Link className="text-link" href="/safety">Request help or removal</Link>
+        <Link className="text-link" href="/privacy">Privacy and data requests</Link>
       </section>
     </section>
   );

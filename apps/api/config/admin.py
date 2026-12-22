@@ -63,6 +63,7 @@ class OwnerAdminSite(AdminSite):
         from apps.subscriptions.finance import finance
 
         from .platform_settings import asset, workspace
+        from .readiness import console
         from .review_desk import assistance, desk, media
         from .staff_directory import staff_action, staff_directory
 
@@ -70,6 +71,7 @@ class OwnerAdminSite(AdminSite):
             path("reviews/", self.admin_view(lambda request: desk(request, self)), name="review-desk"),
             path("reviews/<slug:kind>/<uuid:pk>/", self.admin_view(media), name="desk-media"),
             path("assistance/", self.admin_view(lambda request: assistance(request, self)), name="member-assistance"),
+            path("readiness/", self.admin_view(lambda request: console(request, self)), name="production-readiness"),
             path("settings/", self.admin_view(lambda request: workspace(request, self)), name="platform-settings"),
             path("settings/assets/<slug:kind>/", self.admin_view(asset), name="settings-asset"),
             path("settings/<slug:section>/", self.admin_view(lambda request, section: workspace(request, self, section)), name="settings-section"),

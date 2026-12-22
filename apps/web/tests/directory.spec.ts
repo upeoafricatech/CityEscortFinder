@@ -1331,6 +1331,20 @@ test("agency onboarding saves a private draft and requires verified email for re
   await expect(savedAgency.getByRole("link", { name: "View public listing" })).toHaveCount(0);
 });
 
+test("agency removal help is available without a session", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  for (const path of ["/privacy", "/contact"]) {
+    await page.goto(path);
+    const link = page.locator("main").getByRole("link", { name: "Request help or removal" });
+    await expect(link).toHaveAttribute("href", "/safety");
+    await link.click();
+    await expect(page.getByRole("button", { name: "Request help or removal" })).toBeVisible();
+  }
+  await page.goto("/terms");
+  await expect(page.getByRole("heading", { name: "Agency listings" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Payment does not guarantee publication");
+});
+
 test("route audit checks shared centered titles and responsive widths", async ({ page }) => {
   test.setTimeout(120_000);
   const routes = [

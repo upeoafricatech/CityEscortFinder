@@ -145,7 +145,9 @@ def workspace(request, site, section="appearance"):
     feedback = ""
     if checking:
         if section == "messaging" and request.POST["check"] == "smtp":
-            if settings.EMAIL_HOST:
+            if settings.PRIVATE_STAGING:
+                feedback = "Private staging captures messages in temporary storage. SMTP is disabled."
+            elif settings.EMAIL_HOST:
                 try:
                     with get_connection(timeout=6):
                         feedback = "SMTP connection opened successfully."
@@ -206,6 +208,7 @@ def workspace(request, site, section="appearance"):
         "operator_addresses": sorted(email for email in settings.ADMIN_INVITE_EMAILS if eligible_email(email)),
         "wa_credentials": bool(settings.WHATSAPP_ACCESS_TOKEN), "ga_credentials": bool(settings.GA_REPORT_ACCESS_TOKEN),
         "smtp": settings.EMAIL_HOST, "from_email": settings.DEFAULT_FROM_EMAIL,
+        "private_staging": settings.PRIVATE_STAGING,
         "google": bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET),
     })
 

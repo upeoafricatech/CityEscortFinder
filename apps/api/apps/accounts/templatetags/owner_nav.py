@@ -34,6 +34,7 @@ GROUPS = (
 
 
 PATHS = {
+    "Readiness": '<path d="M12 2.5 21 6v6c0 4-4 7.5-9 10-5-2.5-9-6-9-10V6zM8 12l3 3 5-6"/>',
     "Settings": '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3" fill="var(--sidebar)"/><circle cx="16" cy="17" r="3" fill="var(--sidebar)"/>',
     "Admin": '<path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6z"/><path d="m8 12 3 3 5-6"/>',
     "Activity logs": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M5 12h3l2-4 3 8 2-4h4"/>',
@@ -177,7 +178,10 @@ def owner_navigation(context):
         sections.append({"title": "Other", "items": other})
     if context["request"].user.is_superuser:
         log_url = reverse("admin:activity-log")
+        ready_url = reverse("admin:production-readiness")
         sections.append({"title": "Operations", "items": [{
+            "name": "Production readiness", "icon": svg("Readiness"), "url": ready_url, "current": path == ready_url,
+        }, {
             "name": "Activity logs", "icon": svg("Activity logs"), "url": log_url, "current": path.startswith(log_url),
         }, {"name": "Settings", "icon": svg("Settings"), "url": reverse("admin:platform-settings"),
             "current": path.startswith(reverse("admin:platform-settings"))}]})

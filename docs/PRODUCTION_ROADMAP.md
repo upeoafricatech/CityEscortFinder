@@ -58,6 +58,19 @@ Use the [isolated rehearsal](PRIVATE_STAGING.md) to check migration, routing and
 
 Use the [Kenya finance guide](KENYA_FINANCE.md) to configure the issuer, check a Nairobi date range and compare the CSV with Absa and the company's existing eTIMS records. The platform reports membership collections, extra agency places and membership refunds. Keep company-wide accounting and tax filing separate. Complete hosted configuration only after domain registration and private access are ready.
 
+## 13 · Company identity, safeguarding and production readiness
+
+Open **Operations → Production readiness** as an administrator. The page evaluates the current environment. Local fixtures and an open local market should remain in place for testing. Use a fresh, separate database and media volume for the closed launch candidate.
+
+1. Complete Brand identity and Email & WhatsApp in Settings. Verify the registered operator, privacy and support addresses, sender name and delivery. Review the public terms, privacy page and anonymous removal routes.
+2. Clear priority cases through Reports. Rehearse takedown, independent consent withdrawal, escalation, access revocation and recovery. See [Safeguarding](SAFEGUARDING.md).
+3. Verify backup monitoring and the media volume. Review each decision against external evidence using [the pre-opening checklist](RELEASE_REHEARSAL.md). Carry out the private infrastructure, provider, security and device rehearsals before confirming them.
+4. Keep the market closed and obtain a separate release decision. A successful check has no deployment or publishing side effects.
+
+## 14 · Private VPS, domain, HTTPS and email
+
+Start with the [interactive provider checklist](Contabo-VPS-Checklist.pdf) and [VPS runbook](VPS.md). Obtain written provider acceptance before ordering. Run the read-only preflight on an isolated host with fresh volumes, private names, restricted staff access and a temporary inbox. Keep local demo data on the development machine. Real DNS, certificate renewal, access from separate networks, MFA recovery and production mail delivery still require operator evidence.
+
 ## Release decision
 
 Review evidence from every phase, provider eligibility, staff access, verification procedures, recovery ownership and support coverage. Obtain explicit deployment authorization before making any external changes.

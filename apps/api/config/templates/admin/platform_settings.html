@@ -132,12 +132,12 @@
         {% csrf_token %}{{ form.non_field_errors }}
         {% if section == "messaging" %}
           <fieldset class="settings-group"><legend>Transactional email</legend>
-            <p class="settings-detail">{{ from_email }} · {% if smtp %}SMTP via {{ smtp }}{% else %}Local console delivery{% endif %}</p>
+            <p class="settings-detail">{{ from_email }} · {% if private_staging %}Private staging · temporary inbox only{% elif smtp %}SMTP via {{ smtp }}{% else %}Local console delivery{% endif %}</p>
             <div class="settings-columns">
               <div>{{ form.sender_name.as_field_group }}</div>
               <div>{{ form.support_email.as_field_group }}</div>
             </div>
-            <button type="submit" form="connection-test" class="btn secondary" name="check" value="smtp">Test SMTP connection</button>
+            {% if not private_staging %}<button type="submit" form="connection-test" class="btn secondary" name="check" value="smtp">Test SMTP connection</button>{% endif %}
           </fieldset>
           <fieldset class="settings-group"><legend>WhatsApp Business</legend>
             <p class="settings-detail">{{ wa_credentials|yesno:"Server token configured,Awaiting server token" }}</p>

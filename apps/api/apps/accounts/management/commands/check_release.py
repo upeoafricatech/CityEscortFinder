@@ -9,6 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
+from apps.accounts import readiness
 from apps.accounts.release import data_issues, safety_issues, staff_issues
 from apps.subscriptions.push import delivery_key
 from apps.subscriptions.readiness import payment_health
@@ -27,7 +28,13 @@ def configuration():
         issues.append("secure-origin")
     if not settings.CONSOLE_HOST or settings.CONSOLE_HOST == origin.hostname or not settings.CONSOLE_MFA:
         issues.append("isolated-console-mfa")
-    if not settings.EMAIL_HOST or not settings.EMAIL_USE_TLS or settings.DEFAULT_FROM_EMAIL.endswith(".test"):
+    if (
+        settings.PRIVATE_STAGING
+        or settings.EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend"
+        or not settings.EMAIL_HOST or settings.EMAIL_HOST.endswith((".test", ".invalid"))
+        or not settings.EMAIL_USE_TLS or not settings.EMAIL_HOST_USER or not settings.EMAIL_HOST_PASSWORD
+        or settings.DEFAULT_FROM_EMAIL.endswith((".test", ".invalid"))
+    ):
         issues.append("outbound-email")
     if not delivery_key():
         issues.append("push-configuration")
@@ -64,16 +71,44 @@ def media(command):
     return []
 
 
-def assess(require_stk=False):
+def recent_media(key):
+    from django.apps import apps
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    from apps.profiles.models import MediaScan
+    from apps.profiles.private_media import MODELS
+    from apps.profiles.scanning import FRESH
+
+    if cache.get(readiness.PENDING):
+        return ["media-running"]
+    result = readiness.media_snapshot()
+    if not result:
+        return ["media-unchecked"]
+    if key == "scanning" and not result[key]:
+        if timezone.now() - result["signature"] > FRESH or MediaScan.objects.exclude(state="clean").exists():
+            return ["scanner-or-quarantine"]
+        for label in MODELS:
+            model = apps.get_model(label)
+            scanned = MediaScan.objects.filter(model_name=model._meta.model_name).values("object_id")
+            if model.objects.exclude(pk__in=scanned).exists():
+                return ["scanner-or-quarantine"]
+    return result[key]
+
+
+def assess(require_stk=False, *, quick=False):
     checks = {
+        "identity": readiness.identity_issues,
         "configuration": configuration,
         "migrations": migrations,
         "data": data_issues,
         "staff": staff_issues,
         "safeguarding": safety_issues,
         "finance": lambda: finance(require_stk),
-        "storage": lambda: media("check_private_media"),
-        "scanning": lambda: media("scan_private_media"),
+        "operations": readiness.operations_issues,
+        "storage": lambda: recent_media("storage") if quick else media("check_private_media"),
+        "scanning": lambda: recent_media("scanning") if quick else media("scan_private_media"),
+        "reviews": readiness.review_issues,
     }
     results = {}
     for name, check in checks.items():
@@ -92,7 +127,7 @@ def assess(require_stk=False):
 
 
 class Command(BaseCommand):
-    help = "Read-only pre-opening checks. Exit zero still requires manual sign-off."
+    help = "Pre-opening checks. Read-only by default. Exit zero still requires manual sign-off."
 
     def add_arguments(self, parser):
         parser.add_argument("--require-stk", action="store_true", help="Require configured live M-Pesa Express.")

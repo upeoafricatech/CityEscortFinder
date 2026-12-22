@@ -69,6 +69,24 @@ def check(root, key):
     return sorted(set(issues))
 
 
+def publish_status(issues, seconds):
+    """Send only an age and fixed categories to the local API process after heartbeat acceptance."""
+    categories = set()
+    if any(item.startswith("backup") for item in issues) or not 0 <= seconds < STALE:
+        categories.add("backup-attention")
+    if set(issues) & {"scanner-unavailable", "media-quarantine", "scan-backlog"}:
+        categories.add("scan-attention")
+    if "push-delivery" in issues:
+        categories.add("delivery-attention")
+    if any(not item.startswith("backup") and item not in {
+        "scanner-unavailable", "media-quarantine", "scan-backlog", "push-delivery"
+    } for item in issues):
+        categories.add("monitor-attention")
+    status = {"at": int(time.time()), "issues": sorted(categories),
+              "age": int(seconds) if 0 <= seconds < float("inf") else None}
+    execute(*inside("api", "python", "-c", PROBE, "publish", json.dumps(status)))
+
+
 def report(issues, endpoint=None):
     body = json.dumps({"service": "directory-recovery", "time": int(time.time()),
                        "issues": sorted(set(issues))})
