@@ -8,6 +8,7 @@ import { Footer, Header } from "@/components/chrome";
 import { SiteAnnouncements } from "@/components/site-announcements";
 import { PwaStatus } from "@/components/pwa";
 import { AudienceMeasurement } from "@/components/audience-measurement";
+import { NavigationIdentity } from "@/components/navigation-identity";
 import { MobileTabs } from "@/components/mobile-tabs";
 import "./globals.css";
 import "./mobile.css";
@@ -36,11 +37,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>
         <SiteAnnouncements />
-        <Header name={brand.name} logo={brand.logo} defaultLight={theme === "light"} />
-        <PwaStatus />
-        <main id="main-content" tabIndex={-1}>{children}{brand.measurement && <AudienceMeasurement />}</main>
-        <Footer name={brand.name} description={brand.description} logo={brand.logo} />
-        <MobileTabs />
+        <NavigationIdentity>
+          <Header name={brand.name} logo={brand.logo} defaultLight={theme === "light"} />
+          <PwaStatus />
+          <main id="main-content" tabIndex={-1}>{children}{brand.measurement && <AudienceMeasurement />}</main>
+          <Footer name={brand.name} logo={brand.logo} />
+          <MobileTabs />
+        </NavigationIdentity>
       </body>
     </html>
   );

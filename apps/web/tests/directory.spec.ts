@@ -69,7 +69,7 @@ test("mobile navigation works at 320px without overflow", async ({ page }) => {
   await page.setViewportSize({ width: 1131, height: 760 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1131);
 
-  const account = page.getByRole("banner").getByRole("link", { name: "Account" });
+  const account = page.getByRole("banner").getByRole("link", { name: "List profile" });
   const accountColor = await account.evaluate((element) => getComputedStyle(element).backgroundColor);
   await account.hover();
   await expect.poll(() => account.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(accountColor);
@@ -78,34 +78,66 @@ test("mobile navigation works at 320px without overflow", async ({ page }) => {
   await expect(account).toHaveCSS("transform", "none");
 });
 
-test("account map previews towns and drills into neighbourhood pins", async ({ page }) => {
-  await page.goto("/auth/register");
-  const map = page.getByRole("region", { name: "Explore locations" });
-  await expect(map.getByRole("img", { name: "Map of Africa with featured cities" })).toBeVisible();
-  await expect(map.getByRole("list", { name: "Cities and towns" }).getByRole("button")).toHaveCount(7);
-  const mombasaPin = await map.locator(".map-marker").evaluateAll((markers) => {
-    const target = markers.find((marker) => marker.querySelector("title")?.textContent === "Mombasa");
-    const hit = target?.querySelector(".map-marker-hit")?.getBoundingClientRect();
-    return hit ? { x: hit.x + hit.width / 2, y: hit.y + hit.height / 2 } : null;
+test("desktop listing and login open one centered form without a map", async ({ page }) => {
+  const locations: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/api/v1/location-catalog/")) locations.push(request.url());
   });
-  expect(mombasaPin).not.toBeNull();
-  await page.mouse.move(mombasaPin!.x, mombasaPin!.y);
-  await expect(map.getByRole("heading", { name: "Neighbourhoods in Mombasa" })).toBeVisible();
-  await map.getByRole("button", { name: "Kenya", exact: true }).hover();
-  await expect(map.getByRole("heading", { name: "Cities and towns in Kenya" })).toBeVisible();
-  await expect(map.getByRole("button", { name: "Kakamega", exact: true })).toBeVisible();
-  await map.getByRole("button", { name: "Mombasa", exact: true }).click();
-  await expect(map.getByRole("img", { name: "Mombasa" })).toBeVisible();
-  await expect(map.getByRole("heading", { name: "Neighbourhoods in Mombasa" })).toBeVisible();
-  const bamburi = map.getByRole("button", { name: "Bamburi", exact: true });
-  await bamburi.click();
-  await expect(bamburi).toHaveAttribute("aria-pressed", "true");
-  const kiembeni = map.getByRole("button", { name: "Kiembeni", exact: true });
-  await kiembeni.click();
-  await expect(kiembeni).toHaveAttribute("aria-pressed", "true");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(map).toBeHidden();
-  await openEmail(page);
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "List profile" })).toHaveAttribute("href", "/onboarding");
+  await expect(page.locator(".home-intro a[href='/onboarding']")).toHaveCount(0);
+  await header.getByRole("link", { name: "Sign in" }).click();
+  const tabs = page.getByRole("navigation", { name: "Account access" });
+  for (const path of ["/auth/login", "/auth/register", "/onboarding"]) {
+    if (path === "/auth/register") await tabs.getByRole("link", { name: "Create an account" }).click();
+    if (path === "/onboarding") {
+      await header.locator(".brand").click();
+      await header.getByRole("link", { name: "List profile" }).click();
+    }
+    await expect(page).toHaveURL(new RegExp(path + "$"));
+    await expect(tabs).toBeVisible();
+    await expect(page.locator(".account-map")).toHaveCount(0);
+    await expect(page.locator(".account-entry")).toHaveCSS("border-radius", "0px");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(path === "/auth/login" ? "Sign in" : "Create your account");
+    await openEmail(page);
+    for (const width of [840, 1366]) {
+      await page.setViewportSize({ width, height: 810 });
+      const form = await tabs.boundingBox();
+      expect(Math.abs(form!.x + form!.width / 2 - width / 2)).toBeLessThan(1);
+    }
+  }
+  expect(locations).toEqual([]);
+});
+
+test("desktop header follows member and guest sessions without disclosing email", async ({ page }) => {
+  let initials = "DS";
+  await page.route("**/api/v1/auth/session/", route => route.fulfill({ json: {
+    account: initials ? { initials, email: "private@example.invalid" } : null,
+  }}));
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const dashboard = header.getByRole("link", { name: "Dashboard" });
+  const listing = header.getByRole("link", { name: "List profile" });
+  await expect(dashboard).toHaveAttribute("href", "/dashboard");
+  await expect(dashboard).toContainText("DS");
+  await expect(header).not.toContainText("private@example.invalid");
+  await expect(listing).toHaveCount(0);
+  initials = "BS";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(dashboard).toContainText("BS");
+  initials = "";
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(dashboard).toHaveCount(0);
+  await expect(listing).toBeVisible();
+  for (const width of [840, 960, 961, 1024, 1120, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    await expect(listing).toBeVisible();
+    expect(await header.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const nav = await header.getByRole("navigation").boundingBox();
+    const theme = await header.getByRole("switch").boundingBox();
+    expect(nav!.x + nav!.width).toBeLessThanOrEqual(theme!.x);
+  }
 });
 
 test("signup initializes Google's button after confirming age and terms", async ({ page }) => {
@@ -894,24 +926,24 @@ test("homepage country and city links select real directory filters", async ({ p
   const shuffle = listings.getByRole("link", { name: "Shuffle" });
   // CI seeds locations and plans only. A populated directory can also exercise reordering.
   await expect(listings.locator(".public-directory-card, .home-empty").first()).toBeVisible();
-  if (await cards.count() > 1) {
+  if (await shuffle.count()) {
     await shuffle.click();
     await expect(page).toHaveURL(/\/\?[^#]*shuffle=\d+#featured-listings$/);
   } else {
-    await expect(shuffle).toHaveCount(0);
+    expect(await cards.evaluateAll(nodes => new Set(nodes.map(node => node.getAttribute("data-tier"))).size === nodes.length)).toBe(true);
     if (!await cards.count()) await expect(listings.getByRole("heading", { name: "No individual listings yet." })).toBeVisible();
   }
-  await expect(page.locator(".home-destinations")).toHaveText(/^CityEscortFinder helps you find verified escorts near you/);
-  await expect(page.locator(".home-destinations").getByRole("link", { name: "Kenya" })).toHaveCSS("font-weight", "400");
+  await expect(page.locator(".home-destinations a")).toHaveCount(12);
+  await expect(page.getByRole("navigation", { name: "Popular cities" })).toBeVisible();
   await expect(page).toHaveTitle(/^CityEscortFinder/);
   const response = await request.get("/api/v1/location-catalog/");
   expect(response.ok()).toBeTruthy();
   const { cities } = await response.json() as { cities: { name: string; country: string; id: string }[] };
   const destinations = [
-    { name: "Kenya", code: "KE", towns: ["Nairobi", "Mombasa", "Ukunda", "Malindi", "Kiambu", "Kilifi", "Kisumu", "Machakos", "Eldoret", "Voi"] },
-    { name: "Uganda", code: "UG", towns: ["Kampala", "Entebbe", "Jinja"] },
-    { name: "Tanzania", code: "TZ", towns: ["Dar es Salaam", "Arusha", "Mwanza"] },
-    { name: "South Africa", code: "ZA", towns: ["Johannesburg", "Cape Town", "Durban"] },
+    { name: "Kenya", code: "KE", towns: ["Nairobi", "Mombasa"] },
+    { name: "Uganda", code: "UG", towns: ["Kampala", "Entebbe"] },
+    { name: "Tanzania", code: "TZ", towns: ["Dar es Salaam", "Arusha"] },
+    { name: "South Africa", code: "ZA", towns: ["Johannesburg", "Cape Town"] },
   ];
   for (const { name, code, towns } of destinations) {
     await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/?country=${code}#featured-listings`);
@@ -921,9 +953,22 @@ test("homepage country and city links select real directory filters", async ({ p
       await expect(page.getByRole("link", { name: town, exact: true })).toHaveAttribute("href", `/?country=${code}&city=${city!.id}#featured-listings`);
     }
   }
-  await page.getByRole("link", { name: "Jinja", exact: true }).click();
+  await page.getByRole("link", { name: "Entebbe", exact: true }).click();
   await expect(page.getByRole("button", { name: "Country Uganda" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "City or town Jinja" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "City or town Entebbe" })).toBeVisible();
+});
+
+test("the homepage, search metadata and install manifest share the brand description", async ({ page, request }) => {
+  await page.goto("/");
+  const copy = await page.locator(".home-description").innerText();
+  expect(copy).toContain("City Escort Finder helps you find escorts and agencies near you");
+  expect(copy).toContain("WhatsApp");
+  expect((await (await request.get("/manifest.webmanifest")).json()).description).toBe(copy);
+  for (const path of ["/", "/contact", "/escorts"]) {
+    if (path !== "/") await page.goto(path);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", copy);
+    await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", copy);
+  }
 });
 
 test("selected published-catalog identifiers preserve the checkout total through account access", async ({ page }) => {

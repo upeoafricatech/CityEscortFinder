@@ -237,6 +237,49 @@ test("agency directory and homepage use two desktop columns and preserve breadcr
 });
 
 
+test("shuffle includes the local previews and preserves tiers, filters and reload order", async ({ page }) => {
+  test.skip(process.env.PLAYWRIGHT_LOCAL_CARDS !== "1", "Requires local QA memberships");
+  test.setTimeout(120000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const cards = page.locator(".public-directory-card");
+  const slides = page.locator(".agency-reel a");
+  const snapshot = async () => {
+    await expect(page.locator(".featured-agency")).toBeVisible();
+    await expect(page.locator('a.public-directory-card[href^="/preview/individuals/"]')).toHaveCount(6);
+    const tiers = await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-tier")));
+    expect(tiers).toEqual(["vvip", "vip", "regular"].flatMap(tier => tiers.filter(value => value === tier)));
+    expect(await page.locator(".featured-agency, .public-directory-card").first().getAttribute("class")).toContain("featured-agency");
+    return {
+      tiers,
+      profiles: await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("href"))),
+      roster: await slides.evaluateAll(nodes => nodes.map(node => node.getAttribute("href"))),
+    };
+  };
+  await page.goto("/?country=KE");
+  let before = await snapshot();
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({width, height: 844});
+    const shuffle = page.getByRole("link", { name: "Shuffle" });
+    const href = await shuffle.getAttribute("href");
+    await shuffle.click();
+    await expect(page).toHaveURL(href!);
+    expect(new URL(page.url()).searchParams.get("country")).toBe("KE");
+    const after = await snapshot();
+    expect(after.tiers).toEqual(before.tiers);
+    expect([...after.roster].sort()).toEqual([...before.roster].sort());
+    expect(after.roster).not.toEqual(before.roster);
+    for (const tier of ["vvip", "vip", "regular"]) {
+      const previous = before.profiles.filter((_, i) => before.tiers[i] === tier);
+      const next = after.profiles.filter((_, i) => after.tiers[i] === tier);
+      expect([...next].sort()).toEqual([...previous].sort());
+      if (previous.length > 1) expect(next).not.toEqual(previous);
+    }
+    await page.reload();
+    expect(await snapshot()).toEqual(after);
+    before = after;
+  }
+});
+
 test("local individual previews show all tiers with playable media and stay out of public data", async ({page}) => {
   test.skip(process.env.PLAYWRIGHT_LOCAL_CARDS !== "1", "Requires the six local QA memberships");
   test.setTimeout(150000);

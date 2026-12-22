@@ -13,6 +13,9 @@
 .site-header .header-actions {
   gap: .8rem;
 }
+@media (min-width: 840px) {
+  .site-header .header-actions { min-width: 15.5rem; justify-content: flex-end; }
+}
 
 .button svg, .text-link svg, .filter-more svg {
   flex: 0 0 auto;
@@ -41,10 +44,17 @@
 }
 .home-intro { padding-bottom: clamp(1rem, 2vw, 1.45rem); }
 .home-intro p { margin-top: .65rem; color: var(--muted); }
-.home-listing-signup { margin-top: .85rem; min-height: 44px; }
-.home-destinations { max-width: 94ch; }
-.home-destinations a { color: var(--accent); font-weight: inherit; text-underline-offset: .18em; }
+.home-description { max-width: 78ch; text-wrap: balance; }
+.home-destinations { display: grid; grid-template-columns: repeat(4, max-content); column-gap: 1.75rem; margin-top: .65rem; }
+.home-destinations > div { display: flex; flex-wrap: wrap; align-items: center; column-gap: .75rem; }
+.home-destinations a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-size: .85rem; text-underline-offset: .18em; }
+.home-destinations a:first-child { color: var(--text); font-weight: 750; }
 .home-destinations a:is(:hover, :focus-visible) { text-decoration: underline; }
+.home-destinations a:active { opacity: .7; }
+@media (max-width: 1279px) {
+  .home-destinations { grid-template-columns: 46fr 54fr; max-width: 38rem; column-gap: .65rem; }
+  .home-destinations > div { column-gap: .55rem; }
+}
 .home-content { padding-top: 0; }
 .home-listing-toolbar,
 .home-listing-actions {
@@ -541,7 +551,7 @@ a.public-directory-card {
 .nav-links { display: flex; align-items: center; gap: .15rem; }
 .nav-toggle { display: none; }
 .escort-nav svg { flex: none; }
-.nav-links > a, .escort-nav summary, .header-account {
+.nav-links > a, .escort-nav summary, .header-account, .header-signin {
   display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: .72rem;
   border-radius: .55rem; font-size: var(--nav-font-size, .88rem); font-weight: 750; gap: .4rem; white-space: nowrap;
 }
@@ -581,6 +591,9 @@ a.public-directory-card {
 }
 .escorts-dropdown a + a { border-block-start: 1px solid var(--border); }
 .escorts-dropdown a:focus-visible { outline-offset: -2px; }
+.header-signin { padding-inline: .35rem; }
+.header-signin:is(:hover, :focus-visible) { color: #ffd3e9; text-decoration: underline; text-underline-offset: .3em; }
+.header-signin:active { opacity: .7; }
 .header-account {
   padding-inline: .85rem; border: 1px solid transparent;
   background: var(--brand-primary); color: var(--on-primary);
@@ -594,6 +607,19 @@ a.public-directory-card {
 }
 .header-account:is(:hover, :focus-visible) svg { transform: translateX(2px) rotate(-8deg); }
 .header-account:active { background: color-mix(in srgb, var(--brand-primary) 88%, #21101b); }
+.header-dashboard {
+  background: #ffffff0d; border-color: #ffffff38; padding-left: .4rem; gap: .65rem;
+}
+.header-initials {
+  display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%;
+  background: #ffd3e9; color: #450e3a; font-size: .77rem; font-weight: 800;
+}
+@media (min-width: 961px) and (max-width: 1119px) {
+  .site-header .header-inner, .site-header .header-actions { gap: .45rem; }
+  .site-header .brand { font-size: 1rem; gap: .35rem; }
+  .site-header .brand-emblem { width: 2.1rem; }
+  .nav-links > a, .escort-nav summary { padding-inline: .45rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   .header-account:is(:hover, :focus-visible), .header-account:is(:hover, :focus-visible) svg { transform: none; }
 }
@@ -676,10 +702,6 @@ a.public-directory-card {
   .home-filters .location-filter .directory-submit { justify-self: center; min-width: 12rem; }
 }
 
-@media (max-width: 560px) {
-  .header-account { justify-content: center; min-width: 2.75rem; padding-inline: .4rem; }
-  .header-account span { display: none; }
-}
 @media (max-width: 360px) {
   .site-header .brand { font-size: .95rem; }
   .site-header .brand-emblem { width: 1.8rem; }

@@ -77,7 +77,7 @@ export function Onboarding(props: Props) {
 
   if (state === "guest") {
     const offer = props.initialSelection && findMembershipOffer(props.plans, props.initialSelection);
-    return <AccountEntry initialMode="register" brandName={props.brandName} brandLogo={props.brandLogo} onAuthenticated={reload}
+    return <AccountEntry initialMode="register" onAuthenticated={reload}
       membership={offer ? props.initialSelection : null}
       quote={offer ? { name: offer.plan.name, audience: offer.plan.audience, rate: offer.rate, preview: props.preview } : null} />;
   }

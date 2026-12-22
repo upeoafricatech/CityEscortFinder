@@ -3,8 +3,8 @@
 import { Building2, Clapperboard, Compass, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { request, type Session } from "@/lib/api";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useNavigationInitials } from "./navigation-identity";
+import { useLayoutEffect, useRef, useState } from "react";
 
 const tabs = [
   { href: "/", label: "Explore", icon: Compass, paths: ["/", "/locations", "/escorts"] },
@@ -34,33 +34,7 @@ export function MobileTabs() {
 
   const hidden = path.startsWith("/auth/") || path.startsWith("/onboarding") ||
     path.startsWith("/checkout") || path.startsWith("/dashboard/");
-  const [initials, setInitials] = useState<string | null>();
-  useEffect(() => {
-    if (hidden) return;
-    const mobile = window.matchMedia("(max-width: 839px)");
-    let controller: AbortController | undefined;
-    function refresh() {
-      controller?.abort();
-      if (!mobile.matches || document.hidden) return;
-      controller = new AbortController();
-      const { signal } = controller;
-      request<Session>("auth/session/", { signal }).then(({ account }) => {
-        if (!signal.aborted) setInitials(account ? account.initials || account.email[0].toUpperCase() : null);
-      }).catch(() => {
-        if (!signal.aborted) setInitials(undefined);
-      });
-    }
-    refresh();
-    mobile.addEventListener("change", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("pageshow", refresh);
-    return () => {
-      controller?.abort();
-      mobile.removeEventListener("change", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("pageshow", refresh);
-    };
-  }, [hidden]);
+  const initials = useNavigationInitials();
 
   if (hidden) return null;
   const guest = initials === null;

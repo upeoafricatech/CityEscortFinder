@@ -1,10 +1,11 @@
 import type { AgencyRosterPage } from "@/lib/api";
 import { AgencySlider } from "./agency-slider";
 import { localProfiles } from "@/lib/agency-preview";
+import { seededOrder } from "@/lib/home-shuffle";
 import "./agency-directory.css";
 
-export async function FeaturedAgencyCards({ agencies, directory = false, action }: {
-  agencies: AgencyRosterPage[]; directory?: boolean; action?: React.ReactNode;
+export async function FeaturedAgencyCards({ agencies, directory = false, action, shuffle = 0 }: {
+  agencies: AgencyRosterPage[]; directory?: boolean; action?: React.ReactNode; shuffle?: number;
 }) {
   if (!agencies.length) return action ? <div className="home-listing-actions">{action}</div> : null;
   const previews = await Promise.all(agencies.map(localProfiles));
@@ -27,7 +28,8 @@ export async function FeaturedAgencyCards({ agencies, directory = false, action 
           })),
         ];
         return <article className="featured-agency" key={agency.id}>
-          <AgencySlider phone={agency.contact?.calls ? agency.contact.phone : undefined} slides={slides} label={agency.name} href={"/agencies/" + agency.id}
+          <AgencySlider key={shuffle} phone={agency.contact?.calls ? agency.contact.phone : undefined}
+            slides={seededOrder(slides, shuffle, slide => slide.href)} label={agency.name} href={"/agencies/" + agency.id}
             cover={agency.cover} location={[agency.location, agency.city.name].filter(Boolean).join(", ")}
             total={agency.roster_count + preview.length} preview={!!preview.length} />
         </article>;

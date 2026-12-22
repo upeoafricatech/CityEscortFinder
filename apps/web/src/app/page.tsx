@@ -1,11 +1,10 @@
 import { previewPage, sampleCovers } from "@/lib/individual-preview";
-import { randomInt } from "node:crypto";
+import { homeGroups, maxShuffleSeed, nextShuffleSeed, seededOrder } from "@/lib/home-shuffle";
 import { ArrowRight, Shuffle, MapPin } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { DirectoryRetry } from "@/components/directory-retry";
 import Link from "next/link";
-import { Fragment } from "react";
 import { FeaturedAgencyCards } from "@/components/featured-agencies";
 import { ProfileCards } from "@/components/directory-results";
 import { LocationFilter } from "@/components/location-filter";
@@ -23,13 +22,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const destinations = [
-  { country: "KE", cities: ["Nairobi", "Mombasa", "Ukunda", "Malindi", "Kiambu", "Kilifi", "Kisumu", "Machakos", "Eldoret", "Voi"] },
-  { country: "UG", cities: ["Kampala", "Entebbe", "Jinja"] },
-  { country: "TZ", cities: ["Dar es Salaam", "Arusha", "Mwanza"] },
-  { country: "ZA", cities: ["Johannesburg", "Cape Town", "Durban"] },
+  { country: "KE", cities: ["Nairobi", "Mombasa"] },
+  { country: "UG", cities: ["Kampala", "Entebbe"] },
+  { country: "TZ", cities: ["Dar es Salaam", "Arusha"] },
+  { country: "ZA", cities: ["Johannesburg", "Cape Town"] },
 ];
-
-const maxShuffleSeed = 2_147_483_647;
 
 function listingLink(filters: DirectoryFilters, page: number, shuffle: number) {
   const params = directoryParams({...filters, page});
@@ -47,8 +44,7 @@ export default async function Home({ searchParams }: {
   const { page, city, region, country, q, age_min, age_max, gender, tier, area } = filters;
   const filtered = Boolean(city || country || region || area || tier || gender || q || age_min || age_max || filters.sort === "name");
   const seed = typeof params.shuffle === "string" && /^\d{1,10}$/.test(params.shuffle) ? Number(params.shuffle) : 0;
-  const shuffle = seed <= maxShuffleSeed ? seed : 0;
-  const nextShuffle = (shuffle + randomInt(1, maxShuffleSeed) - 1) % maxShuffleSeed + 1;
+  const shuffle = filters.sort !== "name" && seed <= maxShuffleSeed ? seed : 0;
   const query = directoryParams(filters);
   query.set("tier", tier || "all");
   if (shuffle) query.set("shuffle", String(shuffle));
@@ -59,9 +55,14 @@ export default async function Home({ searchParams }: {
     page === 1 && !(area || gender || age_min || age_max || tier) ? publicRead<AgencyRosterPage[]>("massage-agencies/featured/").catch(() => null) : null,
   ]);
   const listings = page === 1 && live ? await previewPage(live, catalog, filters) : live;
-  const matchingAgencies = (agencies ?? []).filter(a =>
+  const matchingAgencies = seededOrder((agencies ?? []).filter(a =>
     (!city || a.city.id === city) && (!region || String(a.city.region_id) === region) &&
-    (!country || a.city.country === country) && (!q || a.name.toLowerCase().includes(q.toLowerCase())));
+    (!country || a.city.country === country) && (!q || a.name.toLowerCase().includes(q.toLowerCase()))),
+    shuffle, agency => agency.id);
+  const groups = filters.sort === "name" ? [] : homeGroups(listings, shuffle);
+  const canShuffle = filters.sort !== "name" && (matchingAgencies.length > 1 ||
+    matchingAgencies.some(agency => agency.roster_count > 1) ||
+    groups.some(group => group.length > 1) || listings?.next || listings?.previous);
   const closed = catalog?.countries.find(item => item.code === country && !item.enabled);
   const markets = destinations.flatMap((destination) => {
     const country = catalog?.countries.find((item) => item.code === destination.country);
@@ -81,22 +82,15 @@ export default async function Home({ searchParams }: {
     <div className="home-layout">
       <section className="home-intro">
         <h1>{["Find verified escorts", "Find your city. Meet someone new."].includes(brand.tagline) ? "Find verified escorts near you" : brand.tagline}</h1>
-        <p className="home-destinations">
-          {brand.name} helps you find verified escorts near you. Browse {markets.length ? markets.map(({ country, cities }, index) => (
-            <Fragment key={country.code}>
-              {index > 0 && (index === markets.length - 1 ? ", and " : ", ")}
+        <p className="home-description">{brand.description}</p>
+        {!!markets.length && <nav className="home-destinations" aria-label="Popular cities">
+          {markets.map(({ country, cities }) => (
+            <div key={country.code}>
               <Link href={`/?country=${country.code}#featured-listings`}>{country.name}</Link>
-              {cities.length > 0 && <>, including {cities.map((city, cityIndex) => (
-                <Fragment key={city.id}>
-                  {cityIndex > 0 && (cityIndex === cities.length - 1 ? " and " : ", ")}<Link href={`/?country=${city.country}&city=${city.id}#featured-listings`}>{city.name}</Link>
-                </Fragment>
-              ))}</>}
-            </Fragment>
-          )) : "Kenya, Uganda, Tanzania and South Africa"}. Pick a city or town, then narrow your search to the neighbourhood you know.
-        </p>
-        <Link className="button button-primary home-listing-signup" href="/onboarding">
-          List your profile <ArrowRight size={16} aria-hidden />
-        </Link>
+              {cities.map(city => <Link key={city.id} href={`/?country=${city.country}&city=${city.id}#featured-listings`}>{city.name}</Link>)}
+            </div>
+          ))}
+        </nav>}
       </section>
 
       <aside className="home-filters" aria-label="Location filters">
@@ -125,12 +119,12 @@ export default async function Home({ searchParams }: {
           <Link className="text-link" href="/#featured-listings">Clear filters</Link>
         </div>}
         {closed && <p>Public listings in {closed.name} are currently closed.</p>}
-        <FeaturedAgencyCards agencies={matchingAgencies} action={listings && listings.count > 1 && filters.sort !== "name" &&
-          <Link className="home-shuffle" href={listingLink(filters, 1, nextShuffle)} prefetch={false}>
+        <FeaturedAgencyCards agencies={matchingAgencies} shuffle={shuffle} action={canShuffle &&
+          <Link className="home-shuffle" href={listingLink(filters, 1, nextShuffleSeed(shuffle, [matchingAgencies, ...groups]))} prefetch={false}>
             <Shuffle size={16} aria-hidden /> Shuffle
           </Link>
         } />
-        {outage ? null : listings?.results.length ? <ProfileCards profiles={listings.results} /> :
+        {outage ? null : listings?.results.length ? <ProfileCards profiles={groups.length ? groups.flat() : listings.results} /> :
           listings === undefined ? <DirectoryRetry message="Listings are temporarily unavailable." /> :
           listings === null ? <p>Page unavailable. <Link className="text-link" href={listingLink(filters, 1, shuffle)}>Back to the first page</Link></p> :
           <div className="home-empty"><h3>{filtered ? "No matching profiles" : "No individual listings yet."}</h3>

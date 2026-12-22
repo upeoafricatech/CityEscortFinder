@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { brand } from "./brand";
+import { brand, directoryDescription, directorySupport } from "./brand";
 
 type PublicBrand = {
   name: string;
@@ -23,11 +23,15 @@ export const readBrand = cache(() => publicRead<PublicBrand>("brand/").catch(() 
 
 export const readSiteBrand = cache(async () => {
   const saved = await readBrand();
+  const name = saved?.name || brand.name;
+  const support = name === directorySupport.name && brand.name === directorySupport.name ? directorySupport : null;
   return {
     ...brand,
-    name: saved?.name || brand.name,
+    name,
+    contact: saved?.supportEmail || brand.contact || support?.email || "",
+    hotline: support?.hotline || "",
     shortName: saved?.shortName || saved?.name?.slice(0, 16) || brand.shortName,
-    description: saved?.description || brand.description,
+    description: saved?.description || brand.description || directoryDescription(name),
     tagline: saved?.tagline || brand.tagline,
     operator: saved?.operator || "",
     privacyEmail: saved?.privacyEmail || "",
@@ -51,13 +55,22 @@ export async function readPricingPreview<T>(): Promise<T | null> {
 
 export async function readApi<T>(path: string): Promise<T | null> {
   const origin = process.env.API_INTERNAL_URL || "http://127.0.0.1:8000";
-  const response = await fetch(`${origin}${path}`, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(5000),
-  });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error("Public directory request failed.");
-  return response.json();
+  const signal = AbortSignal.timeout(5000);
+  async function read() {
+    const response = await fetch(`${origin}${path}`, { cache: "no-store", signal });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error("Public directory request failed.");
+    return response.json() as Promise<T>;
+  }
+  try {
+    return await read();
+  } catch (error) {
+    // A pooled connection may close just as Next reuses it. Only retry a
+    // dropped GET, once, within the same deadline, never an HTTP rejection.
+    const code = error instanceof Error && (error.cause as NodeJS.ErrnoException | undefined)?.code;
+    if (signal.aborted || (code !== "UND_ERR_SOCKET" && code !== "ECONNRESET")) throw error;
+    return read();
+  }
 }
 
 export function readLocalRoster() {

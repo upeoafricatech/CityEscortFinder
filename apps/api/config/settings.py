@@ -33,7 +33,10 @@ APP_NAME = os.environ.get("APP_NAME", "CityEscortFinder")
 BRAND_PLACEHOLDERS = {
     "short_name": os.environ.get("APP_SHORT_NAME") or "CityEscort",
     "tagline": os.environ.get("APP_TAGLINE") or "Find verified escorts",
-    "description": os.environ.get("APP_DESCRIPTION") or "A consent-first social directory for adults.",
+    "description": os.environ.get("APP_DESCRIPTION") or (
+        f"{'City Escort Finder' if APP_NAME == 'CityEscortFinder' else APP_NAME} helps you find escorts and agencies near you. "
+        "Compare profiles, see who’s verified and get in touch directly by phone or WhatsApp."
+    ),
     "primary_color": os.environ.get("BRAND_PRIMARY") or "#be185d",
     "dark_accent": os.environ.get("BRAND_ACCENT") or "#f472b6",
 }

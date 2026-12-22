@@ -1,0 +1,91 @@
+.help-page {
+  max-width: 68rem;
+  padding-block: var(--page-spacing);
+  overflow-wrap: anywhere;
+}
+.help-page .page-heading { margin-bottom: clamp(1.4rem, 3vw, 2.4rem); }
+.help-page .page-heading > p { max-width: 63ch; margin-top: .85rem; text-wrap: pretty; }
+.help-page .page-heading .help-operator { margin-top: .4rem; font-size: .86rem; }
+.help-layout, .help-content, .help-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 1.1rem;
+}
+.help-aside { gap: .85rem; }
+.help-page h2 { font-size: 1.12rem; line-height: 1.35; letter-spacing: -.02em; font-weight: 800; }
+.help-page :is(.help-article, .help-report) { background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; }
+.help-article { padding-inline: clamp(1rem, 3vw, 2rem); }
+.help-item, .help-warning {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: .75rem;
+  padding-block: clamp(1.2rem, 2.25vw, 1.75rem);
+  scroll-margin-block-start: 1rem;
+}
+.help-item + .help-item, .help-app + .help-item { border-top: 1px solid var(--border); }
+.help-item > svg { margin-top: .1rem; color: var(--accent); }
+.help-page :is(.help-item, .help-report, .help-app, .help-warning) p {
+  color: var(--muted);
+  font-size: .925rem;
+  line-height: 1.75;
+  margin-top: .45rem;
+  text-wrap: pretty;
+}
+.help-item p a { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: .18em; }
+.help-page .text-link { display: flex; width: fit-content; max-width: 100%; min-height: 44px; align-items: center; font-size: .9rem; }
+.help-item .text-link { margin-top: .25rem; }
+.help-item .text-link + .text-link { margin-top: 0; }
+.help-page .help-warning {
+  color: #663b07;
+  background: #fff2ca;
+  border-radius: 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+.help-warning > svg { color: #945300; margin-top: .1rem; }
+.help-page .help-warning p { color: inherit; margin-top: .3rem; }
+.help-support {
+  color: white;
+  background: radial-gradient(ellipse at top right, #522256, transparent 76%), #260b39;
+  padding: clamp(1.1rem, 2vw, 1.5rem);
+  border-radius: 1rem;
+  border: 1px solid #ffffff1c;
+}
+.help-support h2, .help-support a, .help-more { display: flex; align-items: center; gap: .55rem; }
+.help-support h2 svg { color: #ff9dc9; }
+.help-support h2 { padding-bottom: 1rem; border-bottom: 1px solid #ffffff2e; }
+.help-support p { color: #e2d3ec; font-size: .825rem; margin-top: 1rem; }
+.help-support svg, .help-report svg { flex: none; }
+.help-support a, .help-more { min-height: 44px; font-weight: 700; }
+.help-support a:focus-visible { outline-color: #ffc0e1; }
+.help-phone { font: 800 clamp(1.07rem, 3vw, 1.3rem) "Manrope Variable", system-ui, sans-serif; letter-spacing: -.025em; }
+.help-chat { margin-top: .65rem; border-radius: .6rem; justify-content: center; color: #063525; background: #66efaa; font-size: .91rem; }
+.help-chat:hover { background: #8bfbc5; }
+.help-support .help-reply { margin-top: .5rem; text-align: center; font-size: .78rem; }
+.help-mail { font-size: .855rem; padding-top: .85rem; border-top: 1px solid #ffffff2e; margin-top: 1rem; }
+.help-support h2 + .help-mail { border: 0; margin-top: 0; }
+.help-report { padding: 1.2rem 1.25rem .8rem; }
+.help-report .text-link { margin-top: .45rem; }
+.help-more { justify-content: center; color: var(--muted); font-size: .875rem; }
+:is(.help-phone, .help-mail, .help-more):hover { text-decoration: underline; text-underline-offset: .2em; }
+.help-page :is(a, button):active { opacity: .72; }
+.help-app { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding-block: 1.5rem; }
+.help-app img { border-radius: 1rem; }
+.help-app h2 { font-size: 1.35rem; }
+.help-app .button { margin-top: .85rem; }
+@media (max-width: 480px) {
+  .help-page .page-heading > p { font-size: .93rem; }
+  .help-item > div, .help-warning > div { display: contents; }
+  .help-page :is(.help-warning, .help-item) { gap: .45rem .6rem; }
+  .help-page :is(.help-warning, .help-item) > div > :is(p, a, button) { grid-column: 1 / -1; margin-top: 0; }
+}
+@media (min-width: 840px) {
+  .help-layout { grid-template-columns: minmax(0, 1fr) minmax(19rem, 31%); gap: clamp(1.5rem, 3vw, 2.5rem); }
+  .help-layout:has(> .help-aside:first-child) { grid-template-columns: minmax(19rem, 31%) minmax(0, 1fr); }
+  .help-item, .help-warning { column-gap: 1rem; }
+  .help-page .help-item p { font-size: .975rem; }
+}
+@media (min-width: 840px) and (min-height: 700px) {
+  .help-aside { position: sticky; top: 1.5rem; }
+}

@@ -2,7 +2,7 @@ x-app-environment: &app-environment
   APP_NAME: ${APP_NAME:-CityEscortFinder}
   APP_SHORT_NAME: ${APP_SHORT_NAME:-CityEscort}
   APP_TAGLINE: ${APP_TAGLINE:-Find verified escorts}
-  APP_DESCRIPTION: ${APP_DESCRIPTION:-A consent-first social directory for adults.}
+  APP_DESCRIPTION: ${APP_DESCRIPTION:-}
   BRAND_PRIMARY: ${BRAND_PRIMARY:-}
   BRAND_ACCENT: ${BRAND_ACCENT:-}
   APP_DOMAIN: ${APP_DOMAIN:-localhost}

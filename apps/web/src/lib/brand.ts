@@ -1,12 +1,22 @@
 const color = (value: string | undefined, fallback: string) =>
   value && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
 
+export const directorySupport = {
+  name: "CityEscortFinder",
+  email: "support@cityescortfinder.com",
+  hotline: "+254 775 991 666",
+};
+
+export function directoryDescription(name: string) {
+  const title = name === directorySupport.name ? "City Escort Finder" : name;
+  return `${title} helps you find escorts and agencies near you. Compare profiles, see who’s verified and get in touch directly by phone or WhatsApp.`;
+}
+
 export const brand = {
   name: process.env.APP_NAME || "CityEscortFinder",
   shortName: process.env.APP_SHORT_NAME || "CityEscort",
-  description: process.env.APP_DESCRIPTION || "A consent-first social directory for adults.",
+  description: process.env.APP_DESCRIPTION,
   tagline: process.env.APP_TAGLINE || "Find verified escorts",
-  directoryDescription: "Browse verified escorts by city, town, or neighbourhood.",
   url: process.env.APP_BASE_URL || "http://localhost:3000",
   contact: process.env.SUPPORT_EMAIL || "",
   logo: "/brand-mark.png",

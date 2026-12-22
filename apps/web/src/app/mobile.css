@@ -120,7 +120,7 @@ html:has(.search-sheet[open]) { overflow: hidden; }
   .mobile-tabs [aria-current] { color: var(--accent); font-weight: 800; }
   .mobile-tabs [aria-current] svg { stroke-width: 2.4; }
   .mobile-tabs a:active, .place-results button:active { background: var(--secondary); }
-  .site-header .header-account, .site-footer, .full-filter, .home-destinations, .home-listing-signup { display: none; }
+  .site-header :is(.header-account, .header-signin), .site-footer, .full-filter, .home-destinations { display: none; }
   .site-header .escort-nav { order: 1; }
   .site-header .nav-links {
     z-index: 22;

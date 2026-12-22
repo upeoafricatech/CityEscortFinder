@@ -1,5 +1,29 @@
 # Implementation status
 
+## Directory description and Shuffle · local only
+
+- The homepage uses the same brand description as the default search metadata, Open Graph and PWA manifest. A saved site description takes precedence over the environment and brand defaults. Pages with their own descriptions keep them. Country and city shortcuts sit below the introduction.
+- Shuffle mixes agency cards, their preview slides and individual cards within VVIP, VIP and Regular groups. Complete result sets include eligible local previews before shuffling. Django orders paginated results across the whole matching set. The URL keeps filters and the seed so reload and pagination preserve order. The alphabetical sort remains explicit.
+- During testing, a dropped internal connection briefly interrupted listings and profile loading. Server-side directory reads now retry a connection reset or closed socket once within the original five-second deadline. The change is confined to reads.
+- TypeScript, ESLint, Docker builds, migration consistency, three isolated Django tests including 102 paginated listings, 100 simulated small-group shuffles and 11 simulated read failures passed. All seven targeted Chromium tests passed together on the final build, including mobile and desktop Shuffle, filters, profile playback and metadata. Checked the description and city shortcuts at 840, 1280 and 1440 pixels. Monitor upstream disconnects during staging. No deployment or changes to stored branding, profiles or media.
+
+## Desktop account access and directory header · local only
+
+- Sign-in, registration and guest listing setup share one centered, unframed form. Removed the desktop map, its three bundled datasets and the extra browser location request. Public navigation shares the same in-memory session initials across desktop and mobile. Desktop visitors have Sign in and List profile. Members have initials and a Dashboard link. Account flows keep their own controls.
+- The home introduction links to two cities per country. The full catalogue remains available through the filters. Removed the additional listing button below the introduction.
+- The local web image, TypeScript, ESLint, migration check and whitespace check passed. All 19 targeted Chromium cases passed across runs. The first run had a navigation timeout and a temporary listings failure. The web log showed a connection reset. Both cases passed twice in isolation with unchanged assertions. Watch for recurrence under load. Reviewed guest, simulated member, mobile and centered sign-in screenshots. No live account sign-in or deployment. Only the web container was rebuilt and record counts stayed unchanged.
+
+## Support, policies and installation · local only
+
+- Contact, Safety, Disclaimer, Privacy, Terms and Install now share a responsive layout. The support panel uses the configured support email first and supplies the CityEscortFinder defaults for this brand. It offers call, WhatsApp and email links. Safety and Disclaimer lead with the advance-payment warning. The pages explain advertising fees, advertiser responsibilities, individual consent, removal, reporting and what to do after sending money. The footer install arrow animates on hover and keyboard focus and respects reduced motion.
+- The local web image built successfully. TypeScript, ESLint, Django migration consistency and eight Chromium tests passed, including the responsive route audit, support links, keyboard navigation, a mocked guest removal submission and a simulated browser installation prompt. Reviewed light and dark screenshots at 320, 390, 840 and 1280 pixels. Only the web container was replaced. Counts for accounts, profiles, media scans, subscriptions, receipts, reports, roster entries and agencies were unchanged.
+- Before launch, have the operator review the policy wording with counsel and confirm mailbox delivery, hotline coverage and the WhatsApp reply commitment. No external support contact or deployment was performed.
+
+## Desktop footer · local only
+
+- The public desktop footer now keeps the brand, safety and legal links, and install shortcut above an 18+ advertising disclaimer. Existing pages remain available. The GDPR and DMCA information links lead to data requests and copyright reporting with official guidance. No certification or protection badge is claimed. The installed app hides the install shortcut and mobile keeps the existing navigation.
+- The local Docker web build, TypeScript, ESLint, migration consistency and three targeted Chromium tests passed. Checked light and dark screenshots at 840, 1024, 1280 and 1440 pixels, keyboard navigation, both information links and opening the removal dialog without sending a report. The existing mobile menu and branding checks passed. Review the disclosure with the operator before public launch.
+
 ## Phase 14 · Private VPS preparation, local only
 
 - The full SQLite suite on Django 5.2.19 passed 180 tests with 16 URLField deprecation warnings. The one host skip required FFmpeg. Its exact transcode and metadata test body passed separately in the isolated Django 5.2.20 image. The final settings and staging subset passed all 12 tests including simulated SMTP success and failure. Ruff, Django system checks, migration consistency and diff checks passed.

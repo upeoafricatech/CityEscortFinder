@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { AuthForm, type AuthMode } from "@/components/auth-form";
 import { readMembershipSelection } from "@/lib/membership";
 import { readMembershipQuote } from "@/lib/membership-catalog";
-import { readSiteBrand } from "@/lib/public-api";
 import "./auth.css";
 
 const modes: Record<Exclude<AuthMode, "login" | "register">, { title: string; description: string }> = {
@@ -34,11 +33,8 @@ export default async function AuthPage({ params, searchParams }: {
   const googleError = typeof query.google === "string" && Object.hasOwn(googleErrors, query.google)
     ? googleErrors[query.google as keyof typeof googleErrors] : undefined;
   if (kind === "login" || kind === "register") {
-    const [brand, quote] = await Promise.all([
-      readSiteBrand(),
-      selection ? readMembershipQuote(selection) : null,
-    ]);
-    return <AccountEntry key={kind} initialMode={kind} brandName={brand.name} brandLogo={brand.logo} quote={quote}
+    const quote = selection ? await readMembershipQuote(selection) : null;
+    return <AccountEntry key={kind} initialMode={kind} quote={quote}
       membership={quote ? selection : null} googleError={googleError} />;
   }
   return (
