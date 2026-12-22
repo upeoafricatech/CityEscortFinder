@@ -27,6 +27,11 @@ async function workspace(page: Page) {
     if (path === "auth/session/") return route.fulfill({ json: {
       account: state.guest ? null : { email: state.email, email_verified_at: null }, csrf_token: "test",
     } });
+    if (path === "safety/withdraw/") {
+      state.setup.agency_consent = false;
+      state.profile.publication_consent = false;
+      return route.fulfill({ status: 204 });
+    }
     if (path === "auth/logout/") {
       state.guest = true;
       return route.fulfill({ status: 204 });
@@ -431,4 +436,35 @@ test("agency workspace leaves the old account when a shared phone reconnects", a
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText("Original Studio")).toHaveCount(0);
+});
+
+
+for (const scope of ["agency", "profile"]) {
+  test("withdraw publication consent for " + scope, async ({ page }) => {
+    const state = await workspace(page);
+    state.agency = scope === "agency";
+    state.profile.publication_consent = !state.agency;
+    state.setup.agency_consent = state.agency;
+    await page.goto("/dashboard?view=settings");
+    await page.getByRole("tab", { name: /account/i }).tap();
+    await page.getByText("Withdraw publication consent", { exact: true }).tap();
+    expect(state.requests).toHaveLength(0);
+    await page.getByRole("button", { name: "Withdraw consent and hide listing" }).tap();
+    await expect.poll(() => state.requests.at(-1)).toMatchObject({ path: "safety/withdraw/", body: { scope } });
+    await expect(page.getByText("Withdraw publication consent", { exact: true })).toHaveCount(0);
+  });
+}
+
+test("guest can request removal without disclosing account information", async ({ page }) => {
+  const state = await workspace(page);
+  state.guest = true;
+  await page.goto("/safety");
+  await page.getByRole("button", { name: "Request help or removal" }).tap();
+  const dialog = page.getByRole("dialog", { name: "Request help or removal" });
+  await dialog.getByLabel("Reason").selectOption("withdraw");
+  await dialog.getByLabel(/Listing name/).fill("Example listing");
+  await dialog.getByRole("button", { name: "Send report" }).tap();
+  await expect(dialog.getByRole("status")).toBeVisible();
+  expect(state.requests.at(-1)).toMatchObject({ path: "safety/report/", body: { reason: "withdraw", details: "Example listing" } });
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBeTruthy();
 });

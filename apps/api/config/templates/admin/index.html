@@ -82,14 +82,15 @@
     <section class="split split-chart">
       <article class="panel">
         <header class="panel-head">
-          <h2>Cash flow · {{ metrics.currency }}</h2>
+          <h2>{% if market == "KE" and metrics.currency == "KES" %}<a href="{{ finance_url }}?tab=revenue&amp;start={{ metrics.range_start }}&amp;end={{ metrics.last_day }}">Cash flow · KES ↗</a>{% else %}Cash flow · {{ metrics.currency }}{% endif %}</h2>
           <span>{{ metrics.range_caption }}</span>
         </header>
         <dl class="stat-strip">
           <div><dd>{{ metrics.received }}</dd><dt>Received</dt></div>
           <div><dd>{{ metrics.refunded }}</dd><dt>Refunds</dt></div>
-          <div><dd>{{ metrics.net_receipts }}</dd><dt>Net revenue{% if metrics.revenue_change is not None %} <span class="delta" title="Compared with {{ metrics.comparison_label }}">{% if metrics.revenue_change > 0 %}+{% endif %}{{ metrics.revenue_change }}%</span>{% endif %}</dt></div>
+          <div><dd>{{ metrics.net_receipts }}</dd><dt>Net cash{% if metrics.revenue_change is not None %} <span class="delta" title="Compared with {{ metrics.comparison_label }}">{% if metrics.revenue_change > 0 %}+{% endif %}{{ metrics.revenue_change }}%</span>{% endif %}</dt></div>
         </dl>
+        {% if metrics.capacity_cash %}<p>Received includes {{ metrics.currency }} {{ metrics.capacity_cash }} for extra agency places.</p>{% endif %}
         <div class="plot-frame">
         {% if metrics.has_cash %}<div class="scale" aria-hidden="true"><span>{{ metrics.chart_max }}</span><span>0</span></div>{% endif %}
         <div class="plot" aria-label="Monthly payments and refunds through {{ metrics.month }}">

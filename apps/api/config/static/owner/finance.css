@@ -252,3 +252,12 @@ body.finance-editor .receipt-total a {font-weight:500;color:#414d91}
   .fin .overview div:nth-child(odd) {padding-left:10px}
   .fin .overview div {padding-right:6px}
 }
+
+.fin .tax-register .fin-add {display:inline-flex;align-items:center;justify-content:center;background:var(--green);color:white;min-height:44px;padding:0 16px;border:0;border-radius:8px;cursor:pointer}
+.fin .tax-register .fin-add:active {filter:brightness(.84)}
+.fin .tax-register :is(input:not([type=checkbox]),label,summary) {min-height:44px;max-width:100%}
+.fin .tax-register input:not([type=checkbox]) {width:15rem;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:white;color:inherit}
+.fin .tax-register :is(label,summary) {display:flex;gap:8px;align-items:center;flex-wrap:wrap;white-space:normal}
+.fin .tax-register summary {cursor:pointer;color:#74328b;font-weight:600;overflow-wrap:anywhere;max-width:15rem}
+.fin .tax-register details form {display:grid;gap:6px;padding:8px 0;width:min(15rem,65vw)}
+#content .tax-register .transactions-table :is(th,td):last-child {position:static}

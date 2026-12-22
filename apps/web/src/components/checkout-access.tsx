@@ -196,7 +196,7 @@ type Quote = { amount: string; currency: string };
 type Till = Quote & { till: string };
 type BankPayBill = Quote & { paybill: string; account: string };
 type Offline = Quote & { offline: string };
-type OfflineMethods = { payment_hold?: "activation" | "pending"; icons?: Partial<Record<Method, string>>; method: Till | null; paybill?: BankPayBill; offline?: Offline; sandbox?: boolean; stk?: Quote; stk_status?: string;
+type OfflineMethods = { payment_hold?: "activation" | "pending"; icons?: Partial<Record<Method, string>>; method: Till | null; paybill?: BankPayBill; absa?: Quote & { absa_account: string; absa_beneficiary: string }; offline?: Offline; sandbox?: boolean; stk?: Quote; stk_status?: string;
   pending_reference?: string; confirmed_reference?: string; rejection?: string };
 
 function PaymentPending({ reference, email, onCorrect }: { reference: string; email: string; onCorrect: (value: string) => void }) {
@@ -235,6 +235,7 @@ const choices = [
   ["stk", "M-Pesa STK Push", "Prompt on your phone", Smartphone],
   ["method", "M-Pesa Till", "Buy Goods and Services", Store],
   ["paybill", "Bank PayBill", "M-Pesa to bank account", Landmark],
+  ["absa", "Absa transfer", "Direct to the company bank account", Landmark],
   ["offline", "Offline payment", "Transfer and send a reference", Banknote],
 ] as const;
 type Method = typeof choices[number][0];
@@ -254,7 +255,7 @@ function MethodPicker({ methods, selection, email, amount, onUncertain, onSubmit
   const processing = ["pending", "starting"].includes(methods.stk_status ?? "");
   const selected = choices.find(([id]) => id === picked);
   const showMethods = expanded || !available;
-  const hasOptions = !!(methods.method || methods.paybill || methods.offline || methods.stk);
+  const hasOptions = !!(methods.method || methods.paybill || methods.absa || methods.offline || methods.stk);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !available) return;
@@ -310,14 +311,19 @@ function MethodPicker({ methods, selection, email, amount, onUncertain, onSubmit
         {"paybill" in available && <>{number("PayBill business number", String(available.paybill))}
           {number((available as BankPayBill).account.endsWith("#") ? "Account shortcode" : "Account number", (available as BankPayBill).account)}
           <p>In M-Pesa, select Pay Bill and enter the account exactly as shown, including any leading zeros or final #.</p></>}
+        {"absa_account" in available && "absa_beneficiary" in available && <>
+          {number("Absa Bank Kenya · Account number", String(available.absa_account))}
+          {number("Account name", String(available.absa_beneficiary))}
+          <p>Check the name and send the exact amount in KES. Submit the bank reference below. Membership starts after we verify the deposit.</p>
+        </>}
         {"offline" in available && <p className="offline-note">{String(available.offline)}</p>}
         {picked === "stk" ? <label>{sandbox ? "Sandbox phone number" : "M-Pesa phone number"}<input type="tel" inputMode="tel" name="phone" required pattern="(?:0|[+]?254)[17][0-9]{8}" placeholder="2547XXXXXXXX" /></label>
-          : <label>{picked === "offline" ? "Payment reference" : "M-Pesa transaction code"}
+          : <label>{picked === "offline" || picked === "absa" ? "Payment reference" : "M-Pesa transaction code"}
             <input name="reference" required minLength={8} maxLength={20} pattern="[A-Za-z0-9]{8,20}"
               placeholder="8–20 letters or numbers" autoComplete="off" autoCapitalize="characters" spellCheck={false} /></label>}
         {error && <p className="field-error" role="alert">{error}</p>}
         <button className="button pay-agency" disabled={busy || !email}>{busy ? "Sending…" : picked === "stk" ? sandbox ? "Send test prompt" : "Send M-Pesa prompt" :
-          picked === "offline" ? "Submit reference" : "Send transaction code"}</button>
+          picked === "offline" || picked === "absa" ? "Submit reference" : "Send transaction code"}</button>
       </form>}
   </section>;
 }

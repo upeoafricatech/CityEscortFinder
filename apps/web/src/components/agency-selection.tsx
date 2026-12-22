@@ -1,11 +1,13 @@
 "use client";
 
+import { profileWhatsApp } from "@/lib/profile-whatsapp";
 import { WhatsAppIcon } from "./whatsapp-icon";
 import Image from "next/image";
 import { ArrowRight, ChevronLeft, ChevronRight, Play, Phone, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { genders, type AgencyImage, type AgencyRosterPage, type Gender } from "@/lib/api";
-import { GenderIcon, ProfileIndicators } from "./profile-indicators";
+import { SafetyReport } from "./safety-report";
+import { GenderIcon, VideoIndicator } from "./profile-indicators";
 import { PortraitVideo } from "./public-clip";
 import { Frame } from "./agency-gallery";
 
@@ -15,12 +17,12 @@ export type Selection = {
 };
 type Contact = { name: string; contact: AgencyRosterPage["contact"] };
 
-export function AgencyContact({ name, contact, viewer = false }: Contact & { viewer?: boolean }) {
+export function AgencyContact({ name, contact, selectedName }: Contact & { selectedName?: string }) {
   if (!contact || !(contact.calls || contact.whatsapp)) return null;
   return <div className="agency-contact-only">
     {contact.calls && <a href={"tel:" + contact.phone}><Phone size={17} aria-hidden />
-      {viewer ? "Call " + name : contact.phone}</a>}
-    {contact.whatsapp && <a href={"https://wa.me/" + contact.phone.slice(1)} rel="noreferrer">
+      {selectedName ? "Call " + name : contact.phone}</a>}
+    {contact.whatsapp && <a href={profileWhatsApp(contact.phone, selectedName ?? name)} rel="noreferrer">
       <WhatsAppIcon size={20} />WhatsApp</a>}
   </div>;
 }
@@ -32,8 +34,8 @@ function Photo({ person, index = 0 }: { person: Selection; index?: number }) {
   return <UserRound size={44} aria-hidden />;
 }
 
-export function AgencySelection({ people, name, contact, intro }: Contact & {
-  people: Selection[]; intro: React.ReactNode;
+export function AgencySelection({ agencyId, people, name, contact, intro }: Contact & {
+  agencyId: string; people: Selection[]; intro: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -97,7 +99,7 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
           item.videos.length + (item.videos.length === 1 ? " video" : " videos")}
       </span>}
       <Photo person={item} />
-      <ProfileIndicators hasVideo={item.videos.length > 0} />
+      {item.videos.length > 0 && <VideoIndicator />}
       <span className="choice-name">
         {mini && <GenderIcon gender={item.gender} />}{item.name}
         {!mini && item.gender && <small><GenderIcon gender={item.gender} />{genders[item.gender]}</small>}
@@ -119,7 +121,7 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
     <dialog ref={dialog} className="agency-viewer" aria-labelledby="selected-name"
       onCancel={event => { event.preventDefault(); if (!event.currentTarget.querySelector(".player-stage[data-expanded=true]")) close(); }}
       onKeyDown={event => {
-        if (event.target instanceof HTMLVideoElement) return;
+        if (event.target instanceof HTMLVideoElement || event.target instanceof HTMLSelectElement) return;
         if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
           event.preventDefault();
           move(event.key === "ArrowRight" ? 1 : -1);
@@ -132,6 +134,11 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
           </div>
           {people.length > 1 && <button className="viewer-next" onClick={() => open((selected+1)%people.length)}>
             <span>Next: {next.name}</span><ArrowRight size={17} aria-hidden /></button>}
+          {!person.preview && <SafetyReport compact key={person.key + "-" + media} name={person.name}
+            label={"Report " + person.name}
+            path={person.key.startsWith("profile-") ? "profiles/" + person.key.slice(8) + "/report/" : "massage-agencies/" + agencyId + "/report/"}
+            member={person.key.startsWith("person-") ? Number(person.key.slice(7)) : undefined}
+            files={total ? [{ id: (video || person.photos[media]).split("/")[4], label: video ? "This video" : "This photo" }] : []} />}
           <button aria-label="Close viewer" onClick={close}><X /></button>
         </header>
         <div className="viewer-canvas" onTouchStart={e => {
@@ -167,7 +174,7 @@ export function AgencySelection({ people, name, contact, intro }: Contact & {
             </button>;
           })}
         </div>}
-        <AgencyContact name={name} contact={contact} viewer />
+        <AgencyContact name={name} contact={contact} selectedName={person.name} />
       </>}
     </dialog>
   </>;

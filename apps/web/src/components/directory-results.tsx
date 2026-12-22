@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BadgeCheck, MapPin, Search } from "lucide-react";
-import { ProfileIndicators } from "./profile-indicators";
+import { GenderIcon, VideoIndicator } from "./profile-indicators";
 import { CallIcon } from "@/components/call-icon";
 import { TierBadge } from "@/components/tier-icons";
 import { genders, type ProfilePage, type PublicProfile } from "@/lib/api";
@@ -28,7 +28,8 @@ export function ProfileCards({ profiles }: { profiles: PublicProfile[] }) {
               sizes="(max-width: 640px) 50vw, (max-width: 960px) 33vw, 260px" /> :
               <span className="public-directory-card-initial" aria-hidden>{Array.from(name.trim())[0]?.toUpperCase()}</span>}
             <span className="card-view" aria-hidden>View</span>
-            <ProfileIndicators gender={profile.gender} hasVideo={profile.has_video} />
+            <GenderIcon gender={profile.gender} />
+            {profile.has_video && <VideoIndicator />}
             <span className="public-directory-card-badges">
               {profile.is_new && <span className="card-new">NEW</span>}
               {badgeTier && <TierBadge tier={badgeTier} />}

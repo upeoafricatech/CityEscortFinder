@@ -2,7 +2,7 @@
 {% load static %}
 {% block bodyclass %}{{ block.super }} owner-finance{% endblock %}
 {% block responsive %}{{ block.super }}
-<link rel="stylesheet" href="{% static 'owner/finance.css' %}?v=8">
+<link rel="stylesheet" href="{% static 'owner/finance.css' %}?v=9">
 <script defer src="{% static 'owner/finance.js' %}?v=5"></script>
 {% endblock %}
 {% block nav-breadcrumbs %}{% endblock %}
@@ -15,9 +15,11 @@
   </header>
   <nav class="fin-tabs" aria-label="Finance">
     <a href="{% url 'admin:finance' %}" {% if tab == 'payments' %}aria-current="page"{% endif %}>Payments</a>
+    <a href="{% url 'admin:finance' %}?tab=revenue" {% if tab == 'revenue' %}aria-current="page"{% endif %}>Revenue</a>
     <a href="{% url 'admin:finance' %}?tab=unpaid" {% if tab == 'unpaid' %}aria-current="page"{% endif %}>Awaiting payment</a>
     <a href="{% url 'admin:finance' %}?tab=stk" {% if tab == 'stk' %}aria-current="page"{% endif %}>STK prompts</a>
     <a href="{% url 'admin:subscriptions_membershipreceipt_changelist' %}" {% if tab == 'receipts' %}aria-current="page"{% endif %}>Receipts</a>
+    <a href="{% url 'admin:finance' %}?tab=documents" {% if tab == 'documents' %}aria-current="page"{% endif %}>eTIMS records</a>
     <a href="{% url 'admin:subscriptions_subscription_changelist' %}" {% if tab == 'subscriptions' %}aria-current="page"{% endif %}>Subscriptions</a>
     {% if user.is_superuser %}<a href="{% url 'admin:billing' %}" {% if tab == 'methods' %}aria-current="page"{% endif %}>Payment methods</a>{% endif %}
   </nav>

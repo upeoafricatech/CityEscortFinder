@@ -38,7 +38,7 @@ test("approved photos support swipe, zoom, keyboard and Back without leaving the
   await page.goto(`/escorts/${first.slug || first.id}`);
   const stage = page.getByRole("region", { name: "Profile photos" });
   const image = stage.locator(".photo-open img");
-  await expect(image).toHaveAttribute("src", `/api/v1/photos/${photos[0].id}/file/`);
+  await expect(image).toHaveJSProperty("src", new URL(`/api/v1/photos/${photos[0].id}/file/`, page.url()).href);
   await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
   await stage.getByRole("button", { name: /Open photo/ }).tap();
   const viewer = page.getByRole("dialog");
@@ -73,12 +73,58 @@ test("the entire listing card including the displayed number opens contact detai
   test.skip(!await card.count(), "Requires a published profile sharing a phone number");
   const phone = card.locator(".public-directory-card-call");
   const href = await card.getAttribute("href");
+  const publicName = (await card.locator("h3 > span").first().innerText()).trim();
+  const number = (await phone.innerText()).replace(/\D/g, "");
   await expect(card).toHaveCSS("cursor","pointer");
   await expect(card.locator("a")).toHaveCount(0);
   await expect(phone).toBeVisible();
   await phone.tap();
   await expect(page).toHaveURL(href!);
   await expect(page.locator(".public-profile-phone-group a").first()).toHaveAttribute("href",/^tel:/);
-  await expect(page.locator(".public-profile-whatsapp").first()).toHaveAttribute("href",/^https:\/\/wa\.me\//);
+  const whatsapp = page.locator('a[href^="https://wa.me/"]');
+  await expect(whatsapp).toHaveCount(3);
+  for (const button of await whatsapp.all()) {
+    await expect(button).toHaveAttribute("href", "https://wa.me/" + number + "?text=" +
+      encodeURIComponent(`Hi ${publicName}, I saw your profile on City Escort Finder - cityescortfinder.com`));
+  }
   await expect(page.getByRole("button",{name:"Copy phone number"}).first()).toBeAttached();
+});
+
+
+test("a guest can flag a specific public photo for removal", async ({ page, request }) => {
+  const list = await (await request.get("/api/v1/profiles/")).json();
+  const first = list.results.find((item: { card_photo_id?: string }) => item.card_photo_id);
+  test.skip(!first, "Requires a published photo");
+  const detail = await (await request.get("/api/v1/profiles/" + first.id + "/")).json();
+  await page.route("**/api/v1/profiles/*/report/", async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ media_id: detail.photos[0].id, reason: "removal" });
+    await route.fulfill({ status: 201, body: "" });
+  });
+  await page.goto("/escorts/" + (first.slug || first.id));
+  await page.getByRole("button", { name: "Report Profile" }).tap();
+  const dialog = page.getByRole("dialog", { name: "Report this profile" });
+  await dialog.getByLabel("Report about").selectOption(detail.photos[0].id);
+  await dialog.getByLabel("Reason").selectOption("removal");
+  await dialog.getByRole("button", { name: "Send report" }).tap();
+  await expect(dialog.getByRole("status")).toBeVisible();
+});
+
+test("agency reports are accessible at phone and desktop widths", async ({ page, request }) => {
+  const [agency] = (await (await request.get("/api/v1/massage-agencies/")).json()).results;
+  test.skip(!agency, "Requires a public agency");
+  await page.route("**/api/v1/massage-agencies/*/report/", async route => {
+    expect(route.request().postDataJSON()).toEqual({ reason: "withdraw", details: "" });
+    await route.fulfill({ status: 201, body: "" });
+  });
+  await page.goto("/agencies/" + agency.id);
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.getByRole("button", { name: "Report agency or request removal" }).click();
+    const dialog = page.getByRole("dialog", { name: "Report " + agency.name });
+    await dialog.getByLabel("Reason").selectOption("withdraw");
+    expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBeTruthy();
+    await dialog.getByRole("button", { name: "Send report" }).click();
+    await expect(dialog.getByRole("status")).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
+  }
 });

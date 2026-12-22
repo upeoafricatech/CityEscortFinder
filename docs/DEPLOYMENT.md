@@ -1,5 +1,7 @@
 # Deployment
 
+Review the [pre-opening checklist](RELEASE_REHEARSAL.md) before making a release decision. Keep markets closed until the automated checks and manual evidence have been reviewed.
+
 Use the [Phase 5 recovery runbook](RECOVERY.md) for backup scheduling, monitoring, recovery drills and release prerequisites. The local drill does not enable persistent backups.
 
 The target is an Ubuntu 24.04 Contabo VPS with a supported Docker Engine and Compose plugin. Use a non-root deployment account with SSH keys, restrict SSH access, and allow inbound 80 and 443 for Nginx. Use a reviewed commit and keep all environment files outside the checkout.

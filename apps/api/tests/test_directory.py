@@ -1910,6 +1910,17 @@ def test_new_profile_card_and_edit_alert_lifecycle(eligible, monkeypatch, settin
     tasks.send_edit_alert(*queued[1])
     tasks.send_edit_alert(*queued[1])
     assert sent == [staff.pk]
+    cases = []
+    monkeypatch.setattr(tasks.send_report_alert, "delay", cases.append)
+    with django_capture_on_commit_callbacks(execute=True):
+        for reason in ("other", "withdraw", "exploitation"):
+            assert client.post(public + str(profile.pk) + "/report/", {"reason": reason}, format="json").status_code == 201
+        assert not cases
+    assert len(cases) == 2
+    ContentReport.objects.filter(pk=cases[1]).update(status="resolved")
+    for pk in (cases[0], cases[0], cases[1]):
+        tasks.send_report_alert(pk)
+    assert sent == [staff.pk, staff.pk]
     assert client.get(public).json()["results"][0]["display_name"] == "Fixture"
     review_edit(profile, "reject")
     assert not tasks.outstanding().exists()
@@ -1918,3 +1929,56 @@ def test_new_profile_card_and_edit_alert_lifecycle(eligible, monkeypatch, settin
     assert tasks.outstanding().get().listing_edit["status"] == "draft"
     assert client.post(endpoint + "submit/").status_code == 200
     assert not tasks.outstanding().exists()
+
+
+@pytest.mark.django_db
+def test_priority_reports_and_owner_withdrawal(eligible):
+    from config.review_alerts import summary
+
+    profile = eligible["profile"]
+    client = APIClient(enforce_csrf_checks=True)
+    client.default_format = "json"
+    request = "/api/v1/safety/report/"
+    assert client.post(request, {"reason": "withdraw"}).status_code == 403
+    headers = {"HTTP_X_CSRFTOKEN": client.get("/api/v1/auth/session/").json()["csrf_token"]}
+    assert client.post(request, {"reason": "withdraw"}, **headers).status_code == 400
+    assert client.post(request, {"reason": "withdraw", "details": "Missing listing", "held": True},
+                       **headers).status_code == 201
+    case = ContentReport.objects.get(scope="request")
+    assert case.needs_priority and not case.held
+    with override_settings(ROOT_URLCONF="config.owner_urls"):
+        assert summary()["items"][0]["name"] == f"Safety report #{case.pk}"
+    photo = ProfilePhoto.objects.create(profile=profile, data=b"photo", kind="main",
+                                        status="approved", consented_at=timezone.now())
+    detail = f"/api/v1/profiles/{profile.pk}/"
+    report = detail + "report/"
+    payload = {"reason": "removal", "media_id": photo.pk}
+    assert client.post(report, {**payload, "media_id": profile.pk}, **headers).status_code == 404
+    assert client.post(report, payload, **headers).status_code == 201
+    media = ContentReport.objects.get(media_id=photo.pk)
+    assert media.scope == "media" and media.profile_id == profile.pk
+    media.held = True
+    media.save()
+    assert client.get(detail).json()["photos"] == []
+    assert client.get(f"/api/v1/photos/{photo.pk}/file/").status_code == 404
+    for _ in range(2):
+        assert client.post(report, {"reason": "withdraw"}, **headers).status_code == 201
+    holds = ContentReport.objects.filter(scope="profile")
+    holds.update(held=True, status="resolved")
+    assert client.get(detail).status_code == 404
+    holds.filter(pk=holds.first().pk).update(held=False)
+    assert client.get(detail).status_code == 404
+    holds.update(held=False)
+    assert client.get(detail).status_code == 200
+    endpoint = "/api/v1/safety/withdraw/"
+    assert client.post(endpoint, {"scope": "profile"}, **headers).status_code == 403
+    client.force_login(get_user_model().objects.create_user("stranger@example.test"))
+    assert client.post(endpoint, {"scope": "profile", "id": profile.pk}, **headers).status_code == 404
+    client.force_login(profile.owner)
+    assert client.post(endpoint, {"scope": "profile"}).status_code == 403
+    for _ in range(2):
+        assert client.post(endpoint, {"scope": "profile"}, **headers).status_code == 204
+    profile.refresh_from_db()
+    assert not profile.publication_consent and profile.moderation_status == "approved"
+    assert ContentReport.objects.filter(details__startswith="Account holder").count() == 1
+    assert client.get(detail).status_code == 404

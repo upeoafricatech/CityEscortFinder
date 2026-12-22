@@ -670,7 +670,7 @@ def test_escort_trash_restores_profile_before_deadline_and_removes_it_after(owne
 
 
 @pytest.mark.django_db
-def test_self_deleted_account_is_restorable_and_its_paid_data_purges(owner_client):
+def test_self_deleted_account_is_restorable_and_preserves_detached_receipts(owner_client):
     staff, _ = owner_client
     member = get_user_model().objects.create_user("trash-account@example.test")
     country = Country.objects.create(code="XZ", name="Test market", enabled=True, currency="KES")
@@ -680,6 +680,10 @@ def test_self_deleted_account_is_restorable_and_its_paid_data_purges(owner_clien
     now = timezone.now()
     term = Subscription.objects.create(owner=member, country=country, starts_at=now, ends_at=now + timedelta(days=7))
     receipt = MembershipReceipt.objects.create(subscription=term, reference="TRASH-QA", amount=500, term_days=7)
+    extra = AgencyCapacityRequest.objects.create(
+        agency=agency, term=term, requested_limit=14, quoted_amount=1200, currency="KES",
+        status="paid", paid_at=now, payment_reference="EXTRA-QA",
+    )
     restore = reverse("admin:profile-trash-restore", args=["account", member.pk])
     browser, other_browser = Client(enforce_csrf_checks=True), Client()
     browser.force_login(member)
@@ -703,8 +707,19 @@ def test_self_deleted_account_is_restorable_and_its_paid_data_purges(owner_clien
     get_user_model().objects.filter(pk=member.pk).update(is_active=False, trashed_at=now - timedelta(days=31))
     purge_expired_trash()
     assert not get_user_model().objects.filter(pk=member.pk).exists()
-    assert not Subscription.objects.filter(pk=term.pk).exists()
-    assert not MembershipReceipt.objects.filter(pk=receipt.pk).exists()
+    term.refresh_from_db()
+    receipt.refresh_from_db()
+    assert term.owner_id is None and term.status == "cancelled"
+    assert receipt.recorded_method and receipt.reference == "TRASH-QA"
+    extra.refresh_from_db()
+    assert extra.agency_id is None and extra.term_id == term.pk and extra.quoted_amount == 1200
+    assert b"EXTRA-QA" in staff.get(reverse("admin:subscriptions_subscription_change", args=[term.pk])).content
+    results = staff.get(reverse("admin:subscriptions_subscription_changelist"), {"q": "EXTRA-QA"})
+    assert list(results.context["cl"].result_list) == [term]
+    for model, obj in (("subscription", term), ("membershipreceipt", receipt)):
+        page = staff.get(reverse(f"admin:subscriptions_{model}_changelist"))
+        assert page.status_code == 200 and b"Deleted account" in page.content
+        assert staff.get(reverse(f"admin:subscriptions_{model}_change", args=[obj.pk])).status_code == 200
     assert not MassageAgency.objects.filter(pk=agency.pk).exists()
 
 
@@ -1661,6 +1676,40 @@ def test_agency_member_profile_and_media(owner_client, monkeypatch, settings, tm
     with override_settings(ROOT_URLCONF="config.urls"):
         row = Client().get(public).json()["managed_roster"][0]
         assert row["main_photo"] == main["id"] and row["videos"] == [clip["id"]]
+        report_url = public + "report/"
+        guest = Client(enforce_csrf_checks=True)
+        payload = {"reason": "withdraw", "person_id": row["id"], "media_id": clip["id"]}
+        assert guest.post(report_url, payload).status_code == 403
+        token = guest.get("/api/v1/auth/session/").json()["csrf_token"]
+        headers = {"HTTP_X_CSRFTOKEN": token, "content_type": "application/json"}
+        assert guest.post(report_url, {**payload, "person_id": row["id"] + 1}, **headers).status_code == 400
+        assert guest.post(report_url, {"reason": "withdraw", "media_id": clip["id"]}, **headers).status_code == 404
+        assert guest.post(report_url, payload, **headers).status_code == 201
+        media_case = ContentReport.objects.get(media_id=clip["id"])
+        assert media_case.agency == agency and media_case.person_id == row["id"] and not media_case.held
+        assert guest.post(report_url, {"reason": "removal", "person_id": row["id"]}, **headers).status_code == 201
+        person_case = ContentReport.objects.get(scope="person")
+        assert guest.post(report_url, {"reason": "exploitation"}, **headers).status_code == 201
+        agency_case = ContentReport.objects.get(scope="agency")
+    for case, check in ((media_case, "media"), (person_case, "person"), (agency_case, "agency")):
+        url = reverse("admin:profiles_contentreport_change", args=[case.pk])
+        assert admin.get(url).status_code == 200
+        decision = {"revision": 0, "decision": "reviewing", "action": "hold"}
+        assert admin.post(url, decision).status_code == 400
+        assert admin.post(url, {**decision, "note": "Review requested"}).status_code == 302
+        with override_settings(ROOT_URLCONF="config.urls"):
+            assert Client().get(movie).status_code == 404
+            assert Client().get(image).status_code == (200 if check == "media" else 404)
+            if check == "agency":
+                assert Client().get(public).status_code == 404
+            else:
+                visible = Client().get(public).json()["managed_roster"]
+                assert (visible == []) if check == "person" else (visible[0]["videos"] == [])
+        revision = case.decisions.first().pk
+        assert admin.post(url, {"revision": revision, "decision": "dismissed", "note": "No issue"}).status_code == 400
+        assert admin.post(url, {"revision": revision, "decision": "dismissed", "action": "release",
+                                "note": "Reviewed evidence"}).status_code == 302
+    with override_settings(ROOT_URLCONF="config.urls"):
         card = Client().get("/api/v1/massage-agencies/featured/").json()[0]
         assert card["managed_roster"][0]["main_photo"] == main["id"]
         assert "videos" not in card["managed_roster"][0]
@@ -2334,6 +2383,19 @@ def test_agency_presentation_and_reviewed_gallery(owner_client, monkeypatch, set
                            content_type="application/json").status_code == 200
         assert client.get(workspace_url).json()["agency"]["entries"] == []
         assert Client().get(url)["Cache-Control"] == "private, no-store"
+        assert Client().post(public + "report/", {"media_id": str(photo.pk), "reason": "consent"}, content_type="application/json").status_code == 201
+        case = ContentReport.objects.get(media_id=photo.pk)
+        case.held = True
+        case.save()
+        assert stranger.get(public).json()["cover"] is None
+        assert Client().get(url).status_code == 404
+        case.held = False
+        case.save()
+        assert stranger.post("/api/v1/safety/withdraw/", {"scope": "agency"}, content_type="application/json").status_code in (403, 404)
+        assert client.post("/api/v1/safety/withdraw/", {"scope": "agency"}, content_type="application/json").status_code == 204
+        assert stranger.get(public).status_code == 404
+        assert not ListingOnboarding.objects.get(owner=agency.owner).agency_consent
+        assert Client().get(url).status_code == 404
         term.status = "suspended"
         term.save()
         assert stranger.get(cards).json()["results"] == []
@@ -2482,3 +2544,216 @@ def test_push_device_expiry_and_stale_endpoints(monkeypatch):
     transport.open.assert_called_once()
     assert not PushDevice.objects.exists()
     assert browser.get("/api/v1/notifications/").json()["unread"] == 2
+
+
+@pytest.mark.django_db
+def test_unlinked_request_must_match_a_real_target_and_history_survives_purge(owner_client):
+    from apps.profiles.trash import purge_profile
+
+    staff, owner = owner_client
+    profile = Profile.objects.create(owner=owner)
+    case = ContentReport.objects.create(scope="request", reason="withdraw", details="Named listing")
+    url = reverse("admin:profiles_contentreport_change", args=[case.pk])
+    decision = {"decision": "reviewing", "revision": 0, "action": "hold", "note": "Matched listing"}
+    assert staff.post(url, {**decision, "target": "profile:no-such-profile"}).status_code == 400
+    decision["target"] = f"profile:{profile.pk}"
+    assert staff.post(url, decision).status_code == 302
+    assert staff.post(url, decision).status_code == 400
+    case.refresh_from_db()
+    assert case.profile == profile and case.held and case.scope == "profile"
+    queue = reverse("admin:profiles_contentreport_changelist")
+    assert list(staff.get(queue, {"held__exact": "1", "scope__exact": "profile"}).context["cl"].result_list) == [case]
+    purge_profile(profile)
+    case.refresh_from_db()
+    assert case.profile_id is None and case.decisions.get().action == "hold"
+    assert staff.get(url).status_code == 200
+
+
+@pytest.mark.django_db
+def test_unsettled_payment_defers_purge_until_reconciled(owner_client):
+    from apps.subscriptions.models import OfflinePaymentSubmission
+
+    user = get_user_model().objects.create_user("pending-trash@example.test", is_active=False,
+                                              trashed_at=timezone.now() - timedelta(days=31))
+    item = OfflinePaymentSubmission.objects.create(
+        owner=user, reference="PENDINGCASE", plan_name="Example", term_days=7, amount=500, till_number="123456",
+    )
+    purge_expired_trash()
+    assert OfflinePaymentSubmission.objects.filter(pk=item.pk).exists()
+    item.rejected_at = timezone.now()
+    item.save()
+    purge_expired_trash()
+    assert not get_user_model().objects.filter(pk=user.pk).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("agency", [True, False])
+def test_absa_confirmation_and_tax_records(owner_client, agency):
+    from apps.locations.models import AgencyCapacityRequest
+    from apps.subscriptions.models import OfflinePaymentSubmission, TaxDocumentLink
+    from apps.subscriptions.owner_metrics import owner_overview
+
+    admin, _ = owner_client
+    finance = reverse("admin:finance")
+    setup = reverse("admin:billing") + "?method=absa"
+    register = finance + "?tab=documents"
+    now = timezone.now()
+    country = Country.objects.create(code="KE", name="Kenya", currency="KES", enabled=True, listed_in_directory=True)
+    city = City.objects.create(region=Region.objects.create(country=country, name="Coast"),
+                               name="Mombasa", listed_in_directory=True)
+    audience = "organisation" if agency else "individual"
+    plan = MembershipPlan.objects.create(name="Membership", slug="agency-diamond" if agency else "regular",
+                                         audience=audience, published=True)
+    plan.rates.create(country=country, amount=9500, duration_days=30, published=True)
+    user = get_user_model().objects.create_user("finance@example.test", email_verified_at=now, adult_policy_acknowledged_at=now)
+    if agency:
+        MassageAgency.objects.create(name="Studio", city=city, owner=user)
+        ListingOnboarding.objects.create(owner=user, kind="organisation", agency_city=city, step=5)
+    else:
+        Profile.objects.create(owner=user, city=city, display_name="Member")
+    client = Client()
+    client.force_login(user)
+    selection = {"plan": plan.slug, "days": 30, "country": "KE"}
+    api = "/api/v1/billing/me/mpesa-till/"
+    form = {"action": "save-absa", "absa_enabled": "on", "absa_account": "00123456789",
+            "absa_beneficiary": "Test Only Ltd"}
+    assert admin.post(setup, dict(form, absa_account="ABCD#")).status_code == 200
+    with override_settings(ROOT_URLCONF="config.urls"):
+        assert "absa" not in client.get(api, selection).json()
+    assert admin.post(setup, form).status_code == 302
+    with override_settings(ROOT_URLCONF="config.urls"):
+        assert Client().get(api, selection).status_code in (401, 403)
+        method = client.get(api, selection).json()["absa"]
+        assert method["absa_account"] == "00123456789"
+        payload = {**selection, **method, "reference": "ABTEST1234"}
+
+        def send(**changes):
+            return client.post(api, {**payload, **changes}, content_type="application/json")
+
+        assert send(absa_account="999999").status_code == 409
+        assert send(absa_beneficiary="Other").status_code == 409
+        assert send(till="123456").status_code == 400
+        assert send(amount="5").status_code == 409
+        assert send().status_code == 200
+        assert send().status_code == 200
+    item = OfflinePaymentSubmission.objects.get(owner=user)
+    assert item.channel == "Absa"
+    assert item.reference.encode() in admin.get(finance, {"channel": "absa"}).content
+    assert item.reference.encode() not in admin.get(finance, {"channel": "till"}).content
+    assert item.reference.encode() not in admin.get(register).content
+    decision = {"action": "confirm", "reference": item.reference, "payment": item.pk,
+                "amount": "9500.00", "paid_at": now.isoformat(), "matched": "on"}
+    assert admin.post(finance, decision).status_code == 302
+    receipt = MembershipReceipt.objects.get(reference=item.reference)
+    assert receipt.recorded_method == "Absa transfer"
+    detail = reverse("admin:subscriptions_membershipreceipt_change", args=[receipt.pk])
+    assert b"Match eTIMS invoice" in admin.get(detail).content
+    from unittest.mock import patch
+
+    from apps.subscriptions.receipt_image import QRCode
+
+    with patch.object(QRCode, "addData", autospec=True, side_effect=QRCode.addData) as payload_spy:
+        image = admin.get(reverse("admin:receipt_image", args=[receipt.pk]))
+        assert image.status_code == 200 and image["Cache-Control"] == "private, no-store"
+        assert b"".join(image.streaming_content).startswith(b"\x89PNG")
+        assert payload_spy.call_count == 1
+        assert payload_spy.call_args.args[1:] == (f"RECEIPT R-{receipt.pk:08d}",)
+    assert admin.post(finance, decision).status_code == 404
+    assert b"Absa transfer" in admin.get(register).content
+    data = {"payment": receipt.pk, "number": "INV-TEST/123", "verified": "on"}
+    assert admin.post(register, data).status_code == 302
+    admin.post(register, dict(data, number="STALE"))
+    assert TaxDocumentLink.objects.get().number == data["number"]
+    assert b"ABTEST1234" not in admin.get(register+"&pending=1").content
+    assert Client().get(register).status_code == 302
+    with override_settings(ROOT_URLCONF="config.urls"):
+        history = client.get("/api/v1/billing/me/receipts/").content
+        assert b"Absa transfer" in history and b"INV-TEST" not in history and b"00123456789" not in history
+    assert owner_overview({})["net_receipts"] == "9,500"
+    if agency:
+        extra = AgencyCapacityRequest.objects.create(
+            agency=user.massageagency, term=receipt.subscription, currency="KES", quoted_amount=500,
+            requested_limit=11, status="paid", paid_at=now, payment_reference="EXTRA1111")
+        assert owner_overview({})["net_receipts"] == "10,000"
+        assert b"EXTRA1111" in admin.get(register+"&source=capacity").content
+        admin.post(register+"&source=capacity", dict(data, payment=extra.pk))
+        assert not TaxDocumentLink.objects.filter(capacity=extra).exists()
+    receipt.refunded_amount = 500
+    receipt.refunded_at = timezone.now()
+    receipt.save()
+    admin.post(register+"&source=refund", dict(data, number="CREDIT-TEST"))
+    assert TaxDocumentLink.objects.filter(receipt=receipt, kind="credit").exists()
+    assert owner_overview({})["net_receipts"] == ("9,500" if agency else "9,000")
+
+
+@pytest.mark.django_db
+def test_revenue_sources_periods_references_and_receipt_identity(owner_client, monkeypatch):
+    import csv
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from apps.subscriptions.models import TaxDocumentLink
+
+    admin, _ = owner_client
+    url = reverse("admin:finance") + "?tab=revenue"
+    monkeypatch.setattr(timezone, "now", lambda: datetime(2026, 11, 10, 9, tzinfo=UTC))
+    ke = Country.objects.create(code="KE", name="Kenya", currency="KES")
+    tz = Country.objects.create(code="TZ", name="Tanzania", currency="TZS")
+    start = datetime(2026, 10, 31, 21, tzinfo=UTC)
+    company = PlatformSettings.objects.create(pk=1, operator_name="Example Company", support_email="help@example.test")
+    plan = MembershipPlan.objects.create(name="Diamond", slug="diamond", audience="organisation")
+
+    def paid(ref, when, market=ke):
+        term = Subscription.objects.create(country=market, plan=plan, starts_at=when,
+                                           ends_at=when + timedelta(days=30), status="active")
+        return MembershipReceipt.objects.create(
+            subscription=term, paid_at=when, term_days=30, amount=Decimal("9000.65"),
+            reference=ref, recorded_method="Bank PayBill",
+        )
+
+    first = paid("OLD", start - timedelta(seconds=1))
+    receipt = paid("=SENSITIVE", start)
+    paid("OUTSIDE", start, tz)
+    paid("DARAJA-SBX-IGNORE", start)
+    company.operator_name = "New company"
+    company.support_email = "new@example.test"
+    company.save()
+    plan.name = "Updated name"
+    plan.save()
+    first.refunded_amount = Decimal("25.25")
+    first.refunded_at = start + timedelta(hours=3)
+    first.save()
+    first.refresh_from_db()
+    assert (first.issuer_name, first.issuer_email, first.issued_plan) == (
+        "Example Company", "help@example.test", "Diamond")
+    TaxDocumentLink.objects.create(receipt=receipt, number="INV-111", kind="invoice")
+    TaxDocumentLink.objects.create(receipt=first, number="CN-12", kind="credit")
+    AgencyCapacityRequest.objects.create(
+        term=receipt.subscription, status="paid", quoted_amount=500, currency="KES",
+        requested_limit=11, paid_at=start + timedelta(minutes=3), payment_reference="EXTRA111",
+    )
+    page = admin.get(url)
+    assert page.status_code == 200
+    assert b"New company" in page.content and b"9,475.40" in page.content
+    totals = page.context["totals"]
+    assert totals.count == 3 and totals.unmatched == 1
+    assert totals.net == Decimal("9475.40")
+    assert b"no-store" in page["Cache-Control"].encode()
+    response = admin.get(url + "&download=csv")
+    assert "no-store" in response["Cache-Control"]
+    raw = b"".join(response.streaming_content).decode()
+    assert "OUTSIDE" not in raw and "DARAJA" not in raw and "example.test" not in raw
+    rows = list(csv.DictReader(raw.splitlines()))
+    assert [line["Payment reference"] for line in rows] == ["'=SENSITIVE", "EXTRA111", "OLD"]
+    assert [line["eTIMS reference"] for line in rows] == ["INV-111", "", "CN-12"]
+    assert [line["Signed amount"] for line in rows] == ["9000.65", "500.00", "-25.25"]
+    assert rows[0]["Time (EAT)"] == "2026-11-01 00:00:00" and rows[0]["Plan"] == "Diamond"
+    prior = admin.get(url + "&start=2026-10-31&end=2026-10-31")
+    assert prior.context["totals"].net == Decimal("9000.65")
+    assert admin.get(url + "&start=2026-10-01&end=2026-11-10").context["totals"].net == Decimal("18476.05")
+    assert admin.get(url + "&start=2026-11-10&end=2026-11-01&download=csv").status_code == 400
+    assert admin.get(url + "&start=bad&end=bad").status_code == 400
+    assert admin.post(url, {}).status_code == 405
+    assert Client().get(url + "&download=csv").status_code == 302
+    monkeypatch.setattr("config.staff_access.console_role", lambda user: "support")
+    assert admin.get(url + "&download=csv").status_code == 403

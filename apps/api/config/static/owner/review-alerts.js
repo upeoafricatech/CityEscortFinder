@@ -38,7 +38,7 @@
       }
       if (overview) {
         overview.hidden = !count;
-        overview.querySelector("[data-review-title]").textContent = "Listing updates (" + count + ")";
+        overview.querySelector("[data-review-title]").textContent = "Reviews and safety (" + count + ")";
       }
       for (const list of document.querySelectorAll("[data-review-items]")) {
         const signature = JSON.stringify(items);

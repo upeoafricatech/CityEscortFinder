@@ -3,7 +3,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import reportlab
-from django.db.models import Case, CharField, OuterRef, Subquery, Value, When
+from django.db.models import Case, CharField, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.http import FileResponse
 from PIL import Image, ImageDraw, ImageFont
@@ -19,6 +19,7 @@ def with_method(queryset):
         confirmed=True, rejected_at__isnull=True, reference=OuterRef("reference"),
         owner_id=OuterRef("subscription__owner_id"),
     ).annotate(label=Case(
+        When(~Q(absa_account=""), then=Value("Absa transfer")),
         When(offline_instructions="", paybill_account="", then=Value("M-Pesa Till")),
         When(offline_instructions="", then=Value("Bank PayBill")),
         default=Value("Offline"),
@@ -82,6 +83,10 @@ def render_receipt(receipt):
     line(platform_name(), title, plum, True)
     y += 9
     line("MEMBERSHIP RECEIPT", regular, muted, True)
+    if receipt.issuer_name:
+        line(receipt.issuer_name, bold, ink, True)
+    if receipt.issuer_email:
+        line(receipt.issuer_email, regular, muted, True)
     rule()
     line(status, bold, accent, True)
     line(f"{receipt.currency} {receipt.amount:,.2f}", title, ink, True)
@@ -91,7 +96,7 @@ def render_receipt(receipt):
     row("Method", receipt.payment_method)
     row("Reference", receipt.reference)
     rule()
-    row("Plan", sub.plan.name if sub.plan else "Membership")
+    row("Plan", receipt.issued_plan or (sub.plan.name if sub.plan else "Membership"))
     row("Term", f"{receipt.term_days} days")
     row("Market", sub.country.name)
     if receipt.refunded_at:
@@ -100,6 +105,9 @@ def render_receipt(receipt):
         row("Refund", f"{receipt.currency} {receipt.refunded_amount:,.2f}")
         row("Net paid", f"{receipt.currency} {receipt.amount - receipt.refunded_amount:,.2f}")
     rule()
+    line("Payment acknowledgement only", regular, muted, True)
+    line("Not an eTIMS tax invoice", bold, ink, True)
+    y += 15
     qr = QRCode(2, QRErrorCorrectLevel.M)
     qr.addData("RECEIPT " + code)
     qr.make()

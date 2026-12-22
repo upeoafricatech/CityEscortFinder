@@ -55,6 +55,7 @@ def payment_health(config=None):
         "checkout": switched and configured, "problems": problems,
         "activation": open_attempts.filter(provider_confirmed_at__isnull=False).count(),
         "review": open_attempts.filter(status="review").count(),
-        "manual": any((config.mpesa_enabled and config.mpesa_till, config.paybill_enabled and config.paybill_number
+        "manual": any((config.absa_enabled and config.absa_account and config.absa_beneficiary,
+                       config.mpesa_enabled and config.mpesa_till, config.paybill_enabled and config.paybill_number
                        and config.paybill_account, config.offline_enabled and config.offline_instructions)),
     }

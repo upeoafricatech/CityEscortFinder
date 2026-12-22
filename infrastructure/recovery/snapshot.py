@@ -110,7 +110,20 @@ def cleanup(container, volumes, prefix):
     raise RuntimeError("Recovery volume cleanup incomplete")
 
 
-def restore(folder, key, *, keep=False):
+def compare_visibility(client):
+    # Neither the restored nor the current digest belongs in operator logs.
+    command = ("python", "-c", PROBE, "visibility")
+    try:
+        restored = execute(*client, *command, timeout=3600)
+        current = execute(*inside("api", *command), timeout=3600)
+    except (OSError, sp.SubprocessError):
+        return "unavailable"
+    if not all(re.fullmatch("[0-9a-f]{64}", value) for value in (restored, current)):
+        return "unavailable"
+    return "matched" if current == restored else "changed"
+
+
+def restore(folder, key, *, keep=False, compare_current=False):
     started = time.monotonic()
     info = manifest(key, folder, full=True)
     api = info["image"]
@@ -159,7 +172,10 @@ def restore(folder, key, *, keep=False):
         for args in (["migrate", "--check"], ["check_private_media"]):
             execute(*client, "python", "manage.py", *args, timeout=3600)
         # Production secrets are deliberately unavailable here. Report policy exceptions separately.
-        payment = json.loads(execute(*client, "python", "-c", PROBE, "monitor"))
+        checks = json.loads(execute(*client, "python", "-c", PROBE, "offline"))
+        visibility = compare_visibility(client) if compare_current else "not-checked"
+        if compare_current and visibility != "matched":
+            checks.append("visibility-" + visibility)
         # Never leave trust authentication on a retained volume.
         execute("docker", "exec", container, "sh", "-ec",
                 """printf 'recovery postgres directory\\n' > "$PGDATA/pg_ident.conf"
@@ -167,17 +183,18 @@ printf 'local all directory peer map=recovery\\nhost all all all reject\\n' > "$
         success = True
     finally:
         cleanup(container, [] if success and keep else created, prefix)
-    return {"tables": len(info["tables"]), "files": info["files"][0], "offline_checks": payment,
+    return {"tables": len(info["tables"]), "files": info["files"][0], "offline_checks": checks,
+            "visibility_comparison": visibility,
             "seconds": round(time.monotonic()-started), "retained": prefix if keep else None}
 
 
-def backup(root, key):
+def backup(root, key, *, compare_current=False):
     name = f"cef5-{int(time.time())}-{os.urandom(8).hex()}"
     with tempfile.TemporaryDirectory(dir=root, prefix=".staging-") as tmp:
         folder = Path(tmp)/name
         folder.mkdir(mode=0o700)
         capture(folder, key)
-        report = restore(folder, key)
+        report = restore(folder, key, compare_current=compare_current)
         folder.rename(root/name)
     return report
 

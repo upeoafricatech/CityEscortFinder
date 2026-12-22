@@ -16,10 +16,10 @@ from apps.profiles.models import Profile
 from . import reminders
 from .models import (
     DarajaSandboxPayment,
-    MembershipReceipt,
     OfflinePaymentSubmission,
     Subscription,
 )
+from .tax_records import capacity_payments, confirmed_receipts
 
 REPORTING_ZONE = ZoneInfo("Africa/Nairobi")
 GRACE = timedelta(days=7)
@@ -163,7 +163,7 @@ def active_run_rate(receipts, now):
 
 def renewal_gaps(receipts, month, cutoff):
     paid = receipts.filter(
-        paid_at__lt=cutoff,
+        subscription__owner_id__isnull=False, paid_at__lt=cutoff,
         subscription__status__in=(
             Subscription.Status.ACTIVE,
             Subscription.Status.EXPIRED,
@@ -292,11 +292,17 @@ def owner_overview(params):
     )
     market_code = market.pk if market else None
     currency = market.currency if market else ""
-    receipts = MembershipReceipt.objects.filter(
-        subscription__country_id=market_code, currency=currency
-    ).exclude(reference__startswith="DARAJA-SBX-")
+    receipts = confirmed_receipts().filter(subscription__country_id=market_code, currency=currency)
     accounts = get_user_model().objects.exclude(STAFF_IDENTITIES).filter(trashed_at__isnull=True)
     payments = by_month(receipts, "paid_at", Sum("amount"), oldest, cutoff)
+    extras = capacity_payments().filter(term__country_id=market_code, currency=currency)
+    for point, extra in by_month(extras, "paid_at", Sum("quoted_amount"), oldest, cutoff).items():
+        payments[point] = payments.get(point, ZERO) + extra
+
+    def extra_total(start, end):
+        return extras.filter(paid_at__gte=start, paid_at__lt=end).aggregate(value=Sum("quoted_amount"))["value"] or ZERO
+
+    capacity_cash = extra_total(period_start, period_end)
     refunds = by_month(receipts, "refunded_at", Sum("refunded_amount"), oldest, cutoff)
     signups = by_month(accounts, "date_joined", Count("pk"), oldest, cutoff)
     if window["custom"]:
@@ -306,6 +312,7 @@ def owner_overview(params):
         received_now = receipts.filter(
             paid_at__gte=period_start, paid_at__lt=period_end
         ).aggregate(value=Sum("amount"))["value"] or ZERO
+        received_now += capacity_cash
         refunded_now = receipts.filter(
             refunded_at__gte=period_start, refunded_at__lt=period_end
         ).aggregate(value=Sum("refunded_amount"))["value"] or ZERO
@@ -320,6 +327,7 @@ def owner_overview(params):
     prior_received = receipts.filter(
         paid_at__gte=prior_start, paid_at__lt=prior_end
     ).aggregate(value=Sum("amount"))["value"] or ZERO
+    prior_received += extra_total(prior_start, prior_end)
     prior_refunded = receipts.filter(
         refunded_at__gte=prior_start, refunded_at__lt=prior_end
     ).aggregate(value=Sum("refunded_amount"))["value"] or ZERO
@@ -436,7 +444,7 @@ def owner_overview(params):
                 "id": item.pk,
                 "subscription_id": subscription.pk,
                 "reference": item.reference,
-                "account": subscription.owner.email,
+                "account": subscription.owner.email if subscription.owner_id else "Deleted account",
                 "plan": subscription.plan.name if subscription.plan_id else "Membership",
                 "amount": money(item.amount),
                 "status": ("expired" if subscription.status == "active" and subscription.ends_at <= now
@@ -511,6 +519,7 @@ def owner_overview(params):
         "comparison_label": comparison_label,
         "net_receipts": money(received_now - refunded_now),
         "received": money(received_now),
+        "capacity_cash": money(capacity_cash) if capacity_cash else "",
         "refunded": money(refunded_now),
         "has_period_cash": bool(received_now or refunded_now),
         "revenue_change": revenue_change,

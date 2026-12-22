@@ -16,6 +16,24 @@ from cryptography.exceptions import InvalidTag
 
 
 class Recovery(unittest.TestCase):
+    def test_visibility_drift_fails_closed_without_exposing_data(self):
+        digest = "a" * 64
+        for source, expected in (
+            (digest, "matched"), ("b" * 64, "changed"), ("", "unavailable"),
+            (snapshot.sp.CalledProcessError(1, ["private"]), "unavailable"),
+        ):
+            with patch("snapshot.execute", side_effect=[digest, source]) as execute:
+                self.assertEqual(snapshot.compare_visibility(["isolated"]), expected)
+                self.assertEqual(execute.call_args_list[0].args[0], "isolated")
+                self.assertIn("api", execute.call_args_list[1].args)
+
+    def test_local_drill_requires_visibility_match(self):
+        with patch("sys.argv", ["ops.py", "drill"]), patch("ops.cycle") as cycle, \
+                patch("monitor.check", return_value=[]), patch("monitor.report"):
+            cycle.return_value = {"offline_checks": ["visibility-changed"]}
+            self.assertEqual(ops.main(), 1)
+            self.assertTrue(cycle.call_args.kwargs["compare_current"])
+
     def test_detach_retry_and_source_protection(self):
         prefix = "cef-restore-test"
         busy = snapshot.sp.CalledProcessError(1, ["docker"])

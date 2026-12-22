@@ -23,6 +23,7 @@ from apps.locations.agencies import (
 from apps.locations.agency_workspace import AgencyWorkspace
 from apps.locations.gallery import GalleryFile, GalleryUploads, public_gallery_photo
 from apps.locations.roster_media import MemberFile, MemberUploads, public_member_media
+from apps.locations.safeguarding import AgencyReport, SafetyRequest, WithdrawConsent
 from apps.locations.views import LocationAddition, LocationCatalog, LocationList
 from apps.profiles.photos import OwnerPhotoDetail, OwnerPhotoList, public_photo_file
 from apps.profiles.services import ListingServiceCatalog
@@ -78,8 +79,10 @@ def ready(request):
     return JsonResponse({"status": "ok"})
 
 
-
 urlpatterns = [
+    path("api/v1/massage-agencies/<int:pk>/report/", AgencyReport.as_view()),
+    path("api/v1/safety/report/", SafetyRequest.as_view()),
+    path("api/v1/safety/withdraw/", WithdrawConsent.as_view()),
     path("api/v1/brand/", public_brand, name="public-brand"),
     path("api/v1/measurement/<slug:page>/", measurement_frame, name="public-measurement"),
     path("api/v1/brand/<slug:kind>/", asset, name="brand-asset"),

@@ -44,6 +44,7 @@
 {% if tab == "payments" %}
 <div popover id="methods" class="column-menu">
   <a href="{% querystring channel=None page=None p=None %}" {% if not request.GET.channel %}aria-current="true"{% endif %}>All methods</a>
+  <a href="{% querystring channel='absa' page=None p=None %}" {% if request.GET.channel == 'absa' %}aria-current="true"{% endif %}>Absa transfer</a>
   <a href="{% querystring channel='paybill' page=None p=None %}" {% if request.GET.channel == 'paybill' %}aria-current="true"{% endif %}>PayBill</a>
   <a href="{% querystring channel='till' page=None p=None %}" {% if request.GET.channel == 'till' %}aria-current="true"{% endif %}>Till</a>
   <a href="{% querystring channel='offline' page=None p=None %}" {% if request.GET.channel == 'offline' %}aria-current="true"{% endif %}>Offline</a>

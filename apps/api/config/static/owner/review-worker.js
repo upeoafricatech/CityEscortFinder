@@ -15,7 +15,7 @@ self.addEventListener("fetch", event => {
 });
 self.addEventListener("push", event => {
   event.waitUntil(self.registration.showNotification("Directory Admin", {
-    body: "Listing updates need your attention.",
+    body: "The review queue needs your attention.",
     tag: "review-inbox",
     icon: "/icon-192.png",
   }));

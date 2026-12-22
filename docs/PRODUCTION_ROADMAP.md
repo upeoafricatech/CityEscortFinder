@@ -38,6 +38,26 @@ Implemented locally. See [media procedures](MEDIA_SAFETY.md) and [verification r
 
 Acceptance requires private access controls throughout restore and scanning, no public delivery of unchecked files, tested incident procedures and a clean integrity report.
 
+## 8 · Performance and hardening
+
+Local upload quota, media feed and load checks are recorded in [implementation status](IMPLEMENTATION_STATUS.md). Repeat the mixed workload at production scale with explicit concurrency and latency budgets before advertising capacity.
+
+## 9 · Safeguarding and retention
+
+Use the [safeguarding runbook](SAFEGUARDING.md) to review holds, withdrawals, assignment of escalation coverage and retention decisions. Rehearse restoration against a known current source.
+
+## 10 · Local pre-opening rehearsal
+
+Use the [release checklist](RELEASE_REHEARSAL.md) to run the automated checks and distinguish local results from production evidence. Keep production markets closed during this phase. A successful rehearsal never changes market state or authorizes deployment.
+
+## 11 · Production infrastructure and private rehearsal
+
+Use the [isolated rehearsal](PRIVATE_STAGING.md) to check migration, routing and launch gates without customer data or active payment providers. Private HTTPS and staff access still require real infrastructure and separate authorization.
+
+## 12 · Revenue reporting and receipt identity
+
+Use the [Kenya finance guide](KENYA_FINANCE.md) to configure the issuer, check a Nairobi date range and compare the CSV with Absa and the company's existing eTIMS records. The platform reports membership collections, extra agency places and membership refunds. Keep company-wide accounting and tax filing separate. Complete hosted configuration only after domain registration and private access are ready.
+
 ## Release decision
 
-Review evidence from all four phases, provider eligibility, staff access, verification procedures, recovery ownership and support coverage. Obtain explicit deployment authorization before making any external changes.
+Review evidence from every phase, provider eligibility, staff access, verification procedures, recovery ownership and support coverage. Obtain explicit deployment authorization before making any external changes.

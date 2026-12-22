@@ -44,7 +44,7 @@ from .push import delivery_key
 class CollectionSettings(forms.ModelForm):
     logo_method = forms.ChoiceField(label="Provider icon", required=False, choices=[
         ("", "Select to change an icon"), ("method", "M-Pesa Till"), ("paybill", "Bank PayBill"),
-        ("stk", "STK Push"), ("offline", "Offline"),
+        ("absa", "Absa transfer"), ("stk", "STK Push"), ("offline", "Offline"),
     ])
     logo = forms.FileField(required=False, label="Official logo (PNG, JPEG or WebP, up to 80 KB)")
     reset = forms.BooleanField(required=False, label="Restore default icon for selected method")
@@ -188,6 +188,8 @@ def decide(data):
 
 
 def listing_target(owner, plan):
+    if owner is None:
+        return ("Agency" if plan and plan.audience == "organisation" else "Individual", "Deleted account", "")
     agency = plan and plan.audience == "organisation"
     if plan:
         listing = getattr(owner, "massageagency" if agency else "profile", None)
@@ -208,6 +210,12 @@ def finance(request, site):
     from config.staff_access import console_role
     if console_role(request.user) not in {"admin", "finance"}:
         raise PermissionDenied
+    if request.GET.get("tab") == "revenue":
+        from .revenue import report
+        return report(request, site)
+    if request.GET.get("tab") == "documents":
+        from .tax_records import register
+        return register(request, site)
     config = BillingConfiguration.objects.filter(pk=1).first() or BillingConfiguration()
     if request.method == "POST":
         action = request.POST.get("action")
@@ -307,7 +315,7 @@ def finance(request, site):
         entries = entries.filter(**{plan + "__slug": tier})
     channel = request.GET.get("channel", "")
     if tab == "payments":
-        channels = {"till": Q(paybill_account="", offline_instructions=""),
+        channels = {"absa": ~Q(absa_account=""), "till": Q(paybill_account="", offline_instructions="", absa_account=""),
                     "paybill": ~Q(paybill_account=""), "offline": ~Q(offline_instructions="")}
         if channel in channels:
             entries = entries.filter(channels[channel])

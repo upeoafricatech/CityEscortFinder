@@ -157,6 +157,7 @@ class MassageAgency(models.Model):
 
     @classmethod
     def published(cls):
+        from apps.profiles.models import ContentReport
         from apps.subscriptions.models import MembershipPlan, Subscription
 
         now = timezone.now()
@@ -168,7 +169,7 @@ class MassageAgency(models.Model):
             starts_at__lte=now,
             ends_at__gt=now,
         )
-        return cls.objects.filter(
+        return cls.objects.exclude(pk__in=ContentReport.held_ids("agency_id")).filter(
             approved=True,
             publication_consent=True,
             city__listed_in_directory=True,
@@ -331,6 +332,8 @@ class AgencyCapacityRequest(models.Model):
             models.CheckConstraint(
                 condition=(
                     models.Q(agency__isnull=False, draft__isnull=True)
+                    | models.Q(agency__isnull=True, draft__isnull=True, term__isnull=False,
+                               status="paid", payment_reference__isnull=False, paid_at__isnull=False)
                     | models.Q(agency__isnull=True, draft__isnull=False, term__isnull=True,
                                status__in=["requested", "quoted", "closed"])
                 ),

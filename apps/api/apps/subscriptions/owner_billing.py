@@ -53,7 +53,24 @@ class PayBillForm(forms.ModelForm):
         return values
 
 
-@sensitive_post_parameters("consumer_key", "consumer_secret", "passkey", "phone", "paybill_account")
+class AbsaForm(forms.ModelForm):
+    class Meta:
+        model = BillingConfiguration
+        fields = ("absa_beneficiary", "absa_account", "absa_enabled")
+        labels = {"absa_beneficiary": "Company account name", "absa_account": "Full account number",
+                  "absa_enabled": "Offer direct Absa transfers at checkout"}
+        widgets = {"absa_account": forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"})}
+
+    def clean(self):
+        values = super().clean()
+        if values.get("absa_enabled"):
+            for field in ("absa_account", "absa_beneficiary"):
+                if not values.get(field) and field not in self.errors:
+                    self.add_error(field, "Required to accept direct transfers.")
+        return values
+
+
+@sensitive_post_parameters("absa_account", "consumer_key", "consumer_secret", "passkey", "phone", "paybill_account")
 @require_http_methods(["GET", "POST"])
 def owner_billing(request, site):
     if not request.user.is_superuser:
@@ -62,7 +79,7 @@ def owner_billing(request, site):
     method = request.GET.get("method", "paybill")
     if action in {"connect-daraja", "test-daraja"}:
         method = "daraja"
-    if method not in {"daraja", "till", "paybill", "offline", "icons", "support"}:
+    if method not in {"daraja", "till", "absa", "paybill", "offline", "icons", "support"}:
         method = "daraja"
     till_settings = BillingConfiguration.objects.filter(pk=1).first()
     options = None
@@ -73,6 +90,18 @@ def owner_billing(request, site):
             options.store()
             messages.success(request, "Checkout settings saved.")
             return redirect(f"{request.path}?method={method}")
+    absa_form = AbsaForm(request.POST if action == "save-absa" else None, instance=till_settings)
+    if action == "save-absa":
+        method = "absa"
+        if absa_form.is_valid():
+            with transaction.atomic():
+                config, _ = BillingConfiguration.objects.update_or_create(pk=1, defaults=absa_form.cleaned_data)
+                LogEntry.objects.log_actions(
+                    user_id=request.user.pk, queryset=[config], action_flag=CHANGE,
+                    change_message="Updated direct Absa transfer settings.",
+                )
+            messages.success(request, "Absa transfer settings saved.")
+            return redirect(f"{request.path}?method=absa")
     bank_form = PayBillForm(request.POST if action == "save-paybill" else None, instance=till_settings)
     if action == "save-paybill":
         method = "paybill"
@@ -110,6 +139,7 @@ def owner_billing(request, site):
     return render(request, "admin/owner_billing.html", {
         **site.each_context(request), "title": "Payment methods", "form": form,
         "method": method, "offline_on": bool(till_settings and till_settings.offline_enabled),
+        "absa_form": absa_form, "absa_enabled": bool(till_settings and till_settings.absa_enabled),
         "bank_form": bank_form, "paybill_enabled": bool(till_settings and till_settings.paybill_enabled),
         "mpesa_enabled": bool(till_settings and till_settings.mpesa_enabled),
         "sandbox_enabled": sandbox_enabled(),

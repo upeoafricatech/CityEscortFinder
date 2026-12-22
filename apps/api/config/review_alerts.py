@@ -13,16 +13,26 @@ from apps.subscriptions.push import DeviceSerializer, delivery_key, public_key
 
 
 def summary():
+    from apps.profiles.models import ContentReport
+
+    priority = ContentReport.objects.filter(
+        status__in=ContentReport.OPEN_STATUSES, reason__in=ContentReport.PRIORITY_REASONS,
+    ).order_by("created_at")
+    cases = [
+        {"name": f"Safety report #{pk}", "label": "Priority review",
+         "url": reverse("admin:profiles_contentreport_change", args=[pk])}
+        for pk in priority.values_list("pk", flat=True)[:6]
+    ]
     rows = outstanding().order_by("-updated_at", "pk")
     return {
-        "count": rows.count(),
-        "items": [
+        "count": priority.count() + rows.count(),
+        "items": cases + [
             {
                 "name": name or "Untitled profile",
                 "url": reverse("admin:profiles_profile_change", args=[pk]),
                 "label": "Returned to draft" if status == "draft" else "Edits awaiting review",
             }
-            for pk, name, status in rows.values_list("pk", "display_name", "moderation_status")[:6]
+            for pk, name, status in rows.values_list("pk", "display_name", "moderation_status")[:6 - len(cases)]
         ],
     }
 

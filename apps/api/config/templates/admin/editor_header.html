@@ -12,7 +12,7 @@
   {% elif billing_editor %}
     <small>Finance · Kenya · KES</small>
     <h1>Payment methods</h1>
-    <span>{{ paybill_enabled|add:stk_on|add:mpesa_enabled|add:offline_on }} of 4 enabled at checkout</span>
+    <span>{{ paybill_enabled|add:stk_on|add:mpesa_enabled|add:offline_on|add:absa_enabled }} of 5 enabled at checkout</span>
   {% else %}
     <small>{{ opts.verbose_name_plural|capfirst }}</small>
     <h1>{{ title }}</h1>

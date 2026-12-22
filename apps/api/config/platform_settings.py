@@ -24,7 +24,9 @@ class Appearance(forms.Form):
     short_name = forms.CharField(max_length=16, required=False, label="App short name")
     tagline = forms.CharField(max_length=100, required=False, label="Homepage headline")
     description = forms.CharField(max_length=200, required=False, label="Site description", widget=forms.Textarea(attrs={"rows": 2}))
-    operator_name = forms.CharField(max_length=100, required=False, label="Legal operator", widget=forms.TextInput(attrs={"placeholder": "Registered company name"}))
+    operator_name = forms.CharField(max_length=100, required=False, label="Legal operator",
+                                    help_text="Registered company name shown publicly and saved on new receipts.",
+                                    widget=forms.TextInput(attrs={"placeholder": "Registered company name"}))
     privacy_email = forms.EmailField(required=False, label="Privacy contact", widget=forms.EmailInput(attrs={"placeholder": "privacy@company.com"}))
     app_icon = forms.FileField(required=False, label="App icon")
     remove_app_icon = forms.BooleanField(required=False, label="Remove app icon")
@@ -68,7 +70,7 @@ class Appearance(forms.Form):
 
 
 class Messaging(forms.Form):
-    support_email = forms.EmailField(required=False, label="Public support email", help_text="Displayed on the Contact Us page.")
+    support_email = forms.EmailField(required=False, label="Public support email", help_text="Shown on Contact Us and saved on new receipts.")
     sender_name = forms.RegexField(r"^[^\r\n]+$", max_length=60, required=False, label="Email sender name")
     whatsapp_phone_id = forms.RegexField(r"^[0-9]{5,32}$", required=False, label="WhatsApp Business phone number ID", help_text="Used to check the business profile connection.")
 

@@ -19,7 +19,10 @@
       </header>
       <dl class="report-facts">
         <div><dt>Listing</dt>
-          <dd>{% if report.profile_id %}{{ report.profile }}{% else %}Removed listing{% endif %}</dd>
+          <dd>{{ report.target_name }} · {{ report.get_scope_display }}{% if report.held %} · On hold{% endif %}
+            {% if report.agency_id %}<br>Agency #{{ report.agency_id }}{% endif %}
+            {% if report.person_id %}<br>Member #{{ report.person_id }}{% endif %}
+            {% if report.media_id %}<br>Media {{ report.media_id }}{% endif %}</dd>
         </div>
         <div><dt>Received</dt><dd><time datetime="{{ report.created_at|date:'c' }}">{{ report.created_at|date:"d M Y, H:i" }}</time></dd></div>
         {% if report.needs_priority %}<div><dt>Priority</dt><dd class="report-priority">Safety review</dd></div>{% endif %}
@@ -27,6 +30,9 @@
       <h3>Submitted details</h3>
       <p class="report-note">{{ report.details|default:"No additional details were submitted." }}</p>
       {% if report.profile_id %}{% include "admin/report_escort_action.html" %}{% endif %}
+      {% if report.agency_id and request.user.is_superuser %}
+        <a class="report-escort-action" href="{% url 'admin:locations_massageagency_change' report.agency_id %}">Manage agency</a>
+      {% endif %}
     </article>
     {% if form %}
       <section class="report-panel" aria-labelledby="report-review-heading">
@@ -37,6 +43,11 @@
           {{ form.non_field_errors }}
           <div>
             {{ form.decision.label_tag }}{{ form.decision }}{{ form.decision.errors }}
+          </div>
+          <div>
+            {{ form.action.label_tag }}{{ form.action }}{{ form.action.errors }}
+            {% if form.target %}{{ form.target.label_tag }}{{ form.target }}{{ form.target.errors }}<p class="report-help">{{ form.target.help_text }}</p>{% endif %}
+            <p class="report-help">Holds stay in place after resolution. Releasing a hold leaves all other checks in effect.</p>
           </div>
           <div>
             {{ form.note.label_tag }}{{ form.note }}{{ form.note.errors }}
@@ -51,7 +62,7 @@
       <ol>
         {% for event in events %}
           <li>
-            <div class="report-event"><strong>{{ event.get_to_status_display }}</strong><time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"d M Y, H:i" }}</time></div>
+            <div class="report-event"><strong>{{ event.get_to_status_display }}{% if event.action %} · {{ event.action|capfirst }}{% endif %}</strong><time datetime="{{ event.created_at|date:'c' }}">{{ event.created_at|date:"d M Y, H:i" }}</time></div>
             <span class="report-help">{{ event.actor_label }} · From {{ event.get_from_status_display }}</span>
             {% if event.note %}<p class="report-note">{{ event.note }}</p>{% endif %}
           </li>

@@ -282,11 +282,18 @@ test("agency checkout supports enabled payment methods and pending verification"
     return route.fulfill({ json: {
       pending_reference: pending ? "TESTPAYMENT" : undefined,
       method: tillEnabled ? { amount: "9500.00", currency: "KES", till: "123456" } : null,
+      absa: { amount: "9500.00", currency: "KES", absa_account: "00123456789", absa_beneficiary: "Test Only Ltd" },
       paybill: { amount: "9500.00", currency: "KES", paybill: "303030", account: "CXMN#" },
     } });
   });
   await page.goto("/checkout?plan=agency-diamond&country=KE&days=30");
   await page.getByRole("button", { name: "Pay now" }).tap();
+  await page.getByRole("button", { name: "Absa transfer" }).tap();
+  await expect(page.getByText("00123456789", { exact: true })).toBeVisible();
+  await expect(page.getByText("Test Only Ltd", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Payment reference")).toBeVisible();
+  await fits(page);
+  await page.getByRole("button", { name: "Change", exact: true }).tap();
   await page.getByRole("button", { name: "Bank PayBill" }).tap();
   await expect(page.getByText("PayBill business number")).toBeVisible();
   await expect(page.getByText("Account shortcode", { exact: true })).toBeVisible();

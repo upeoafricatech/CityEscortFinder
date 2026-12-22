@@ -126,7 +126,7 @@ class ProfileQuerySet(models.QuerySet):
     def ready_for_publication(self, *, allow_inactive=False, at=None):
         at = at or timezone.now()
         earliest = at - timedelta(days=settings.VERIFICATION_VALID_DAYS)
-        profiles = self.available().filter(
+        profiles = self.available().exclude(pk__in=ContentReport.held_ids("profile_id")).filter(
             models.Q(area__isnull=True) | models.Q(area__city_id=models.F("city_id")),
             age_verified_at__gt=earliest, age_verified_at__lte=at,
             identity_verified_at__gt=earliest, identity_verified_at__lte=at,
@@ -471,6 +471,8 @@ class ProfileReview(models.Model):
 class ContentReport(models.Model):
     class Reason(models.TextChoices):
         IMPERSONATION = "impersonation"
+        WITHDRAW = "withdraw", "Consent withdrawal"
+        REMOVAL = "removal", "Urgent removal"
         CONSENT = "consent"
         UNDERAGE = "underage"
         EXPLOITATION = "exploitation"
@@ -482,14 +484,36 @@ class ContentReport(models.Model):
         RESOLVED = "resolved", "Resolved"
         DISMISSED = "dismissed", "Dismissed"
 
-    PRIORITY_REASONS = (Reason.UNDERAGE, Reason.EXPLOITATION, Reason.CONSENT)
+    PRIORITY_REASONS = (Reason.UNDERAGE, Reason.EXPLOITATION, Reason.CONSENT, Reason.WITHDRAW, Reason.REMOVAL)
     OPEN_STATUSES = (Status.NEW, Status.REVIEWING)
 
     profile = models.ForeignKey(Profile, on_delete=models.SET_NULL, null=True)
+    agency = models.ForeignKey("locations.MassageAgency", null=True, on_delete=models.SET_NULL)
+    person = models.ForeignKey("locations.AgencyRosterEntry", null=True, on_delete=models.SET_NULL)
+    media_id = models.UUIDField(null=True, db_index=True)
+    scope = models.CharField(max_length=12, default="profile", choices=[
+        ("profile", "Profile"), ("agency", "Agency"), ("person", "Agency member"),
+        ("media", "Media"), ("request", "Safety request"),
+    ])
+    held = models.BooleanField(default=False, db_index=True)
     reason = models.CharField(max_length=16, choices=Reason)
     details = models.CharField(max_length=1000, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=12, choices=Status, default=Status.NEW)
+
+    @classmethod
+    def held_ids(cls, field):
+        # A deleted target must never turn a NOT IN subquery into NOT IN (NULL).
+        scope = field.removesuffix("_id")
+        return cls.objects.filter(held=True, scope=scope).exclude(**{field: None}).values(field)
+
+    @property
+    def target_name(self):
+        if self.person_id:
+            return f"{self.person.display_name} · {self.agency}"
+        if self.scope == "request":
+            return "Safety request"
+        return str(self.agency or self.profile or "Removed listing")
 
     @property
     def needs_priority(self):
@@ -506,6 +530,7 @@ class ContentReportDecision(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True
     )
     actor_label = models.CharField(max_length=254)
+    action = models.CharField(max_length=12, blank=True)
     from_status = models.CharField(max_length=12, choices=ContentReport.Status)
     to_status = models.CharField(max_length=12, choices=ContentReport.Status)
     note = models.CharField(max_length=1000, blank=True)

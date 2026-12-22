@@ -1,0 +1,74 @@
+{% extends "admin/finance_base.html" %}
+{% load static %}
+{% block responsive %}{{ block.super }}<link rel="stylesheet" href="{% static 'owner/revenue.css' %}">{% endblock %}
+{% block workspace %}
+<section class="revenue" aria-labelledby="revenue-title">
+  <header class="rev-top">
+    <div>
+      <h2 id="revenue-title">Kenya collections</h2>
+      <p>{{ issuer.operator_name|default:"Directory memberships" }} · KES · Nairobi time</p>
+    </div>
+    {% if totals.count %}
+    <a class="rev-export" href="?tab=revenue&amp;start={{ first|date:'Y-m-d' }}&amp;end={{ last|date:'Y-m-d' }}&amp;download=csv">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download CSV
+    </a>
+    {% endif %}
+  </header>
+  <div class="rev-filters">
+    <nav aria-label="Revenue periods">
+      {% for label, start, end in presets %}
+        <a href="?tab=revenue&amp;start={{ start|date:'Y-m-d' }}&amp;end={{ end|date:'Y-m-d' }}"{% if start == first and end == last %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <form method="get">
+      <input type="hidden" name="tab" value="revenue">
+      <label>From<input name="start" type="date" required value="{{ first|date:'Y-m-d'|default:form.start.value }}" max="{{ today|date:'Y-m-d' }}"></label>
+      <label>Through<input name="end" type="date" required value="{{ last|date:'Y-m-d'|default:form.end.value }}" max="{{ today|date:'Y-m-d' }}"></label>
+      <button>Apply dates</button>
+    </form>
+  </div>
+  {% if form.errors %}
+    <p role="alert">Check both dates. The end date must be on or after the start date and no later than today.</p>
+  {% else %}
+    <section class="rev-balance" aria-label="Cash summary">
+      <div class="rev-net">
+        <span>Net collected · KES</span>
+        <strong>{{ totals.net|floatformat:"2g" }}</strong>
+        <span>{{ first|date:"j M Y" }} – {{ last|date:"j M Y" }}</span>
+      </div>
+      <dl>
+        <div><dt>Memberships</dt><dd>{{ totals.memberships|floatformat:"2g" }}</dd></div>
+        <div><dt>Extra agency places</dt><dd>{{ totals.extras|floatformat:"2g" }}</dd></div>
+        <div><dt>Gross collected</dt><dd>{{ totals.collected|floatformat:"2g" }}</dd></div>
+        <div><dt>Refunds</dt><dd>{% if totals.refunds %}−{% endif %}{{ totals.refunds|floatformat:"2g" }}</dd></div>
+      </dl>
+    </section>
+    {% if totals.count %}
+    <div class="rev-top">
+      <h3>Monthly breakdown</h3>
+      <span>{{ totals.count }} transaction{{ totals.count|pluralize }} · {{ totals.unmatched }} without an eTIMS reference</span>
+    </div>
+    <table aria-label="Monthly collections in Kenya shillings">
+      <thead><tr><th scope="col">Month</th><th scope="col">Gross</th><th scope="col">Refunds</th><th scope="col">Net</th></tr></thead>
+      <tbody>{% for month, row in months %}
+        <tr><th scope="row">{{ month|date:"M Y" }}</th>
+          <td data-label="Gross">{{ row.collected|floatformat:"2g" }}</td>
+          <td data-label="Refunds">{{ row.refunds|floatformat:"2g" }}</td>
+          <td data-label="Net"><strong>{{ row.net|floatformat:"2g" }}</strong></td>
+        </tr>
+      {% endfor %}</tbody>
+    </table>
+    {% else %}
+      <p>No confirmed payments or refunds in this period. Choose another date range to see earlier activity.</p>
+    {% endif %}
+    <p>Only confirmed platform collections and recorded refunds appear here. Reconcile the CSV with Absa and eTIMS before calculating taxable income. Other company sales and expenses are outside this report.</p>
+    <footer>
+      <a href="?tab=documents">View all eTIMS records</a>
+      {% if user.is_superuser %}
+      <a href="{% url 'admin:platform-settings' %}">{% if issuer.operator_name %}Receipt issuer{% else %}Set company name{% endif %}</a>
+      <a href="{% url 'admin:settings-section' 'messaging' %}">{% if issuer.support_email %}Receipt contact{% else %}Set support email{% endif %}</a>
+      {% endif %}
+    </footer>
+  {% endif %}
+</section>
+{% endblock %}

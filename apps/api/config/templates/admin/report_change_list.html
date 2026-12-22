@@ -17,11 +17,11 @@
         {% for report in cl.result_list %}
           {% url cl.opts|admin_urlname:'change' report.pk as report_url %}
           <tr>
-            <th scope="row"><a href="{% add_preserved_filters report_url %}">{{ report.profile|default:"Removed listing" }} <span class="report-reference">#{{ report.pk }}</span></a></th>
+            <th scope="row"><a href="{% add_preserved_filters report_url %}">{{ report.target_name }} · {{ report.get_scope_display }}{% if report.held %} · On hold{% endif %} <span class="report-reference">#{{ report.pk }}</span></a></th>
             <td>{{ report.get_reason_display }}{% if report.needs_priority %}<span class="report-priority">Priority</span>{% endif %}</td>
             <td>{% include "admin/report_status.html" %}</td>
             <td><time datetime="{{ report.created_at|date:'c' }}">{{ report.created_at|date:"d M Y, H:i" }}</time></td>
-            <td>{% if report.profile_id %}{% include "admin/report_escort_action.html" %}{% else %}<span class="report-reference">—</span>{% endif %}</td>
+            <td>{% if report.profile_id %}{% include "admin/report_escort_action.html" %}{% else %}<a class="report-escort-action" href="{% add_preserved_filters report_url %}">Review case</a>{% endif %}</td>
           </tr>
         {% empty %}
           <tr><td colspan="5" class="report-empty">{% if cl.query or selected_status or selected_reason or selected_profile %}No reports match these filters.{% else %}No reports have been submitted.{% endif %}</td></tr>

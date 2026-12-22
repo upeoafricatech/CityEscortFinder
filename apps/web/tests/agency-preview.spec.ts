@@ -35,8 +35,10 @@ test("slides through individual profiles and links to matching portraits", async
   await expect(page.getByText("Meet the team")).toHaveCount(0);
   const tel = await page.locator(".diamond-hero a[href^='tel:']").getAttribute("href");
   expect(tel).toMatch(/^tel:\+254\d+$/);
-  const whatsapp = "https://wa.me/" + tel!.slice(5);
-  await expect(page.locator(".diamond-hero a[href^='https:']")).toHaveAttribute("href", whatsapp);
+  const whatsapp = (name: string) => "https://wa.me/" + tel!.slice(5) + "?text=" +
+    encodeURIComponent(`Hi ${name}, I saw your profile on City Escort Finder - cityescortfinder.com`);
+  const agency = await page.locator(".diamond-hero h1").innerText();
+  await expect(page.locator(".diamond-hero a[href^='https:']")).toHaveAttribute("href", whatsapp(agency));
   await expect(page.locator(".agency-enquiry a")).toHaveCount(2);
   const tiles = page.locator(".choice-grid button");
   await expect(tiles).toHaveCount(11);
@@ -52,7 +54,7 @@ test("slides through individual profiles and links to matching portraits", async
     styles.add(style);
     expect(await tile.locator("img").evaluate(img => (img as HTMLImageElement).style.cssText)).toBe(style);
     await expect(modal.locator("a[href^='tel:']")).toHaveAttribute("href", tel!);
-    await expect(modal.locator("a[href^='https:']")).toHaveAttribute("href", whatsapp);
+    await expect(modal.locator("a[href^='https:']")).toHaveAttribute("href", whatsapp(name));
     await modal.getByLabel("Close viewer").click();
   }
   expect(styles.size).toBe(11);
@@ -89,9 +91,10 @@ test("Diamond agency card stays split on home and directory and opens the agency
       await page.setViewportSize({width, height:850});
       await expect(card).toBeVisible();
       await expect(card).toHaveCSS("border-radius", "5px");
-      await expect(card.locator(".reel-prev, .reel-next")).toHaveCount(0);
+      await expect(card.locator(".reel-prev, .reel-next, .card-gender")).toHaveCount(0);
       if (path === "/" && process.env.PLAYWRIGHT_LOCAL_CARDS === "1") {
         await expect(page.locator(".public-directory-card").first()).toHaveCSS("border-radius", "5px");
+        await expect(page.locator(".public-directory-card .card-gender").first()).toBeVisible();
       }
       await expect(card.locator(".diamond-call")).toHaveAttribute("href", /^tel:\+\d+$/);
       const photo = (await card.locator(".agency-slider").boundingBox())!;

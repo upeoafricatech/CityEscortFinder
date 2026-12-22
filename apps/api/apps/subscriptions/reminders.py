@@ -86,7 +86,7 @@ def send_reminders(tokens):
     owners = get_user_model().objects.filter(pk__in=[item[1] for item in chosen])
     list(owners.order_by("pk").select_for_update().values_list("pk", flat=True))
     config = BillingConfiguration.objects.filter(pk=1).first()
-    if not config or not (config.mpesa_enabled or config.paybill_enabled or config.offline_enabled
+    if not config or not (config.absa_enabled or config.mpesa_enabled or config.paybill_enabled or config.offline_enabled
                           or live_checkout(config)):
         raise ValidationError("Enable a collection method before sending reminders.")
     now = timezone.now()
@@ -96,7 +96,7 @@ def send_reminders(tokens):
         if (row.pk, str(row.owner_id), row.rate_id) not in chosen or (
                 row.last_sent and row.last_sent > now - timedelta(hours=72)):
             continue
-        if not (config.mpesa_enabled or config.paybill_enabled or config.offline_enabled):
+        if not (config.absa_enabled or config.mpesa_enabled or config.paybill_enabled or config.offline_enabled):
             if row.owner.email.endswith("@example.test") or row.rate.price_at(now) % 1:
                 continue
         push = ready and row.has_device

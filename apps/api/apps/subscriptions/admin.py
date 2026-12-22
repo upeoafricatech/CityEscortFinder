@@ -420,7 +420,8 @@ class SubscriptionAdmin(FinanceRecordsAdmin):
     list_display = ("owner", "country", "plan", "effective_status", "subscribed_on", "term_starts", "term_ends", "payment", "receipt_amount")
     column_labels = {"owner": "Account"}
     list_select_related = ("owner__profile", "owner__massageagency", "country", "plan", "receipt")
-    search_fields = ("listing_name", "owner__email", "country__name", "plan__name", "receipt__reference")
+    search_fields = ("listing_name", "owner__email", "country__name", "plan__name", "receipt__reference",
+                     "agencycapacityrequest__payment_reference")
     list_filter = (SubscriptionStatusFilter, RecordColumns)
     ordering = ("-created_at", "-pk")
     fieldsets = (
@@ -529,6 +530,8 @@ class SubscriptionAdmin(FinanceRecordsAdmin):
 
     def has_change_permission(self, request, obj=None):
         user = request.user
+        if obj and obj.owner_id is None:
+            return False
         return user.is_active and user.is_staff and user.is_superuser
 
     def get_readonly_fields(self, request, obj=None):
@@ -551,7 +554,10 @@ class SubscriptionAdmin(FinanceRecordsAdmin):
         term = self.get_object(request, object_id)
         if term:
             kind, name, url = listing_target(term.owner, term.plan)
-            extra_context = {**(extra_context or {}), "listing_label": f"{kind} · {name}", "listing_url": url}
+            extra_context = {
+                **(extra_context or {}), "listing_label": f"{kind} · {name}", "listing_url": url,
+                "capacity_payments": term.agencycapacityrequest_set.filter(status="paid").order_by("-paid_at"),
+            }
         return super().change_view(request, object_id, form_url, extra_context)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
@@ -610,6 +616,8 @@ class MembershipReceiptAdmin(FinanceRecordsAdmin):
 
     @admin.display(description="Subscription", ordering="subscription__owner__email")
     def subscription_label(self, obj):
+        if not obj.subscription.owner_id:
+            return "Deleted account"
         kind, name, target = listing_target(obj.subscription.owner, obj.subscription.plan)
         return format_html('<a href="{}">{} · {}</a><br>{} · {}', target, name, kind,
                            obj.subscription.owner.email, obj.subscription.country.code)

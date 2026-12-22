@@ -3,7 +3,7 @@ from uuid import uuid4
 
 from django.db import models, transaction
 from django.db.models.functions import MD5, Cast, Concat
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -616,9 +616,19 @@ class PublicProfileDetailSerializer(PublicProfileSerializer):
 
 
 class ReportSerializer(serializers.ModelSerializer):
+    media_id = serializers.UUIDField(required=False)
+
+    def create(self, validated_data):
+        from apps.announcements.tasks import queue_report_alert
+
+        report = super().create(validated_data)
+        if report.needs_priority:
+            queue_report_alert(report.pk)
+        return report
+
     class Meta:
         model = ContentReport
-        fields = ["reason", "details"]
+        fields = ["reason", "details", "media_id"]
 
 
 class DirectoryPagination(PageNumberPagination):
@@ -1153,7 +1163,11 @@ class ProfileReport(generics.GenericAPIView):
         profile = get_object_or_404(Profile.objects.published(), pk=pk)
         report = self.get_serializer(data=request.data)
         report.is_valid(raise_exception=True)
-        report.save(profile=profile)
+        media = report.validated_data.get("media_id")
+        if media and not any(model.published().filter(pk=media, profile=profile).exists()
+                             for model in (ProfilePhoto, ProfileVideo)):
+            raise Http404
+        report.save(profile=profile, scope="media" if media else "profile")
         return Response(status=status.HTTP_201_CREATED)
 
 

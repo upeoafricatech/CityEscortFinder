@@ -9,7 +9,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.accounts.models import ListingOnboarding
-from apps.profiles.models import Profile, ProfileVideo
+from apps.profiles.models import ContentReport, Profile, ProfileVideo
 from apps.profiles.scanning import cleared
 from apps.profiles.views import PublicProfileSerializer
 from apps.subscriptions.models import MembershipPlan, Subscription
@@ -80,7 +80,9 @@ class PublicAgencyRosterSerializer(MassageAgencySerializer):
         if getattr(self, "_places_agency", None) != agency.pk:
             self._places_agency = agency.pk
             self._places = list(
-                agency.roster.filter(status="active").select_related("verification").order_by("pk")[:roster_limit(agency)]
+                agency.roster.filter(status="active").exclude(
+                    pk__in=ContentReport.held_ids("person_id"),
+                ).select_related("verification").order_by("pk")[:roster_limit(agency)]
             )
             self._phone = self.phone(agency) if any(
                 entry.contact_source == "agency" for entry in self._places
@@ -253,7 +255,9 @@ class FeaturedAgencies(generics.GenericAPIView):
         portraits = cleared(AgencyRosterMedia.objects.all()).filter(
             kind="main", status="approved",
         ).only("id", "kind", "entry_id")
-        entries = AgencyRosterEntry.objects.filter(status="active").select_related(
+        entries = AgencyRosterEntry.objects.filter(status="active").exclude(
+            pk__in=ContentReport.held_ids("person_id"),
+        ).select_related(
             "verification",
         ).order_by("pk").prefetch_related(
             Prefetch("profile", queryset=members, to_attr="public_member"),

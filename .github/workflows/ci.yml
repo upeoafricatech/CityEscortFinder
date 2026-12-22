@@ -94,6 +94,8 @@ jobs:
       - run: docker compose run --rm api python manage.py seed_locations
       - run: docker compose run --rm api python manage.py seed_membership_plans
       - run: docker compose up -d --wait api web worker scheduler nginx
+      - name: Rehearse private routing and verify launch stays blocked
+        run: python3 infrastructure/staging/rehearse.py
       - run: curl --fail --retry 6 --retry-connrefused http://localhost:8080/health/ready
       - working-directory: apps/web
         run: npm ci

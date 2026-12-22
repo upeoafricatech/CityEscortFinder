@@ -9,6 +9,11 @@
         <span><strong>Bank PayBill</strong><small>Kenya · Bank deposit</small></span>
         <span class="pill {{ paybill_enabled|yesno:'confirmed,off' }}">{{ paybill_enabled|yesno:"On,Off" }}</span>
       </a>
+      <a class="billing-method" href="?method=absa"{% if method == "absa" %} aria-current="page"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-6 9 6H3zm2 11h14M7 11v6m5-6v6m5-6v6"/></svg>
+        <span><strong>Absa transfer</strong><small>Kenya · Direct deposit</small></span>
+        <span class="pill {{ absa_enabled|yesno:'confirmed,off' }}">{{ absa_enabled|yesno:"On,Off" }}</span>
+      </a>
       <a class="billing-method" href="?method=daraja"{% if method == "daraja" %} aria-current="page"{% endif %}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg>
         <span><strong>M-Pesa Express</strong><small>Automatic verification</small></span>
@@ -40,6 +45,22 @@
               <div class="billing-field">{{ bank_form.paybill_account.label_tag }}{{ bank_form.paybill_account }}{{ bank_form.paybill_account.errors }}</div>
             </div>
             <label class="billing-toggle">{{ bank_form.paybill_enabled }} {{ bank_form.paybill_enabled.label }}</label>
+            <button type="submit">Save settings</button>
+          </form>
+        </div>
+      </section>
+    {% elif method == "absa" %}
+      <section class="billing-sheet">
+        <header class="billing-heading"><h2>Absa transfer</h2><span class="billing-status" data-active="{{ absa_enabled|yesno:'true,false' }}">{{ absa_enabled|yesno:"Enabled,Disabled" }}</span></header>
+        <div class="billing-body">
+          <p>Use the company name and full KES account number from Absa. Customers will see both at checkout. Confirm cleared funds on the bank statement before activating membership.</p>
+          <form method="post" class="billing-form">{% csrf_token %}<input type="hidden" name="action" value="save-absa">
+            {{ absa_form.non_field_errors }}
+            <div class="billing-fields">
+              <div class="billing-field">{{ absa_form.absa_beneficiary.label_tag }}{{ absa_form.absa_beneficiary }}{{ absa_form.absa_beneficiary.errors }}</div>
+              <div class="billing-field">{{ absa_form.absa_account.label_tag }}{{ absa_form.absa_account }}{{ absa_form.absa_account.errors }}</div>
+            </div>
+            <label class="billing-toggle">{{ absa_form.absa_enabled }} {{ absa_form.absa_enabled.label }}</label>
             <button type="submit">Save settings</button>
           </form>
         </div>

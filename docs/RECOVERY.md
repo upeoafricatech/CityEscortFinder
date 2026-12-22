@@ -8,6 +8,8 @@ Run from the root of this Compose project with the same project name, file selec
 
 This captures the running local stack with a one-use key in memory. It runs a full restore without outbound networking and checks live service health locally. It ignores remote alert configuration and discards all drill backups. A drill is not a lasting recovery point. Use a private, encrypted disk with room for an additional database and media copy. Never copy development generations or test records into production.
 
+The drill also compares publication state against the running source. Results show only `matched`, `changed` or `unavailable`. A change or an unavailable comparison fails the drill. Normal scheduled backups do not compare against a moving source and report `not-checked`. The existing table and file checks still run for every backup.
+
 ## What gets recovered
 
 - PostgreSQL 17 in the directory database is authoritative. The API exports a read-only repeatable-read snapshot. The Compose database service dumps that snapshot while the transaction remains open. Sorted row hashes and counts cover every public table, including historical inline media, approval states, Django permissions, receipts and subscription links. This targets the single-role Compose schema. PostgreSQL roles, ACLs and cluster settings must be provisioned separately.
@@ -42,6 +44,12 @@ One-shot commands use the same environment. A nonzero exit requires investigatio
 - For finance or checkout issues use the [payment runbook](MPESA.md). For push delivery, check failed or expired payment notices from the last day and queued or sending notices older than 15 minutes. Do not resend blindly. Monitor SMTP and provider-side failures separately. A restored instance runs with test settings and without deployment secrets. Its offline payment checks do not prove live provider connectivity.
 
 ## Disaster procedure
+
+Before reopening traffic, compare the candidate to the last trustworthy state. When the original Compose project is available with writes paused, add `--compare-current` to the restore command below. This reads the current API and the isolated candidate. Only use matching software versions. A mismatch or an unavailable comparison returns a nonzero exit. Isolated volumes explicitly requested for retention stay isolated for investigation.
+
+The comparison checks account eligibility and deletion, consent, public contact settings, agency and roster state, media approval and quarantine, case status and holds, subscriptions and market flags. It cannot establish that the source is trustworthy or identify a request received outside the platform. It does not replay changes. If the source is missing, stale or compromised, keep traffic closed. Reconcile all later withdrawals, deletions, reports, holds, role changes and financial events against independent records with the responsible staff. Keep uncertain listings unpublished. Never use an older copy as its own reference.
+
+The operations probe also reports fixed issue codes for open priority cases and stale profile or roster checks. Route these to the designated safeguarding lead. Use the restricted Reports queue for details.
 
 1. Stop incoming writes and outbound processing before a real cutover. Preserve the original storage, logs and deployment configuration. Record the incident time and last verified generation. Select an earlier generation if corruption predates detection.
 2. On an isolated recovery host with the matching images and operator tools, use the chosen generation. This creates a fresh pair of named volumes and stops the temporary database. It cannot replace existing application volumes.

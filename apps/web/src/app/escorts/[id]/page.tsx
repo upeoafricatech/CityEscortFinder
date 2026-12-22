@@ -14,6 +14,7 @@ import { PublicProfileGallery } from "@/components/public-profile-gallery";
 import { PublicProfilePhone } from "@/components/public-profile-phone";
 import { PublicProfileShare } from "@/components/public-profile-share";
 import { TierBadge } from "@/components/tier-icons";
+import { profileWhatsApp } from "@/lib/profile-whatsapp";
 import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import { availabilityOptions, genders, languageLevels, meetingOptions, type ProfilePage, type PublicProfileDetail } from "@/lib/api";
 import { publicRead } from "@/lib/public-api";
@@ -90,7 +91,7 @@ export default async function Profile({ params }: { params: Promise<{ id: string
         </div>
         <PublicProfileShare name={name} />
         {(phone || age != null) && <div className="public-profile-tools">
-          {phone && <ContactLinks phone={phone} />}
+          {phone && <ContactLinks phone={phone} name={name} />}
           {age != null && <p className="public-profile-age"><strong>{age}</strong><span>years</span></p>}
         </div>}
       </header>
@@ -101,7 +102,7 @@ export default async function Profile({ params }: { params: Promise<{ id: string
       <div className="profile-quick-actions">
         {phone && <>
           <a className="button button-primary" href={`tel:${phone}`}><Phone size={17} aria-hidden />Call</a>
-          <a className="button button-secondary" href={`https://wa.me/${phone.slice(1)}`} rel="noreferrer"><WhatsAppIcon size={19} />WhatsApp</a>
+          <a className="button button-secondary" href={profileWhatsApp(phone, name)} rel="noreferrer"><WhatsAppIcon size={19} />WhatsApp</a>
         </>}
         {profile.contact_email && !phone && <a className="button button-primary" href={`mailto:${encodeURIComponent(profile.contact_email).replace("%40", "@")}`}><Mail size={17} aria-hidden />Email</a>}
         {!!videos.length && <a className="button button-secondary" href="#profile-videos"><Video size={18} aria-hidden />Videos</a>}
@@ -149,7 +150,7 @@ export default async function Profile({ params }: { params: Promise<{ id: string
               {phone && <>
                 <div><dt>Phone:</dt><dd><PublicProfilePhone phone={phone} /></dd></div>
                 <div><dt>Text me:</dt><dd className="public-profile-messengers">
-                  <ProfileWhatsApp phone={phone} />
+                  <ProfileWhatsApp phone={phone} name={name} />
                   {profile.viber_phone && <ProfileViber phone={profile.viber_phone} />}
                 </dd></div>
               </>}
@@ -182,7 +183,10 @@ export default async function Profile({ params }: { params: Promise<{ id: string
       </div>
       <section className="public-profile-reviews" aria-labelledby="profile-reviews-heading">
         <h2 id="profile-reviews-heading">Reviews</h2>
-        <ProfileFeedback id={profile.id} name={name} />
+        <ProfileFeedback id={profile.id} name={name} files={[
+          ...photos.map(({ id }, i) => ({ id, label: "Photo " + (i + 1) })),
+          ...videos.map(({ id, title }, i) => ({ id, label: "Video " + (i + 1) + " · " + title })),
+        ]} />
         {!reviewCount && <p className="public-profile-review-empty">No reviews yet. If you’ve met {name} in person, you can add a review.</p>}
         {!!reviews?.recent.length && <ol className="public-profile-review-list">
           {reviews.recent.map((review) => <li key={review.id}>
@@ -227,11 +231,13 @@ async function MoreProfiles({ profileId, countryCode, country, countryHref }: {
   </section>;
 }
 
-function ContactLinks({ phone }: { phone: string }) {
+type ProfileContact = { phone: string; name: string };
+
+function ContactLinks({ phone, name }: ProfileContact) {
   return <div className="public-profile-contact" role="group" aria-label="Contact options">
     <div className="public-profile-contact-channel">
       <span className="public-profile-channel-label">text me</span>
-      <ProfileWhatsApp phone={phone} />
+      <ProfileWhatsApp phone={phone} name={name} />
     </div>
     <div className="public-profile-contact-channel">
       <span className="public-profile-channel-label">call me</span>
@@ -240,8 +246,8 @@ function ContactLinks({ phone }: { phone: string }) {
   </div>;
 }
 
-function ProfileWhatsApp({ phone }: { phone: string }) {
-  return <a className="public-profile-whatsapp" href={`https://wa.me/${phone.slice(1)}`} aria-label="WhatsApp" title="WhatsApp">
+function ProfileWhatsApp({ phone, name }: ProfileContact) {
+  return <a className="public-profile-whatsapp" href={profileWhatsApp(phone, name)} aria-label="WhatsApp" title="WhatsApp" rel="noreferrer">
     <WhatsAppIcon size={36} />
   </a>;
 }

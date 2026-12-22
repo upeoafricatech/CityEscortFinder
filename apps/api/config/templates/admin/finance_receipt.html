@@ -15,7 +15,13 @@
       <div class="receipt-slot"><img src="{{ image_url }}" alt="Membership receipt {{ original.reference }} · {{ original.payment_method }}"></div>
       <a class="billing-download" href="{{ image_url }}" download="receipt-{{ original.pk }}.png">Download PNG ↓</a>
     </section>
-    <div><p>Payment method · <strong>{{ original.payment_method }}</strong></p>{{ block.super }}</div>
+    <div><p>Payment method · <strong>{{ original.payment_method }}</strong></p>
+      {% if original.payment_state != "sandbox" %}
+        <p>Payment acknowledgement only. This is not an eTIMS tax invoice.</p>
+        <p><a href="{% url 'admin:finance' %}?tab=documents&amp;q={{ original.reference|urlencode }}">Match eTIMS invoice ↗</a>
+        {% if original.refunded_at %} · <a href="{% url 'admin:finance' %}?tab=documents&amp;source=refund&amp;q={{ original.reference|urlencode }}">Match credit note ↗</a>{% endif %}</p>
+      {% endif %}
+      {{ block.super }}</div>
   </div>
 {% else %}{{ block.super }}{% endif %}
 {% endblock %}

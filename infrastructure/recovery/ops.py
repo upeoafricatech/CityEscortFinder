@@ -25,8 +25,8 @@ def settings():
     return root, file.read_bytes()
 
 
-def cycle(root, key):
-    result = backup(root, key)
+def cycle(root, key, *, compare_current=False):
+    result = backup(root, key, compare_current=compare_current)
     print(json.dumps(result), flush=True)
     prune(root, key)
     return result
@@ -59,11 +59,15 @@ def main():
     parser.add_argument("--generation")
     parser.add_argument("--media", nargs=2, metavar=("MODEL", "UUID"))
     parser.add_argument("--retain-isolated-volumes", action="store_true")
+    parser.add_argument("--compare-current", action="store_true",
+                        help="Compare restored publication state with the running source before cutover.")
     args = parser.parse_args()
+    if args.compare_current and args.action not in ("restore", "drill"):
+        parser.error("--compare-current requires restore or drill")
     if args.action == "drill":
         with tempfile.TemporaryDirectory() as tmp:
             root, key = Path(tmp), os.urandom(32)
-            result = cycle(root, key)
+            result = cycle(root, key, compare_current=True)
             issues = monitor.check(root, key)
             monitor.report(issues)
             return int(bool(issues or result["offline_checks"]))
@@ -83,7 +87,7 @@ def main():
             name = args.generation or snapshots(root)[0].name
             if not NAME.fullmatch(name):
                 raise ValueError("Invalid generation")
-            result = restore(root/name, key, keep=args.retain_isolated_volumes)
+            result = restore(root/name, key, keep=args.retain_isolated_volumes, compare_current=args.compare_current)
             print(json.dumps(result))
             return int(bool(result["offline_checks"]))
         if args.action == "backup":

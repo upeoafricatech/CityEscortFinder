@@ -67,7 +67,8 @@ test("fixture feed appends more clips automatically and keeps WhatsApp opt-in pr
   const rail = page.locator(".reels");
   await expect(rail.locator("article")).toHaveCount(4);
   const link = rail.getByRole("link", {name:"WhatsApp"});
-  await expect(link).toHaveAttribute("href", "https://wa.me/254700000000");
+  await expect(link).toHaveAttribute("href", "https://wa.me/254700000000?text=" +
+    encodeURIComponent("Hi Person 1, I saw your profile on City Escort Finder - cityescortfinder.com"));
   await expect(link.locator("svg")).toHaveCount(1);
   await rail.evaluate(node => node.scrollTop = node.clientHeight);
   await expect(rail.locator("article")).toHaveCount(5);

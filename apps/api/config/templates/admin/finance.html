@@ -92,7 +92,7 @@
         </form>
           {% endif %}
           {% else %}
-          <p>{{ row.channel }} {{ row.till_number }}{% if row.paybill_account %} · ending {{ row.paybill_account|slice:"-4:" }}{% endif %} · {{ row.reference }}</p>
+          <p>{{ row.channel }} {{ row.till_number }}{% if row.absa_account %} · ending {{ row.absa_account|slice:"-4:" }}{% elif row.paybill_account %} · ending {{ row.paybill_account|slice:"-4:" }}{% endif %} · {{ row.reference }}</p>
           {% if row.rejected_at %}<p>{{ row.rejection_reason }}</p>
           <form method="post">{% csrf_token %}
             <input type="hidden" name="payment" value="{{ row.pk }}"><input type="hidden" name="reference" value="{{ row.reference }}">

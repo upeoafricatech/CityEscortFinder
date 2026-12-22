@@ -76,6 +76,9 @@ def monitor():
     now = timezone.now()
     health = payment_health()
     issues = []
+    if sys.argv[1] == "monitor":
+        from apps.accounts.release import safety_issues
+        issues.extend(safety_issues())
     if getattr(settings, "MEDIA_SCAN_REQUIRED", False):
         from apps.profiles.models import MediaScan
         from apps.profiles.scanning import ScannerUnavailable, version
@@ -99,7 +102,10 @@ def monitor():
     return issues
 
 
-if sys.argv[1] == "monitor":
+if sys.argv[1] == "visibility":
+    from apps.accounts.release import visibility_digest
+    print(visibility_digest())
+elif sys.argv[1] in ("monitor", "offline"):
     print(json.dumps(monitor()))
 elif sys.argv[1] == "scheduler":
     newest = max(p.stat().st_mtime for p in Path("/var/lib/celery").glob("schedule*"))

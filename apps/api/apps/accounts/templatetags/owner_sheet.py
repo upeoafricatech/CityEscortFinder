@@ -20,6 +20,7 @@ def owner_sheet_results(context, cl):
 
 # The same column may have several independent Django filters.
 COLUMN_MAP = {
+    "contentreport": {"scope": "profile", "held": "status"},
     "profile": {"city": "listing_location", "area": "listing_area", "paused": "publication_status",
                 "show_age": "declared_age"},
     "user": {"email_verified_at": "verified", "last_login": "last_sign_in"},

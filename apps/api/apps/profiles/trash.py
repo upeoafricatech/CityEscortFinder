@@ -8,9 +8,15 @@ from django.utils import timezone
 
 from apps.accounts.models import ListingOnboarding, User
 from apps.locations.models import AgencyCapacityRequest, MassageAgency
-from apps.subscriptions.models import MembershipReceipt, Subscription
+from apps.subscriptions.models import (
+    DarajaSandboxPayment,
+    MembershipReceipt,
+    OfflinePaymentSubmission,
+    Subscription,
+)
+from apps.subscriptions.receipt_image import with_method
 
-from .models import ContentReport, Profile, ProfilePhoto, ProfileVideo
+from .models import Profile, ProfilePhoto, ProfileVideo
 
 RETENTION = timedelta(days=30)
 
@@ -30,15 +36,12 @@ def remove_admin_history(model, identifiers):
 
 
 def purge_profile(profile):
-    reports = ContentReport.objects.filter(profile=profile)
     for model, ids in (
         (ProfilePhoto, profile.photos.values_list("pk", flat=True)),
         (ProfileVideo, profile.videos.values_list("pk", flat=True)),
-        (ContentReport, reports.values_list("pk", flat=True)),
         (Profile, [profile.pk]),
     ):
         remove_admin_history(model, ids)
-    reports.delete()
     ListingOnboarding.objects.filter(
         owner_id=profile.owner_id, kind=ListingOnboarding.Kind.INDIVIDUAL,
     ).delete()
@@ -53,22 +56,34 @@ def purge_account(owner_id, cutoff):
     ).first()
     if owner is None:
         return
+    # Do not orphan a disputed debit or a reference awaiting reconciliation.
+    if DarajaSandboxPayment.objects.filter(
+        owner=owner, status__in=["starting", "pending", "review"],
+    ).exists() or OfflinePaymentSubmission.with_receipt_status().filter(
+        owner=owner, confirmed=False, rejected_at__isnull=True,
+    ).exists():
+        return
+    terms = Subscription.objects.filter(owner=owner)
+    requests = AgencyCapacityRequest.objects.filter(Q(agency__owner=owner) | Q(draft__owner=owner))
+    settled = Q(status="paid", term__in=terms, payment_reference__isnull=False, paid_at__isnull=False)
+    unpaid = Q(payment_reference__isnull=True, paid_at__isnull=True) & ~Q(status="paid")
+    if requests.exclude(settled | unpaid).exists():
+        return
     profile = Profile.objects.select_for_update().filter(owner=owner).first()
     if profile:
         purge_profile(profile)
     agencies = MassageAgency.objects.filter(owner=owner)
-    terms = Subscription.objects.filter(owner=owner)
-    terms_ids = terms.values_list("pk", flat=True)
-    receipts = MembershipReceipt.objects.filter(subscription__owner=owner)
-    remove_admin_history(MembershipReceipt, receipts.values_list("pk", flat=True))
-    remove_admin_history(Subscription, terms_ids)
+    # Resolve legacy payment methods before the source submissions are removed.
+    receipts = MembershipReceipt.objects.filter(subscription__owner=owner, recorded_method__isnull=True)
+    for receipt in with_method(receipts):
+        MembershipReceipt.objects.filter(pk=receipt.pk).update(recorded_method=receipt.payment_method)
     remove_admin_history(MassageAgency, agencies.values_list("pk", flat=True))
-    requests = AgencyCapacityRequest.objects.filter(Q(agency__owner=owner) | Q(draft__owner=owner))
-    remove_admin_history(AgencyCapacityRequest, requests.values_list("pk", flat=True))
-    requests.delete()
-    AgencyCapacityRequest.objects.filter(term__in=terms).update(term=None)
-    receipts.delete()
-    terms.delete()
+    # Extra roster places have their own unique settlement reference.
+    requests.filter(settled).update(agency=None, draft=None)
+    remove_admin_history(AgencyCapacityRequest, requests.filter(unpaid).values_list("pk", flat=True))
+    requests.filter(unpaid).delete()
+    terms.filter(status__in=["pending", "active", "suspended"]).update(status=Subscription.Status.CANCELLED)
+    terms.update(owner=None)
     agencies.delete()
     remove_admin_history(User, [owner.pk])
     owner.delete()

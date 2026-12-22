@@ -33,6 +33,7 @@ function ReceiptPrinter({ receipt }: { receipt: MembershipReceipt }) {
             onLoad={() => setState("ready")} onError={() => setState("failed")} />
         </div>
       )}
+      <p>Payment acknowledgement only. This is not an eTIMS tax invoice. The QR code contains only the receipt ID.</p>
       {state !== "loading" && <a className="button button-primary billing-download" href={url} download={`receipt-${receipt.id}.png`}>
         <Download size={16} aria-hidden /> Download PNG
       </a>}

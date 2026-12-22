@@ -66,7 +66,7 @@ class ManualMembershipPaymentForm(forms.Form):
         queryset=MembershipRate.objects.none(), label="Membership rate"
     )
     method = forms.ChoiceField(required=False, choices=[
-        ("Till", "M-Pesa Till"), ("PayBill", "Bank PayBill"), ("Offline", "Offline"),
+        ("Till", "M-Pesa Till"), ("PayBill", "Bank PayBill"), ("Absa", "Absa transfer"), ("Offline", "Offline"),
     ])
     reference = forms.CharField(max_length=120, label="Payment reference")
     amount = forms.DecimalField(

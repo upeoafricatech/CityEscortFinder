@@ -47,7 +47,8 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN}
       CONSOLE_HOST: ${CONSOLE_HOST:?Set CONSOLE_HOST}
-      NGINX_ENVSUBST_FILTER: "^(APP_DOMAIN|CONSOLE_HOST)$"
+      CONSOLE_ALLOWED_CIDR: ${CONSOLE_ALLOWED_CIDR:-127.0.0.1/32}
+      NGINX_ENVSUBST_FILTER: "^(APP_DOMAIN|CONSOLE_HOST|CONSOLE_ALLOWED_CIDR)$"
     volumes: !override
       - console-assets:/srv/console:ro
       - ./infrastructure/nginx/prod.conf.template:/etc/nginx/templates/default.conf.template:ro

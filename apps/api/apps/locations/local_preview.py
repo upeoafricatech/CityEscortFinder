@@ -9,9 +9,10 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
+from apps.profiles.models import ContentReport
 from apps.profiles.scanning import cleared
 
-from .models import AgencyRosterMedia, MassageAgency
+from .models import AgencyPhoto, AgencyRosterMedia, MassageAgency
 
 ART = "ea38e27a-26ca-4621-9c47-bc3472ac543b"
 
@@ -27,7 +28,7 @@ def local_entry(entry):
 
 def visible_agency():
     return get_object_or_404(
-        MassageAgency.published(), pk=1, name="Bang Spot", gallery__pk=ART,
+        MassageAgency.published(), pk=1, name="Bang Spot", gallery__pk__in=cleared(AgencyPhoto.objects.filter(pk=ART)),
         gallery__status="approved", gallery__illustrated=True, gallery__cover=True,
     )
 
@@ -38,7 +39,9 @@ def local_agency(request):
     if not enabled() or request.get_host().split(":")[0] != "api":
         raise Http404
     agency = visible_agency()
-    entries = agency.roster.filter(preview_position__isnull=False, status="review").order_by("preview_position")
+    entries = agency.roster.filter(preview_position__isnull=False, status="review").exclude(
+        pk__in=ContentReport.held_ids("person_id"),
+    ).order_by("preview_position")
     approved = cleared(AgencyRosterMedia.objects.all()).filter(status="approved", replaces=None).only("id", "kind", "entry_id")
     return JsonResponse([
         {"position": row.preview_position, "name": row.display_name, "gender": row.details.get("gender", ""),
@@ -55,7 +58,8 @@ def preview_file(request, pk):
     if not enabled() or request.get_host().split(":")[0] not in ("localhost", "127.0.0.1"):
         raise Http404
     item = get_object_or_404(
-        AgencyRosterMedia, pk=pk, entry__agency=visible_agency(), entry__status="review",
+        cleared(AgencyRosterMedia.objects.all()).exclude(entry_id__in=ContentReport.held_ids("person_id")),
+        pk=pk, entry__agency=visible_agency(), entry__status="review",
         entry__preview_position__isnull=False, status="approved", replaces=None,
     )
     return serve_media(request, item)

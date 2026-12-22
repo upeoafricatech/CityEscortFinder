@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpRight, MapPin } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PortraitVideo } from "@/components/public-clip";
+import { profileWhatsApp } from "@/lib/profile-whatsapp";
 import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import { publicProfileHref } from "@/lib/profile-links";
 
@@ -69,6 +70,7 @@ export function VideoFeed({ initial, next, query }: { initial: Clip[]; next: num
       {clips.map((clip, index) => {
         const href = clip.preview ? "/preview/individuals/" + clip.id :
           publicProfileHref({ id: clip.profile_id, slug: clip.profile_slug });
+        const whatsapp = clip.whatsapp && profileWhatsApp(clip.whatsapp, clip.display_name);
         return <article className="reel" key={clip.id} aria-label={clip.display_name} inert={index !== active}>
           {Math.abs(index - active) <= 1 && <>
             <PortraitVideo feedActive={index === active} feedMuted={silent} onMute={setSilent} title={clip.title}
@@ -81,7 +83,7 @@ export function VideoFeed({ initial, next, query }: { initial: Clip[]; next: num
               <p>{clip.title}</p>
               <div>
                 <Link href={href} prefetch={false}>View profile <ArrowUpRight size={18} aria-hidden /></Link>
-                {clip.whatsapp && <a href={clip.whatsapp} rel="noreferrer" target="_blank"><WhatsAppIcon size={21} /> WhatsApp</a>}
+                {whatsapp && <a href={whatsapp} rel="noreferrer" target="_blank"><WhatsAppIcon size={21} /> WhatsApp</a>}
               </div>
             </div>}
           </>}

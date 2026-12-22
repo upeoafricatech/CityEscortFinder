@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowUpRight, BadgeCheck, MapPin, Phone } from "lucide-react";
 import { TierBadge } from "@/components/tier-icons";
 import type { DirectoryTier } from "@/lib/api";
+import { profileWhatsApp } from "@/lib/profile-whatsapp";
 import { WhatsAppIcon } from "@/components/whatsapp-icon";
 import "./listing-preview-card.css";
 
@@ -24,7 +25,7 @@ export function ListingPreviewCard({ name, place, photo, tier, verified, href, a
         <h3>{href ? <Link href={href}>{title}<ArrowUpRight size={16} aria-hidden /></Link> : title}</h3>
         {place && <p><MapPin size={15} aria-hidden />{place}</p>}
         {contact && <div className="listing-preview-contact">
-          <a href={`https://wa.me/${contact}`} aria-label={`WhatsApp ${phone}`}>
+          <a href={profileWhatsApp(contact, name)} rel="noreferrer" aria-label={`WhatsApp ${phone}`}>
             <WhatsAppIcon />
           </a>
           <a href={`tel:+${contact}`} aria-label={`Call ${phone}`}><Phone size={17} aria-hidden /></a>

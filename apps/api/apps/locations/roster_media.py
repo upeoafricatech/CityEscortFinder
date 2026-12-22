@@ -174,5 +174,7 @@ def public_member_media(request, pk):
         MassageAgency.published(), roster__media__pk=pk, roster__media__status="approved",
     )
     entries = PublicAgencyRosterSerializer().managed(agency)
-    item = get_object_or_404(AgencyRosterMedia, pk=pk, entry__in=entries, status="approved")
+    from apps.profiles.scanning import cleared
+
+    item = get_object_or_404(cleared(AgencyRosterMedia.objects.all()), pk=pk, entry__in=entries, status="approved")
     return serve_media(request, item)

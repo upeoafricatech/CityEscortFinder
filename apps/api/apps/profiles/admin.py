@@ -1405,9 +1405,9 @@ class ReportAdmin(admin.ModelAdmin):
     actions = None
     change_list_template = "admin/report_change_list.html"
     list_display = ("profile", "reason", "status", "created_at")
-    list_filter = ("reason", "status", "created_at")
+    list_filter = ("scope", "reason", "status", "held", "created_at")
     column_labels = {"profile": "Listing", "created_at": "Received · EAT"}
-    search_fields = ("profile__display_name", "details")
+    search_fields = ("profile__display_name", "agency__name", "person__display_name", "details")
 
     def has_add_permission(self, request):
         return False
@@ -1419,7 +1419,7 @@ class ReportAdmin(admin.ModelAdmin):
         return (
             super()
             .get_queryset(request)
-            .select_related("profile")
+            .select_related("profile", "agency", "person")
             .alias(
                 archive_rank=models.Case(
                     models.When(status__in=ContentReport.OPEN_STATUSES, then=0),
@@ -1479,11 +1479,17 @@ class ReportAdmin(admin.ModelAdmin):
                         actor=request.user,
                         actor_label=request.user.get_username(),
                         from_status=report.status,
+                        action=form.cleaned_data["action"],
                         to_status=form.cleaned_data["decision"],
                         note=form.cleaned_data["note"],
                     )
                     report.status = decision.to_status
-                    report.save(update_fields=["status"])
+                    match = form.cleaned_data.get("match", {})
+                    for field, value in match.items():
+                        setattr(report, field, value)
+                    if decision.action:
+                        report.held = decision.action == "hold"
+                    report.save(update_fields=["status", "held", *match])
                     self.log_change(
                         request,
                         report,

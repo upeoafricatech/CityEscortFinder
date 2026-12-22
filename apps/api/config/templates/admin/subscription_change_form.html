@@ -12,9 +12,15 @@
     {% if add %}
       Enter dates and times in {{ term_timezone }}. To record an offline payment and issue a receipt, use <a href="{% url 'admin:profiles_profile_changelist' %}">Escorts</a>.
     {% else %}
-      <a href="{{ listing_url }}">{{ listing_label }} ↗</a>
+      {% if listing_url %}<a href="{{ listing_url }}">{{ listing_label }} ↗</a>{% else %}{{ listing_label }}{% endif %}
       {% if original.receipt %} · <a href="{% url 'admin:subscriptions_membershipreceipt_change' original.receipt.pk %}">View receipt ↗</a>{% endif %}
     {% endif %}
   </p>
+  {% for payment in capacity_payments %}
+    <p class="subscription-editor-note">
+      <strong>Agency capacity · {{ payment.requested_limit }} places</strong><br>
+      {{ payment.currency }} {{ payment.quoted_amount }} · {{ payment.payment_reference }} · {{ payment.paid_at|timezone:"Africa/Nairobi"|date:"d M Y, H:i" }} EAT
+    </p>
+  {% endfor %}
   {{ block.super }}
 {% endblock %}

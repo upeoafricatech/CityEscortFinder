@@ -13,7 +13,7 @@ from django.http import Http404
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ValidationError
 
-from .models import MediaScan
+from .models import ContentReport, MediaScan
 
 FRESH = timedelta(days=3)
 LIMIT = 8 * 1024 * 1024
@@ -81,7 +81,7 @@ def check_source(data):
 def cleared(rows):
     scans = MediaScan.objects.filter(model_name=rows.model._meta.model_name, object_id=OuterRef("pk"))
     clean = Exists(scans.filter(state="clean"))
-    return rows.filter(clean if settings.MEDIA_SCAN_REQUIRED else clean | ~Exists(scans))
+    return rows.exclude(pk__in=ContentReport.held_ids("media_id")).filter(clean if settings.MEDIA_SCAN_REQUIRED else clean | ~Exists(scans))
 
 
 def identity(item):

@@ -151,7 +151,7 @@ class Subscription(models.Model):
         REFUNDED = "refunded"
         SUSPENDED = "suspended"
 
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
     country = models.ForeignKey("locations.Country", on_delete=models.PROTECT)
     plan = models.ForeignKey(
         MembershipPlan, null=True, blank=True, on_delete=models.PROTECT
@@ -173,6 +173,9 @@ class Subscription(models.Model):
 
 
 class MembershipReceipt(models.Model):
+    issuer_name = models.CharField(max_length=100, blank=True, editable=False)
+    issuer_email = models.EmailField(blank=True, editable=False)
+    issued_plan = models.CharField(max_length=80, blank=True, editable=False)
     recorded_method = models.CharField(max_length=32, null=True, editable=False)
     subscription = models.OneToOneField(
         Subscription, on_delete=models.PROTECT, related_name="receipt"
@@ -210,6 +213,13 @@ class MembershipReceipt(models.Model):
         ]
 
     def save(self, *args, **kwargs):
+        if self._state.adding:
+            from apps.accounts.models import PlatformSettings
+
+            issuer = PlatformSettings.objects.filter(pk=1).values("operator_name", "support_email").first() or {}
+            self.issuer_name = issuer.get("operator_name", "")
+            self.issuer_email = issuer.get("support_email", "")
+            self.issued_plan = self.subscription.plan.name if self.subscription.plan_id else "Membership"
         if not self.currency:
             self.currency = self.subscription.country.currency
         return super().save(*args, **kwargs)
@@ -219,6 +229,27 @@ class MembershipReceipt(models.Model):
 
 
 PAYBILL_ACCOUNT_PATTERN = r"\A(?:[0-9]{4,32}|[A-Za-z][A-Za-z0-9]{2,30}#)\Z"
+
+
+class TaxDocumentLink(models.Model):
+    """Private bookkeeping pointer to a separately issued document, never an invoice."""
+    receipt = models.ForeignKey(MembershipReceipt, null=True, on_delete=models.PROTECT)
+    capacity = models.ForeignKey("locations.AgencyCapacityRequest", null=True, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=10, choices=[("invoice", "Invoice"), ("credit", "Credit note")])
+    number = models.CharField(max_length=80, unique=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(receipt__isnull=False, capacity__isnull=True, kind__in=["invoice", "credit"])
+                           | models.Q(receipt__isnull=True, capacity__isnull=False, kind="invoice")),
+                name="tax_document_source",
+            ),
+            models.UniqueConstraint(fields=["receipt", "kind"], name="one_tax_link_per_receipt_kind"),
+            models.UniqueConstraint(fields=["capacity", "kind"], name="one_tax_link_per_capacity_kind"),
+        ]
 
 
 class BillingConfiguration(models.Model):
@@ -242,6 +273,11 @@ class BillingConfiguration(models.Model):
     paybill_account = models.CharField(max_length=32, blank=True, validators=[
         RegexValidator(PAYBILL_ACCOUNT_PATTERN, "Enter a 4–32 digit account number or a bank shortcode ending in #."),
     ])
+    absa_enabled = models.BooleanField(default=False)
+    absa_account = models.CharField(max_length=32, blank=True, validators=[
+        RegexValidator(r"^[0-9]{6,32}\Z", "Use the full numeric bank account, including leading zeros."),
+    ])
+    absa_beneficiary = models.CharField(max_length=120, blank=True)
     paybill_enabled = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -253,6 +289,10 @@ class BillingConfiguration(models.Model):
                 name="paybill_destination_required",
             ),
             models.CheckConstraint(
+                condition=models.Q(absa_enabled=False) | (~models.Q(absa_account="") & ~models.Q(absa_beneficiary="")),
+                name="absa_destination_required",
+            ),
+            models.CheckConstraint(
                 condition=models.Q(mpesa_enabled=False) | ~models.Q(mpesa_till=""),
                 name="mpesa_till_required_when_enabled",
             ),
@@ -260,12 +300,16 @@ class BillingConfiguration(models.Model):
 
 
 class OfflinePaymentSubmission(models.Model):
+    absa_account = models.CharField(max_length=32, blank=True)
+    absa_beneficiary = models.CharField(max_length=120, blank=True)
     offline_instructions = models.CharField(max_length=500, blank=True)
     rejected_at = models.DateTimeField(null=True, blank=True)
     rejection_reason = models.CharField(max_length=200, blank=True)
 
     @property
     def channel(self):
+        if self.absa_account:
+            return "Absa"
         if self.offline_instructions:
             return "Offline"
         return "PayBill" if self.paybill_account else "Till"

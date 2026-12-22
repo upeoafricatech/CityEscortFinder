@@ -14,9 +14,6 @@ export function GenderIcon({ gender }: { gender: Gender | "" }) {
   </span> : null;
 }
 
-export function ProfileIndicators({ gender = "", hasVideo }: { gender?: Gender | ""; hasVideo?: boolean }) {
-  return <>
-    {hasVideo && <CirclePlay className="public-directory-card-play" strokeWidth={1.15} aria-hidden />}
-    <GenderIcon gender={gender} />
-  </>;
+export function VideoIndicator() {
+  return <CirclePlay className="public-directory-card-play" strokeWidth={1.15} aria-hidden />;
 }

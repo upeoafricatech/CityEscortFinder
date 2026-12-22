@@ -4,9 +4,11 @@ import { CirclePlus, Flag, Star } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage, write } from "@/lib/api";
 
+import { ReportFields } from "./safety-report";
+
 type Mode = "review" | "report";
 
-export function ProfileFeedback({ id, name }: { id: string; name: string }) {
+export function ProfileFeedback({ id, name, files }: { id: string; name: string; files: { id: string; label: string }[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<Mode | null>(null);
   const [rating, setRating] = useState(0);
@@ -30,6 +32,7 @@ export function ProfileFeedback({ id, name }: { id: string; name: string }) {
     event.preventDefault();
     if (busy) return;
     const fields = new FormData(event.currentTarget);
+    if (!fields.get("media_id")) fields.delete("media_id");
     const payload = isReview
       ? { rating, comment: fields.get("comment"), met_in_person: fields.has("met_in_person") }
       : Object.fromEntries(fields);
@@ -80,17 +83,7 @@ export function ProfileFeedback({ id, name }: { id: string; name: string }) {
               <input type="checkbox" name="met_in_person" required /> I met this person in person.
             </label>
             <p className="public-profile-dialog-hint">Reviews are checked before publication. Leave out names, phone numbers, and other private details.</p>
-          </> : <>
-            <label>Reason<select name="reason" required defaultValue="">
-              <option value="" disabled>Choose a reason</option>
-              <option value="impersonation">Impersonation</option>
-              <option value="consent">Consent violation</option>
-              <option value="underage">Suspected underage profile</option>
-              <option value="exploitation">Suspected exploitation</option>
-              <option value="other">Other</option>
-            </select></label>
-            <label>Details (optional)<textarea name="details" maxLength={1000} rows={4} /></label>
-          </>}
+          </> : <ReportFields files={files} />}
           {error && <p className="field-error" role="alert">{error}</p>}
           <div className="public-profile-dialog-actions">
             <button className="button button-secondary" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>

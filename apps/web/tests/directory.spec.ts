@@ -276,7 +276,7 @@ test("paid listing can be paused and resumed until its term ends", async ({ page
   const time = new Date("2026-12-03T12:00:00Z");
   const city = { id: randomUUID(), name: "Fixture town", country: "KE" };
   const draft = {
-    id: randomUUID(), display_name: "Paid fixture", city: city.id, moderation_status: "approved",
+    id: randomUUID(), display_name: "Zoë & Co + #1", city: city.id, moderation_status: "approved",
     contact_phone: "+254700000000", share_contact: true,
     published: true, paused: false, active_membership: true, publication_ready: true,
     directory_tier: "vvip", membership_ends_at: new Date(time.getTime() + 120_000).toISOString(),
@@ -306,7 +306,8 @@ test("paid listing can be paused and resumed until its term ends", async ({ page
   }
   await expect(listing.locator(".listing-card-plan").getByText("VVIP", { exact: true })).toBeVisible();
   await expect(listing.locator(".listing-card-plan .lucide-award")).toBeVisible();
-  await expect(listing.getByRole("link", { name: /^WhatsApp/ })).toHaveAttribute("href", "https://wa.me/254700000000");
+  await expect(listing.getByRole("link", { name: /^WhatsApp/ })).toHaveAttribute("href",
+    "https://wa.me/254700000000?text=" + encodeURIComponent("Hi Zoë & Co + #1, I saw your profile on City Escort Finder - cityescortfinder.com"));
   await expect(listing.getByRole("link", { name: /^Call/ })).toHaveAttribute("href", "tel:+254700000000");
   await expect(listing.getByText("Time left live")).toBeVisible();
   await expect(listing.getByRole("link", { name: "Edit listing" })).toHaveAttribute("href", "/onboarding?edit=listing");
@@ -453,6 +454,7 @@ test("dashboard billing shows receipts and saves checkout preferences", async ({
   await receipts.getByText("VIP", { exact: true }).click();
   await expect(receipts.getByText("TEST-TILL-17")).toBeVisible();
   await expect(receipts.getByRole("img", { name: /paid by M-Pesa Till/ })).toBeVisible();
+  await expect(receipts.getByText(/not an eTIMS tax invoice.*only the receipt ID/)).toBeVisible();
   await expect(receipts.getByRole("link", { name: "Download PNG" })).toHaveAttribute("href", "/api/v1/billing/me/receipts/17/png/");
   await page.getByLabel("Billing name").fill("Receipt fixture");
   await page.getByLabel("Receipt email").fill("receipt@example.test");

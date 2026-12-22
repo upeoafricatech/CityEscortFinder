@@ -1,3 +1,4 @@
+import { SafetyReport } from "@/components/safety-report";
 import { localProfiles } from "@/lib/agency-preview";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -63,7 +64,7 @@ export default async function AgencyDetail({ params }: { params: Promise<{ id: s
       </nav>
       <PublicProfileShare name={agency.name} label="Share this agency" />
     </div>
-    <AgencySelection people={people} name={agency.name} contact={agency.contact} intro={
+    <AgencySelection agencyId={id} people={people} name={agency.name} contact={agency.contact} intro={
       <div className="diamond-intro">
         <div className="agency-title">
           <p><Gem size={17} aria-hidden /> Diamond agency</p>
@@ -81,6 +82,8 @@ export default async function AgencyDetail({ params }: { params: Promise<{ id: s
       </div>
     } />
     <section className="agency-about">
+      <SafetyReport name={agency.name} label="Report agency or request removal" path={"massage-agencies/" + id + "/report/"}
+        files={gallery?.map(({ id }, i) => ({ id, label: "Gallery photo " + (i + 1) }))} />
       <h2><Info size={20} aria-hidden /> About {agency.name}</h2>
       {agency.description && <p>{agency.description}</p>}
       {agency.opening_hours && <p><strong>Opening hours</strong> {agency.opening_hours}</p>}

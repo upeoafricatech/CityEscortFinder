@@ -271,6 +271,16 @@ export function DashboardSettings({ signOut, unsavedChanges, account, onAccountC
             <Link href="/auth/forgot-password"><KeyRound size={19} aria-hidden />Change password<ChevronRight size={17} aria-hidden /></Link>
           </div>
         </div>
+        {(agency ? onboarding?.agency_consent : draft?.publication_consent) && <details className="panel account-recovery">
+          <summary><ShieldCheck size={18} aria-hidden />Withdraw publication consent<ChevronRight size={17} aria-hidden /></summary>
+          <p className="settings-hint">This immediately hides your {agency ? "agency and its roster" : "profile"} and media. Your membership clock continues. You can give consent again in your listing settings.</p>
+          <button type="button" className="button button-secondary" disabled={pending || unsavedChanges}
+            onClick={() => act(async () => {
+              await write("safety/withdraw/", { scope: agency ? "agency" : "profile" }, "POST", account.email);
+              window.location.reload();
+              return "Publication consent withdrawn.";
+            })}>Withdraw consent and hide listing</button>
+        </details>}
         <details className="panel account-recovery">
           <summary><Trash2 size={18} aria-hidden />Deletion and recovery<ChevronRight size={17} aria-hidden /></summary>
           <p className="settings-hint">Items in Trash are hidden immediately. You have 30 days to request a restore.</p>
@@ -294,7 +304,7 @@ export function DashboardSettings({ signOut, unsavedChanges, account, onAccountC
             <h2 id="settings-delete-title">Delete your {deletion}?</h2>
             <p>{deletion === "account" ? "Your listing and media will be hidden, and you’ll be signed out immediately." : "Your listing and media will be hidden immediately. You can still sign in and access billing."}</p>
             <p>Contact support within 30 days to request a restore. {deletion === "account"
-              ? "After that, your account data, including receipts and billing preferences, will be permanently deleted."
+              ? "Pending payments may delay deletion. We retain financial records separately and keep safety reports and decisions for investigation."
               : "After that, your profile and its media will be permanently deleted."}</p>
             {deletion === "account" && <label>Confirm your account email
               <input type="email" value={confirmationEmail} required onChange={(event) => setConfirmationEmail(event.target.value)} disabled={deletionPending} />
@@ -328,8 +338,10 @@ function ReportAbuse({ accountEmail }: { accountEmail: string }) {
           setBusy(true);
           setError("");
           try {
-            const id = await resolvePublicProfileLink(String(data.get("profile") ?? ""));
-            await write(`profiles/${id}/report/`, { reason: data.get("reason"), details: data.get("details") ?? "" }, "POST", accountEmail);
+            const source = String(data.get("profile") ?? "").trim();
+            const agency = source.match(/\/agencies\/([1-9]\d{0,17})\/?(?:[?#].*)?$/)?.[1];
+            const endpoint = agency ? "massage-agencies/" + agency : "profiles/" + await resolvePublicProfileLink(source);
+            await write(endpoint + "/report/", { reason: data.get("reason"), details: data.get("details") ?? "" }, "POST", accountEmail);
             setSent(true);
           } catch (failure) {
             setError(errorMessage(failure));
@@ -337,9 +349,12 @@ function ReportAbuse({ accountEmail }: { accountEmail: string }) {
             setBusy(false);
           }
         }}>
+          <p className="settings-hint">Use a profile or agency link. If the listing is gone, visit the <Link className="text-link" href="/safety">Safety centre</Link>.</p>
           <label>Public listing link<input name="profile" required placeholder="https://…/escorts/…" /></label>
           <label>Reason<select name="reason" required defaultValue="">
             <option value="" disabled>Choose a reason</option>
+            <option value="withdraw">Withdraw my consent</option>
+            <option value="removal">Request urgent removal</option>
             <option value="impersonation">Impersonation</option>
             <option value="consent">Consent violation</option>
             <option value="underage">Suspected underage profile</option>

@@ -1,0 +1,45 @@
+# Apply LAST over compose.yml, compose.prod.yml and compose.scan.yml.
+# Dedicated stage project, volumes, hosts, TLS and secrets only. No real provider keys.
+name: cef-private-stage
+x-isolated: &isolated
+  networks: !override [application, scanner]
+  environment: &stage
+    DATABASE_URL: ${STAGE_DATABASE_URL:?Dedicated private stage PostgreSQL URL required}
+    REDIS_URL: redis://redis:6379/0
+    ADMIN_BOOTSTRAP_ENABLED: "0"
+    DARAJA_LIVE_ENABLED: "0"
+    DARAJA_LIVE_CONSUMER_KEY: ""
+    DARAJA_LIVE_CONSUMER_SECRET: ""
+    DARAJA_LIVE_SHORTCODE: ""
+    DARAJA_LIVE_PASSKEY: ""
+    DARAJA_LIVE_CALLBACK_ORIGIN: ""
+    PAYMENT_SANDBOX_MODE: "0"
+    DARAJA_SANDBOX_KEY: ""
+    DARAJA_SANDBOX_CALLBACK_ORIGIN: ""
+    WEB_PUSH_PRIVATE_KEY: ""
+    WEB_PUSH_CONTACT: ""
+    WHATSAPP_ACCESS_TOKEN: ""
+    GA_REPORT_ACCESS_TOKEN: ""
+    GOOGLE_CLIENT_ID: ""
+    GOOGLE_CLIENT_SECRET: ""
+    SMTP_HOST: mail-disabled.invalid
+
+services:
+  api: *isolated
+  migrate: *isolated
+  worker: *isolated
+  scheduler: *isolated
+  web:
+    environment:
+      ALLOW_PUBLIC_INDEXING: "0"
+  nginx:
+    ports: !override
+      - "127.0.0.1:8443:443"
+    volumes:
+      - ${STAGE_TLS_DIR:?Dedicated stage TLS directory required}:/etc/nginx/tls:ro
+
+networks:
+  outbound:
+    internal: true
+  updates:
+    internal: true

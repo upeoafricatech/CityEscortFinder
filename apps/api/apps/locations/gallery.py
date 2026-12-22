@@ -77,6 +77,8 @@ class GalleryFile(APIView):
 
 @require_safe
 def public_gallery_photo(request, pk):
+    from apps.profiles.scanning import cleared
+
     return serve_photo(request, get_object_or_404(
-        AgencyPhoto, pk=pk, status="approved", agency__in=MassageAgency.published(),
+        cleared(AgencyPhoto.objects.all()), pk=pk, status="approved", agency__in=MassageAgency.published(),
     ))

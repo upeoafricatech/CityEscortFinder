@@ -42,7 +42,7 @@
   <tbody>
   {% for row in cl.result_list %}
     <tr>
-      <th scope="row"><a href="{{ row.target }}">{{ row.listing }} ↗</a></th>
+      <th scope="row">{% if row.target %}<a href="{{ row.target }}">{{ row.listing }} ↗</a>{% else %}{{ row.listing }}{% endif %}</th>
       <td>{{ row.kind }}</td>
       <td>{% if tab == "receipts" %}<a href="{% url 'admin:subscriptions_subscription_change' row.subscription_id %}">{% endif %}
         {% include "admin/finance_tier.html" with plan=row.package label=row.package.name %}

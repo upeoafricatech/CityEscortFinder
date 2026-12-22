@@ -1,0 +1,41 @@
+{% extends "admin/finance_base.html" %}
+{% load tz %}
+{% block workspace %}
+<section class="tax-register">
+<nav class="fin-tabs" aria-label="Document type">
+  <a href="?tab=documents" {% if source == 'membership' %}aria-current="page"{% endif %}>Memberships</a>
+  <a href="?tab=documents&amp;source=capacity" {% if capacity %}aria-current="page"{% endif %}>Extra agency places</a>
+  <a href="?tab=documents&amp;source=refund" {% if credit %}aria-current="page"{% endif %}>Refunds</a>
+</nav>
+<h2>{% if credit %}Credit notes{% else %}Invoices{% endif %} · {{ pending }} unmatched</h2>
+<p>Match each confirmed transaction with its eTIMS document. Saving a number here does not issue, validate or send anything to KRA. Sandbox payments are excluded.</p>
+<form method="get" class="fin-tools">
+  <input type="hidden" name="tab" value="documents"><input type="hidden" name="source" value="{{ source }}">
+  <input type="search" aria-label="Payment or document number" placeholder="Payment or document" name="q" value="{{ q }}" maxlength="120">
+  <label><input type="checkbox" name="pending" value="1"{% if request.GET.pending %} checked{% endif %}> Unmatched only</label>
+  <button class="fin-add">Filter</button>
+</form>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Payment matching">
+<table class="transactions-table">
+<thead><tr><th>Payment</th><th>Reference</th><th>Amount</th><th>Date · EAT</th><th>eTIMS {% if credit %}credit note{% else %}invoice{% endif %}</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr>
+  <td>{% if capacity %}Extra places #{{ row.pk }}{% else %}<a href="{% url 'admin:subscriptions_membershipreceipt_change' row.pk %}">R-{{ row.pk|stringformat:"08d" }} ↗</a><small>{{ row.payment_method }}</small>{% endif %}</td>
+  <td><code>{% if capacity %}{{ row.payment_reference }}{% else %}{{ row.reference }}{% endif %}</code></td>
+  <td>{{ row.currency }} {% if capacity %}{{ row.quoted_amount }}{% elif credit %}−{{ row.refunded_amount }}{% else %}{{ row.amount }}{% endif %}</td>
+  <td>{% timezone "Africa/Nairobi" %}{% if credit %}{{ row.refunded_at|date:"j M Y H:i" }}{% else %}{{ row.paid_at|date:"j M Y H:i" }}{% endif %}{% endtimezone %}</td>
+  <td><details><summary>{{ row.document|default:"Link document" }}</summary>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="payment" value="{{ row.pk }}"><input type="hidden" name="previous" value="{{ row.document|default:'' }}">
+      <label>Document number <input name="number" value="{{ row.document|default:'' }}" required maxlength="80" autocomplete="off"></label>
+      <label><input type="checkbox" name="verified" required> I checked this document</label>
+      <button class="fin-add">Save match</button>
+    </form>
+  </details></td>
+</tr>
+{% empty %}<tr><td colspan="5">No matching transactions</td></tr>{% endfor %}
+</tbody></table></div>
+<footer class="fin-foot">{% if rows.has_previous %}<a href="{% querystring page=rows.previous_page_number %}">Previous</a>{% endif %} Page {{ rows.number }} of {{ rows.paginator.num_pages }} {% if rows.has_next %}<a href="{% querystring page=rows.next_page_number %}">Next</a>{% endif %}</footer>
+</section>
+{% endblock %}

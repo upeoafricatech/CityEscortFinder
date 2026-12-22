@@ -32,13 +32,14 @@ class TillPaymentSubmission(TillCheckoutSelection):
     offline = serializers.CharField(max_length=500, required=False)
     till = serializers.RegexField(r"^[0-9]{5,12}$", required=False)
     paybill = serializers.RegexField(r"^[0-9]{5,12}$", required=False)
+    absa_account = serializers.RegexField(r"^[0-9]{6,32}\Z", required=False)
+    absa_beneficiary = serializers.CharField(max_length=120, required=False)
     account = serializers.RegexField(PAYBILL_ACCOUNT_PATTERN, required=False)
     amount = serializers.DecimalField(max_digits=12, decimal_places=2)
 
     def validate(self, attrs):
-        if "offline" in attrs and not {"till", "paybill", "account"}.intersection(attrs):
-            return attrs
-        if "offline" in attrs or ("till" in attrs) == ("paybill" in attrs) or ("paybill" in attrs) != ("account" in attrs):
+        destination = attrs.keys() & {"till", "offline", "paybill", "account", "absa_account", "absa_beneficiary"}
+        if destination not in ({"till"}, {"offline"}, {"paybill", "account"}, {"absa_account", "absa_beneficiary"}):
             raise serializers.ValidationError("Choose one payment method and include its destination.")
         return attrs
 
@@ -120,6 +121,8 @@ class MyTillCheckout(generics.GenericAPIView):
         methods = {"method": {**quote, "till": config.mpesa_till} if config.mpesa_enabled else None}
         if config.method_icons:
             methods["icons"] = config.method_icons
+        if config.absa_enabled:
+            methods["absa"] = {**quote, "absa_account": config.absa_account, "absa_beneficiary": config.absa_beneficiary}
         if config.paybill_enabled:
             methods["paybill"] = {**quote, "paybill": config.paybill_number, "account": config.paybill_account}
         if config.offline_enabled and config.offline_instructions:
@@ -163,6 +166,8 @@ class MyTillCheckout(generics.GenericAPIView):
         existing = OfflinePaymentSubmission.objects.filter(owner=request.user, reference=reference).first()
         if existing:
             if (existing.rejected_at or existing.offline_instructions != data.get("offline", "")
+                    or existing.absa_account != data.get("absa_account", "")
+                    or existing.absa_beneficiary != data.get("absa_beneficiary", "")
                     or existing.till_number != data.get("paybill", data.get("till", ""))
                     or existing.paybill_account != data.get("account", "") or existing.amount != data["amount"]
                     or not existing.rate_id or existing.rate.plan.slug != data["plan"]
@@ -170,14 +175,17 @@ class MyTillCheckout(generics.GenericAPIView):
                 return Response({"detail": "This code already belongs to another submission."}, status=409)
             return Response({"reference": existing.reference})
         rate = self.rate_for(request.user, data)
+        transfer = "absa_account" in data
         bank = "paybill" in data
         offline = "offline" in data
-        if not config or not rate or not (config.offline_enabled if offline else config.paybill_enabled if bank else config.mpesa_enabled):
+        if not config or not rate or not (config.absa_enabled if transfer else config.offline_enabled if offline else config.paybill_enabled if bank else config.mpesa_enabled):
             return Response({"detail": "This payment method is unavailable for this listing and plan."}, status=400)
-        destination = "" if offline else config.paybill_number if bank else config.mpesa_till
+        destination = "" if transfer or offline else config.paybill_number if bank else config.mpesa_till
         price = rate.price_at(timezone.now())
         if (data.get("paybill", data.get("till", "")) != destination
                 or offline and data["offline"] != config.offline_instructions or data["amount"] != price
+                or transfer and (data["absa_account"] != config.absa_account
+                                 or data["absa_beneficiary"] != config.absa_beneficiary)
                 or bank and data["account"] != config.paybill_account):
             return Response({"detail": "Payment details have changed. If you already paid, contact support with the transaction code."}, status=409)
         if OfflinePaymentSubmission.with_receipt_status().filter(
@@ -193,6 +201,8 @@ class MyTillCheckout(generics.GenericAPIView):
         submission, _ = OfflinePaymentSubmission.objects.get_or_create(
             owner=request.user, reference=reference,
             defaults={
+                "absa_account": data.get("absa_account", ""),
+                "absa_beneficiary": data.get("absa_beneficiary", ""),
                 "offline_instructions": data.get("offline", ""),
                 "rate": rate, "till_number": destination, "paybill_account": data.get("account", ""),
                 "plan_name": rate.plan.name, "term_days": rate.duration_days, "amount": price,

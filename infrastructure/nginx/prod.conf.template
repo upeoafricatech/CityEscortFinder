@@ -40,6 +40,8 @@ server {
     ssl_certificate_key /etc/nginx/tls/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     if ($host != ${CONSOLE_HOST}) { return 421; }
+    allow ${CONSOLE_ALLOWED_CIDR};
+    deny all;
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Robots-Tag "noindex, nofollow" always;
     add_header Referrer-Policy "no-referrer" always;
